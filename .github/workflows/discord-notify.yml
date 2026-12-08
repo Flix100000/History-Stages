@@ -70,6 +70,13 @@ jobs:
         run: |
           set -euo pipefail
 
+          # Christmas logo from 1 December to 6 January. It lives in the wiki, so the
+          # mod's own icon.png never has to change for the season.
+          MMDD=$(date -u +%m%d)
+          if [[ "$MMDD" > "1130" || "$MMDD" < "0107" ]]; then
+            ICON_URL="https://historystages.github.io/img/icon-christmas.png"
+          fi
+
           RELEASE_NAME="${RELEASE_NAME:-New release}"
           RELEASE_BODY="${RELEASE_BODY:-No changelog provided.}"
           # Discord embed description caps at 4096 characters
