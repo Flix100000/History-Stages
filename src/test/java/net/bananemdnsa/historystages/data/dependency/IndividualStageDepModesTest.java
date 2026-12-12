@@ -2,8 +2,10 @@ package net.bananemdnsa.historystages.data.dependency;
 
 import java.util.List;
 
+import com.google.gson.Gson;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -56,6 +58,48 @@ class IndividualStageDepModesTest {
                         "mode '" + mode + "' is offered for individual=" + individual
                                 + " but the loader would reject it");
             }
+        }
+    }
+
+    private static IndividualStageDep read(String json) {
+        return new Gson().fromJson(json, IndividualStageDep.class);
+    }
+
+    /**
+     * A file that names no mode reads as player on an individual stage. The old all_online
+     * default built tech trees nobody but the first player could climb, and the graph showed them
+     * as reachable all the same.
+     */
+    @Test
+    void aMissingModeOnAnIndividualStageMeansThePlayer() {
+        IndividualStageDep dep = read("{\"stage_id\":\"copper\"}");
+        dep.fillMissingMode(true);
+        assertEquals(IndividualStageDep.MODE_PLAYER, dep.getMode());
+    }
+
+    /** The same file on a global stage keeps all_online, since player is not allowed there. */
+    @Test
+    void aMissingModeOnAGlobalStageStaysAllOnline() {
+        IndividualStageDep dep = read("{\"stage_id\":\"copper\"}");
+        dep.fillMissingMode(false);
+        assertEquals(IndividualStageDep.MODE_ALL_ONLINE, dep.getMode());
+    }
+
+    /** A mode somebody wrote down is theirs, whatever the default has become since. */
+    @Test
+    void aWrittenModeIsNeverOverridden() {
+        IndividualStageDep dep = read("{\"stage_id\":\"copper\",\"mode\":\"all_online\"}");
+        dep.fillMissingMode(true);
+        assertEquals(IndividualStageDep.MODE_ALL_ONLINE, dep.getMode());
+    }
+
+    /** The editor's default has to be one the scope accepts, or a new row would be corrected on load. */
+    @Test
+    void theDefaultIsAlwaysAnAllowedMode() {
+        for (boolean individual : new boolean[] { true, false }) {
+            assertTrue(IndividualStageDep.modesFor(individual)
+                            .contains(IndividualStageDep.defaultModeFor(individual)),
+                    "default not allowed for individual=" + individual);
         }
     }
 }
