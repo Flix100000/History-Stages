@@ -59,6 +59,7 @@ public final class GraphCanvas {
         this.renderer = new GraphRenderer(camera);
         this.interaction = new GraphInteraction(camera, renderer, editor, renderer::refreshDrawOrder);
         renderer.setMarkEmpty(editor);
+        renderer.setGhostHiddenEdges(editor);
         setModel(model);
     }
 
@@ -106,6 +107,19 @@ public final class GraphCanvas {
     }
 
     /** Null draws graph.toml's background; the player view hands in its own. */
+    public void setLook(net.bananemdnsa.historystages.data.graph.look.ViewLook look) {
+        renderer.setLook(look);
+    }
+
+    /** The stage under the cursor in the last frame, or null. */
+    public String hoveredKey() {
+        return renderer.hoveredKey();
+    }
+
+    public StageGraphModel model() {
+        return model;
+    }
+
     public void setBackground(ResolvedCanvasBackground background) {
         this.background = background;
     }

@@ -29,6 +29,7 @@ import net.bananemdnsa.historystages.network.serverbound.RearrangeGraphPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphInfoPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveDisguisePacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphStylePacket;
+import net.bananemdnsa.historystages.network.serverbound.SaveGraphHiddenEdgesPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStylePresetPacket;
 import net.bananemdnsa.historystages.network.serverbound.DeleteStylePresetPacket;
 import net.bananemdnsa.historystages.network.serverbound.AssignStylePresetPacket;
@@ -123,6 +124,7 @@ public class PacketHandler {
         registrar.playToServer(RearrangeGraphPacket.TYPE, RearrangeGraphPacket.STREAM_CODEC, RearrangeGraphPacket::handle);
         registrar.playToServer(SaveStageGraphInfoPacket.TYPE, SaveStageGraphInfoPacket.STREAM_CODEC, SaveStageGraphInfoPacket::handle);
         registrar.playToServer(SaveStageGraphStylePacket.TYPE, SaveStageGraphStylePacket.STREAM_CODEC, SaveStageGraphStylePacket::handle);
+        registrar.playToServer(SaveGraphHiddenEdgesPacket.TYPE, SaveGraphHiddenEdgesPacket.STREAM_CODEC, SaveGraphHiddenEdgesPacket::handle);
         registrar.playToServer(SaveStylePresetPacket.TYPE, SaveStylePresetPacket.STREAM_CODEC, SaveStylePresetPacket::handle);
         registrar.playToServer(DeleteStylePresetPacket.TYPE, DeleteStylePresetPacket.STREAM_CODEC, DeleteStylePresetPacket::handle);
         registrar.playToServer(AssignStylePresetPacket.TYPE, AssignStylePresetPacket.STREAM_CODEC, AssignStylePresetPacket::handle);

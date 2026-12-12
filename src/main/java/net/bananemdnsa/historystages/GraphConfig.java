@@ -1,20 +1,25 @@
 package net.bananemdnsa.historystages;
 
 
+import net.bananemdnsa.historystages.data.graph.look.Look;
+import net.bananemdnsa.historystages.data.graph.look.LookSchema;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * {@code graph.toml} — everything the Stage Graph looks like and reveals. Server-owned and
  * synced, like the gameplay config.
  *
- * <p>Its own spec rather than another block in {@link Config.Gameplay} because it is 94 keys;
+ * <p>Its own spec rather than another block in {@link Config.Gameplay} because it has close to two hundred keys;
  * folded into the common file they would drown the settings around them, and the
  * generic sync in {@code SyncGraphConfigPacket} only works on a spec that contains nothing else.
  */
 public class GraphConfig {
 
-    public enum NodeShape { RECT, ROUNDED, CIRCLE, DIAMOND, HEXAGON }
+    public enum NodeShape { RECT, ROUNDED, CIRCLE, DIAMOND, HEXAGON, OCTAGON, PENTAGON, SHIELD, STAR, NONE }
 
     public enum LabelMode { NONE, ID, DISPLAY_NAME }
 
@@ -42,7 +47,7 @@ public class GraphConfig {
 
         StyleBlock(ModConfigSpec.Builder builder, NodeShape defShape, String defBorder,
                    String defFill, boolean defCheckmark) {
-            shape = builder.comment("Node outline: RECT, ROUNDED, CIRCLE, DIAMOND or HEXAGON.")
+            shape = builder.comment("Node outline: RECT, ROUNDED, CIRCLE, DIAMOND, HEXAGON, OCTAGON, PENTAGON, SHIELD, STAR, or NONE (icon only).")
                     .defineEnum("shape", defShape);
             size = builder.comment("Scale relative to the base node size.")
                     .defineInRange("size", 1.0, 0.25, 4.0);
@@ -89,6 +94,7 @@ public class GraphConfig {
         public final ModConfigSpec.DoubleValue maxZoom;
         public final ModConfigSpec.BooleanValue fitOnOpen;
         public final ModConfigSpec.BooleanValue animations;
+        public final ModConfigSpec.BooleanValue pulseReachable;
 
         // [visibility]
         public final ModConfigSpec.EnumValue<GraphVisibility> visibilityMode;
@@ -183,6 +189,9 @@ public class GraphConfig {
                     .define("fitOnOpen", true);
             animations = builder.comment("Play hover, open and drop animations? [Default: true]")
                     .define("animations", true);
+            pulseReachable = builder.comment("Let reachable stages breathe: their border brightens and fades.",
+                            "Off while animations is off. [Default: true]")
+                    .define("pulseReachable", true);
             builder.pop();
 
             builder.comment("How much of the map the PLAYER view reveals. The editor ignores this.")
@@ -278,6 +287,41 @@ public class GraphConfig {
             builder.pop();
 
             builder.pop(); // style
+
+            builder.comment("How the graph screen and the stage window look. Edited with the three",
+                            "look editors (Config > Graph). In [look.view] and [look.window] an empty",
+                            "colour or INHERIT means: use the value from [look.base].").push("look");
+            lookTable(builder, "base", LookSchema.BASE);
+            lookTable(builder, "view", LookSchema.VIEW);
+            lookTable(builder, "window", LookSchema.WINDOW);
+            builder.pop(); // look
+        }
+
+        /**
+         * Declared from {@link LookSchema} rather than key by key: the resolver and the editors read
+         * the same table, so the three can never disagree about a default. Values are read back
+         * through {@code GraphConfigCodec.collect()} and {@code LookResolver}, so no field is kept.
+         */
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        private static void lookTable(ModConfigSpec.Builder builder, String name, List<LookSchema.Key> keys) {
+            builder.push(name);
+            for (LookSchema.Key k : keys) {
+                switch (k.kind()) {
+                    case COLOR, TEXTURE -> builder.define(k.leaf(), k.def());
+                    case INT -> builder.defineInRange(k.leaf(), Integer.parseInt(k.def()), k.min(), k.max());
+                    case BOOL -> builder.define(k.leaf(), Boolean.parseBoolean(k.def()));
+                    case ENUM -> {
+                        Class type = k.enumType();
+                        Enum def = Enum.valueOf(type, k.def());
+                        // INHERIT only means something where there is a base to inherit from.
+                        List acceptable = Arrays.stream((Enum[]) type.getEnumConstants())
+                                .filter(c -> k.baseBacked() || !Look.INHERIT.equals(c.name()))
+                                .toList();
+                        builder.defineEnum(k.leaf(), def, acceptable);
+                    }
+                }
+            }
+            builder.pop();
         }
 
         private static StyleBlock styleBlock(ModConfigSpec.Builder builder, String state,

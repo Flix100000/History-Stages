@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.data.graph;
 
+import net.bananemdnsa.historystages.data.graph.look.LookKeys;
 import net.bananemdnsa.historystages.GraphConfig;
 import net.bananemdnsa.historystages.data.config.ConfigSpecCodec;
 
@@ -22,7 +23,9 @@ public final class GraphConfigCodec {
      * colour key and turn those nodes black for everyone.
      */
     private static final java.util.function.BiPredicate<String, String> COLOR_CHECK =
-            (path, text) -> !GraphConfigEntries.isColorPath(path) || GraphColors.isValid(text);
+            (path, text) -> !GraphConfigEntries.isColorPath(path) || GraphColors.isValid(text)
+                    // An empty look colour means "inherit" or "no override", where the schema allows it.
+                    || (text.isEmpty() && LookKeys.emptyColorAllowed(path));
 
     /** Snapshots every value in the graph spec, keyed by its dotted path, in declaration order. */
     public static Map<String, String> collect() {

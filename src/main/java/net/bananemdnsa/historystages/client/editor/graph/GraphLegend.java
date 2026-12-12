@@ -6,6 +6,8 @@ import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
 import net.bananemdnsa.historystages.data.graph.NodeState;
 import net.bananemdnsa.historystages.data.graph.ResolvedStyle;
+import net.bananemdnsa.historystages.data.graph.look.Look;
+import net.bananemdnsa.historystages.data.graph.look.ViewLook;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -37,13 +39,8 @@ public final class GraphLegend {
     private static final int EDGE_SAMPLE_DX = 13; // edge-row line sample centre
     private static final int EDGE_LABEL_DX = 26;  // edge-row label text start
 
-    private static final int BORDER_COLOR = 0xFF3D3D3D;
-    private static final int BODY_BG = 0xFF1A1A1A;
-    private static final int HEADER_BG = 0xFF222222;
-    private static final int HEADER_BG_HOVER = 0xFF2E2E2E;
-    private static final int ACCENT_COLOR = 0xFFFFCC00;
-    private static final int SECTION_TEXT_COLOR = 0xFF888888;
-    private static final int ROW_TEXT_COLOR = 0xFFCCCCCC;
+    private static final int HEADER_BG = 0x18FFFFFF;
+    private static final int HEADER_BG_HOVER = 0x28FFFFFF;
     private static final int SEPARATOR_COLOR = 0x30FFFFFF;
     private static final int EDGE_FALLBACK_COLOR = 0x999999;
 
@@ -55,6 +52,7 @@ public final class GraphLegend {
     private static final String PLACEHOLDER_STAGE_ID = "";
 
     private boolean expanded;
+    private ViewLook look;
     /** Eased 0..1 body-reveal progress; only advanced when {@code animations} is on. */
     private final Anim reveal = new Anim();
 
@@ -79,8 +77,40 @@ public final class GraphLegend {
 
     // --- Rendering --------------------------------------------------------------------------
 
+    public void setLook(ViewLook look) {
+        this.look = look;
+    }
+
+    private ViewLook look() {
+        if (look == null) look = LookConfig.get().view();
+        return look;
+    }
+
+    private float scale() {
+        return look().legendSize() == Look.LegendSize.SMALL ? 0.75f : 1f;
+    }
+
+    private boolean atTop() {
+        return look().legendPos() == Look.LegendPos.TOP_RIGHT;
+    }
+
+    private boolean atLeft() {
+        return look().legendPos() == Look.LegendPos.BOTTOM_LEFT;
+    }
+
+    /** The corner the legend hangs from; it is scaled about this point, so it never drifts. */
+    private int anchorX() {
+        return atLeft() ? boundsX + MARGIN : boundsX + boundsWidth - MARGIN;
+    }
+
+    private int anchorY() {
+        return atTop() ? boundsY + MARGIN : boundsY + boundsHeight - MARGIN;
+    }
+
     public void render(GuiGraphics g, Font font, int mouseX, int mouseY) {
         if (boundsWidth <= 0 || boundsHeight <= 0) return;
+        ViewLook l = look();
+        boolean free = l.legendBox() == Look.LegendBox.FREE;
 
         boolean animate = GraphConfig.GRAPH.animations.get();
         float revealT = animate
@@ -89,32 +119,53 @@ public final class GraphLegend {
 
         boolean wide = expanded || revealT > 0.02f;
         int curW = wide ? bodyWidth(font) : headerWidth(font);
-        int lx = boundsX + boundsWidth - curW - MARGIN;
-        int hy = boundsY + boundsHeight - MARGIN - HEADER_H;
+        int ax = anchorX();
+        int ay = anchorY();
+        float s = scale();
+        int lx = atLeft() ? ax : ax - curW;
+        int hy = atTop() ? ay : ay - HEADER_H;
         int bodyH = bodyHeight();
+        int animH = Math.round(bodyH * revealT);
+        // The body grows away from the anchored header: up from the bottom, down from the top.
+        int bodyTop = atTop() ? hy + HEADER_H : hy - bodyH;
+        int boxTop = atTop() ? hy : hy - animH;
+        int boxH = HEADER_H + animH;
 
-        // Drawn above canvas/sidebar/panel content, outside the canvas's own scissor, so it
-        // stays fixed on screen regardless of pan or zoom.
+        // Above canvas, sidebar and panel content, outside the canvas scissor, fixed on screen.
         g.pose().pushPose();
         g.pose().translate(0, 0, 400);
+        g.pose().translate(ax, ay, 0);
+        g.pose().scale(s, s, 1f);
+        g.pose().translate(-ax, -ay, 0);
 
-        int animH = Math.round(bodyH * revealT);
+        if (!free) {
+            int fill = 0xFF000000 | l.boxColor();
+            LookPainter.box(g, lx, boxTop, curW, boxH, fill, l.borderKind(), l.borderColor(), 1,
+                    l.corners(), l.shadow());
+        }
         if (animH > 1) {
-            int fullTop = hy - bodyH;
-            int revealTop = hy - animH;
-            g.enableScissor(lx - 1, revealTop - 1, lx + curW + 1, hy);
-            g.fill(lx - 1, fullTop - 1, lx + curW + 1, hy + HEADER_H + 1, BORDER_COLOR);
-            g.fill(lx, fullTop, lx + curW, hy, BODY_BG);
-            renderBody(g, font, lx, fullTop, curW);
+            int clipTop = atTop() ? hy + HEADER_H : hy - animH;
+            int clipBottom = atTop() ? hy + HEADER_H + animH : hy;
+            g.enableScissor(screenX(lx, ax, s), screenY(clipTop, ay, s),
+                    screenX(lx + curW, ax, s), screenY(clipBottom, ay, s));
+            renderBody(g, font, lx, bodyTop, curW);
             g.disableScissor();
-        } else {
-            g.fill(lx - 1, hy - 1, lx + curW + 1, hy + HEADER_H + 1, BORDER_COLOR);
         }
 
-        boolean hoverHeader = mouseX >= lx && mouseX <= lx + curW && mouseY >= hy && mouseY <= hy + HEADER_H;
-        g.fill(lx, hy, lx + curW, hy + HEADER_H, hoverHeader ? HEADER_BG_HOVER : HEADER_BG);
-        g.fill(lx, hy + HEADER_H - 1, lx + curW, hy + HEADER_H, ACCENT_COLOR);
-        g.drawString(font, (expanded ? "▼ " : "▶ ") + tr("title"), lx + 5, hy + 4, ACCENT_COLOR, false);
+        double vx = ax + (mouseX - ax) / s;
+        double vy = ay + (mouseY - ay) / s;
+        boolean hoverHeader = vx >= lx && vx <= lx + curW && vy >= hy && vy <= hy + HEADER_H;
+        int accent = 0xFF000000 | l.accent();
+        if (!free) {
+            int inset = l.corners() == Look.Corners.BEVELED ? 1 : 0;
+            g.fill(lx + 1 + inset, hy + 1, lx + curW - 1 - inset, hy + HEADER_H - 1,
+                    hoverHeader ? HEADER_BG_HOVER : HEADER_BG);
+            int lineY = atTop() ? hy : hy + HEADER_H - 1;
+            if (!atTop() || animH > 1) g.fill(lx + 1, lineY, lx + curW - 1, lineY + 1, accent);
+        } else if (hoverHeader) {
+            g.fill(lx, hy, lx + curW, hy + HEADER_H, 0x30000000);
+        }
+        g.drawString(font, (expanded ? "▼ " : "▶ ") + tr("title"), lx + 5, hy + 4, accent, free);
 
         g.pose().popPose();
 
@@ -124,13 +175,21 @@ public final class GraphLegend {
         lastBodyH = bodyH;
     }
 
+    private static int screenX(int vx, int ax, float s) {
+        return Math.round(ax + (vx - ax) * s);
+    }
+
+    private static int screenY(int vy, int ay, float s) {
+        return Math.round(ay + (vy - ay) * s);
+    }
+
     private void renderBody(GuiGraphics g, Font font, int lx, int by, int curW) {
         int sx1 = lx + COL1_DX;
         int sx2 = lx + COL2_DX;
         int tx = lx + LABEL_DX;
         int y = by + PAD;
 
-        g.drawString(font, tr("nodes"), lx + 6, y, SECTION_TEXT_COLOR, false);
+        g.drawString(font, tr("nodes"), lx + 6, y, 0xFF000000 | look().dimColor(), look().legendBox() == Look.LegendBox.FREE);
         y += SUB_H;
         y = stateRow(g, font, sx1, sx2, tx, y, NodeState.UNLOCKED);
         y = stateRow(g, font, sx1, sx2, tx, y, NodeState.REACHABLE);
@@ -139,7 +198,7 @@ public final class GraphLegend {
 
         g.fill(lx + 6, y + 1, lx + curW - 6, y + 2, SEPARATOR_COLOR);
         y += 4;
-        g.drawString(font, tr("connections"), lx + 6, y, SECTION_TEXT_COLOR, false);
+        g.drawString(font, tr("connections"), lx + 6, y, 0xFF000000 | look().dimColor(), look().legendBox() == Look.LegendBox.FREE);
         y += SUB_H;
         int esx = lx + EDGE_SAMPLE_DX;
         int etx = lx + EDGE_LABEL_DX;
@@ -158,7 +217,7 @@ public final class GraphLegend {
         ResolvedStyle individual = StageGraphConfig.styleFor(PLACEHOLDER_STAGE_ID, true, state);
         drawSwatch(g, sx1, cy, global);
         drawSwatch(g, sx2, cy, individual);
-        g.drawString(font, stateLabel(state), tx, y + 1, ROW_TEXT_COLOR, false);
+        g.drawString(font, stateLabel(state), tx, y + 1, 0xFF000000 | look().textColor(), look().legendBox() == Look.LegendBox.FREE);
         return y + ROW_H;
     }
 
@@ -167,19 +226,9 @@ public final class GraphLegend {
                 Math.max(1, style.borderWidth()));
     }
 
-    /**
-     * Same shape switch as {@code GraphCanvas.drawShape} — duplicated rather than shared because
-     * that method is private and this task must not modify {@code GraphCanvas}.
-     */
     private static void drawShape(GuiGraphics g, String shape, int cx, int cy, int r,
                                    int fill, int border, int bw) {
-        switch (shape) {
-            case "CIRCLE" -> NodeShapes.circle(g, cx, cy, r, fill, border, bw);
-            case "DIAMOND" -> NodeShapes.diamond(g, cx, cy, r, fill, border, bw);
-            case "HEXAGON" -> NodeShapes.hexagon(g, cx, cy, r, fill, border, bw);
-            case "ROUNDED" -> NodeShapes.rounded(g, cx, cy, r, fill, border, bw);
-            default -> NodeShapes.rect(g, cx, cy, r, fill, border, bw); // RECT, or anything unknown
-        }
+        NodeShapes.drawPreview(g, shape, cx, cy, r, fill, border, bw);
     }
 
     /** Mirrors {@code GraphCanvas.fillColor}: opacity applied, never fully transparent (see there). */
@@ -207,7 +256,7 @@ public final class GraphLegend {
         } else {
             g.fill(sx - 6, y + 5, sx + 7, y + 7, color);
         }
-        g.drawString(font, tr(orGroup ? "or" : "and"), tx, y + 1, ROW_TEXT_COLOR, false);
+        g.drawString(font, tr(orGroup ? "or" : "and"), tx, y + 1, 0xFF000000 | look().textColor(), look().legendBox() == Look.LegendBox.FREE);
         return y + ROW_H;
     }
 
@@ -233,8 +282,24 @@ public final class GraphLegend {
     }
 
     private int bodyHeight() {
-        // 3 node rows + 2 edge rows, two section headers, a separator gap, padding top/bottom.
-        return PAD * 2 + SUB_H * 2 + ROW_H * 5 + 4;
+        // Counted from what renderBody draws: when the blocked row came in, the old fixed count
+        // of three stayed and the last edge row was cut off.
+        int nodeRows = NodeState.values().length;
+        int edgeRows = 2;
+        return PAD * 2 + SUB_H * 2 + ROW_H * (nodeRows + edgeRows) + 4;
+    }
+
+    /** True over the legend as last drawn, header and open body. */
+    public boolean containsPoint(double mx, double my) {
+        if (boundsWidth <= 0 || boundsHeight <= 0) return false;
+        float s = scale();
+        double vx = anchorX() + (mx - anchorX()) / s;
+        double vy = anchorY() + (my - anchorY()) / s;
+        if (vx < lastLx || vx > lastLx + lastCurW) return false;
+        int body = expanded ? lastBodyH : 0;
+        int top = atTop() ? lastHy : lastHy - body;
+        int bottom = atTop() ? lastHy + HEADER_H + body : lastHy + HEADER_H;
+        return vy >= top && vy <= bottom;
     }
 
     // --- Input ----------------------------------------------------------------------------------
@@ -246,16 +311,22 @@ public final class GraphLegend {
     public boolean mouseClicked(double mx, double my, int button) {
         if (button != 0 || boundsWidth <= 0 || boundsHeight <= 0) return false;
 
-        boolean overHeader = mx >= lastLx && mx <= lastLx + lastCurW
-                && my >= lastHy && my <= lastHy + HEADER_H;
+        // Hit-tested in the legend's own unscaled space, the same one it was drawn in.
+        float s = scale();
+        double vx = anchorX() + (mx - anchorX()) / s;
+        double vy = anchorY() + (my - anchorY()) / s;
+        boolean overHeader = vx >= lastLx && vx <= lastLx + lastCurW
+                && vy >= lastHy && vy <= lastHy + HEADER_H;
         if (overHeader) {
             expanded = !expanded;
             return true;
         }
 
-        if (mx < lastLx || mx > lastLx + lastCurW) return false;
-        int top = expanded ? lastHy - lastBodyH : lastHy;
-        return my >= top && my <= lastHy + HEADER_H;
+        if (vx < lastLx || vx > lastLx + lastCurW) return false;
+        if (!expanded) return false;
+        int top = atTop() ? lastHy : lastHy - lastBodyH;
+        int bottom = atTop() ? lastHy + HEADER_H + lastBodyH : lastHy + HEADER_H;
+        return vy >= top && vy <= bottom;
     }
 
     // --- Text -----------------------------------------------------------------------------------
