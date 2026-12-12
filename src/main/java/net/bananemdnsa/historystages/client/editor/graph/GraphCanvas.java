@@ -58,7 +58,13 @@ public final class GraphCanvas {
         this.camera = new GraphCamera(x, y, width, height);
         this.renderer = new GraphRenderer(camera);
         this.interaction = new GraphInteraction(camera, renderer, editor, renderer::refreshDrawOrder);
+        renderer.setMarkEmpty(editor);
         setModel(model);
+    }
+
+    /** Whether the node marks a stage that locks nothing; always false in the player view. */
+    public boolean isEmptyStage(String graphKey) {
+        return renderer.isEmptyStage(graphKey);
     }
 
     public void setDragHandler(DragHandler handler) {

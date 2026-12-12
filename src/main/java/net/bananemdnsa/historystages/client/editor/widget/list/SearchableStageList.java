@@ -24,6 +24,7 @@ public class SearchableStageList extends AbstractSearchableList<SearchableStageL
 
     private final boolean showIndividual;
     private String excludeStageId = null;
+    private boolean includeTemporary;
 
     public SearchableStageList(Consumer<String> onSelect, boolean showIndividual) {
         this(onSelect, showIndividual, null);
@@ -37,6 +38,14 @@ public class SearchableStageList extends AbstractSearchableList<SearchableStageL
 
     public void setExcludeStageId(String stageId) {
         this.excludeStageId = stageId;
+    }
+
+    /**
+     * Lists temporary stages too. They are left out by default because the list was made for
+     * picking dependencies; a stage to move entries into has no such reason to hide them.
+     */
+    public void setIncludeTemporary(boolean include) {
+        this.includeTemporary = include;
     }
 
     @Override
@@ -54,7 +63,7 @@ public class SearchableStageList extends AbstractSearchableList<SearchableStageL
         for (Map.Entry<String, StageEntry> entry : stages.entrySet()) {
             // Temporary stages re-lock on their own without cascading to dependents,
             // so they make poor dependency targets — hide them from the picker.
-            if (entry.getValue().getMode() == StageMode.TEMPORARY) continue;
+            if (!includeTemporary && entry.getValue().getMode() == StageMode.TEMPORARY) continue;
             list.add(new StageListEntry(entry.getKey(), entry.getValue().getDisplayName()));
         }
         list.sort((a, b) -> a.displayName.compareToIgnoreCase(b.displayName));

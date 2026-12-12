@@ -441,6 +441,12 @@ public class StageGraphScreen extends Screen {
             key = "help";
             text = Component.translatable("editor.historystages.graph.keys.title").getString()
                     + "\n§8" + keyLabel("help");
+        } else if (mode == Mode.EDITOR && canvas != null) {
+            String node = canvas.nodeAt(mouseX, mouseY);
+            if (node != null && canvas.isEmptyStage(node)) {
+                key = "empty:" + node;
+                text = "§7\u2205 " + Component.translatable("editor.historystages.graph.empty_stage").getString();
+            }
         }
         tooltip.render(g, this.font, key, text, mouseX, mouseY, this.width, this.height);
     }

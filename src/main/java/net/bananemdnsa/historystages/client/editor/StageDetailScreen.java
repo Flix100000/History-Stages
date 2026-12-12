@@ -1,4 +1,5 @@
 package net.bananemdnsa.historystages.client.editor;
+import net.bananemdnsa.historystages.client.editor.toast.EditorToast;
 import net.bananemdnsa.historystages.client.editor.toast.EditorToastHandler;
 
 import net.bananemdnsa.historystages.client.editor.widget.ConfirmDialog;
@@ -48,6 +49,8 @@ import net.bananemdnsa.historystages.client.editor.recipe.RecipeTypeMetas;
 import net.bananemdnsa.historystages.client.editor.tab.CategoryEditors;
 import net.bananemdnsa.historystages.api.editor.CompositeCategoryTab;
 import net.bananemdnsa.historystages.data.prune.RegistryUnknownIdCheck;
+import net.bananemdnsa.historystages.client.editor.paste.PasteIdListScreen;
+import net.bananemdnsa.historystages.client.editor.paste.PastedIdSorter;
 import net.bananemdnsa.historystages.data.prune.UnknownIdCheck;
 import net.bananemdnsa.historystages.api.editor.widget.CountInputScreen;
 import net.bananemdnsa.historystages.client.editor.tab.LevelledEntryCategoryTab;
@@ -78,6 +81,7 @@ import net.bananemdnsa.historystages.api.settings.SettingsValues;
 import net.bananemdnsa.historystages.api.settings.StageSettingsGroup;
 import net.bananemdnsa.historystages.data.settings.StageSettingsGroups;
 import net.bananemdnsa.historystages.data.StageManager;
+import net.bananemdnsa.historystages.client.editor.widget.list.SearchableStageList;
 import net.bananemdnsa.historystages.data.lock.engine.CategoryLockIndexes;
 import net.bananemdnsa.historystages.data.StageMode;
 import net.bananemdnsa.historystages.data.auto.AutoTrigger;
@@ -96,6 +100,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.bananemdnsa.historystages.api.editor.widget.SegmentBar;
 import org.jetbrains.annotations.Nullable;
 import net.bananemdnsa.historystages.client.editor.widget.StyledButton;
+import net.bananemdnsa.historystages.client.editor.widget.MoreActionsButton;
+import net.bananemdnsa.historystages.client.editor.check.StageConflicts;
 import net.minecraft.client.gui.components.EditBox;
 import net.bananemdnsa.historystages.api.editor.widget.SearchBar;
 import net.minecraft.client.gui.screens.Screen;
@@ -400,6 +406,16 @@ public class StageDetailScreen extends Screen {
     private boolean isTabDisabled(int tab) {
         CategoryTab categoryTab = categoryTabs.get(tab);
         return categoryTab != null && isIndividual && !categoryTab.availableForIndividualStages();
+    }
+
+    /** The "⋮" next to Add: rarer actions that would crowd the bottom row as buttons. */
+    private MoreActionsButton moreActions = new MoreActionsButton();
+    private boolean pasteOnOpen;
+
+    /** For "stage from list": the new stage opens straight into the paste dialog. */
+    public StageDetailScreen openPasteOnOpen() {
+        this.pasteOnOpen = true;
+        return this;
     }
 
     public StageDetailScreen(Screen parent, String stageId, StageEntry entry, boolean isIndividual) {
@@ -894,6 +910,23 @@ public class StageDetailScreen extends Screen {
                 btn -> openAddDialog(),
                 (this.width - addBtnW) / 2, this.height - 25, addBtnW, 18));
         updateAddButton();
+
+        // Rebuilt on every init, so a resize keeps the entries and drops a half-open state.
+        moreActions = new MoreActionsButton()
+                .add(Component.translatable("editor.historystages.paste.button"), this::openPasteDialog);
+        moreActions.setPosition((this.width + addBtnW) / 2 + 4, this.height - 25, 18);
+
+        selectionMoveBtn = this.addRenderableWidget(StyledButton.of(
+                Component.translatable("editor.historystages.selection.move"), btn -> openTransferPicker(false), 0, 0, 10, 18));
+        selectionCopyBtn = this.addRenderableWidget(StyledButton.of(
+                Component.translatable("editor.historystages.selection.copy"), btn -> openTransferPicker(true), 0, 0, 10, 18));
+        selectionIdsBtn = this.addRenderableWidget(StyledButton.of(
+                Component.translatable("editor.historystages.selection.copy_ids"), btn -> copySelectedIds(), 0, 0, 10, 18));
+        selectionRemoveBtn = this.addRenderableWidget(StyledButton.of(
+                Component.translatable("editor.historystages.selection.remove"), btn -> removeSelected(), 0, 0, 10, 18));
+        selectionClearBtn = this.addRenderableWidget(StyledButton.of(
+                Component.literal("\u2715"), btn -> clearSelection(), 0, 0, 18, 18));
+        layoutSelectionBar();
 
         // Top-left button row (y=22): Settings | Dependencies | Icon
         String settingsLabel = Component.translatable("editor.historystages.stage_settings.button").getString();
@@ -1547,7 +1580,39 @@ public class StageDetailScreen extends Screen {
      * running {@code badgeW} by hand, and the mod badge <em>assigned</em> that width instead of
      * adding to it, so it could draw over an earlier badge. Declaring them stacks them correctly.
      */
+    /** Per category, every other saved stage's ids; rebuilt every second, stage syncs are rare. */
+    private final Map<String, Map<String, List<String>>> otherStageIds = new HashMap<>();
+    private long otherStageIdsAt;
+
+    private List<String> alsoLockedIn(String category, String id) {
+        long now = System.currentTimeMillis();
+        if (now - otherStageIdsAt > 1000) {
+            otherStageIds.clear();
+            otherStageIdsAt = now;
+        }
+        Map<String, List<String>> byStage = otherStageIds.computeIfAbsent(category, c -> {
+            Map<String, List<String>> out = new HashMap<>();
+            Map<String, StageEntry> stages = isIndividual ? StageManager.getIndividualStages() : StageManager.getStages();
+            for (var e : stages.entrySet()) {
+                StageEntry other = e.getValue();
+                out.put(e.getKey(), CAT_ITEMS.equals(c) ? other.getAllItemIds()
+                        : CAT_TAGS.equals(c) ? other.getTags() : other.getMods());
+            }
+            return out;
+        });
+        return StageConflicts.alsoLockedIn(originalStageId == null ? "" : originalStageId, editInterchangeable, id, byStage, other -> {
+            StageEntry e = (isIndividual ? StageManager.getIndividualStages() : StageManager.getStages()).get(other);
+            return e != null && e.isInterchangeable();
+        });
+    }
+
+    private String otherStageName(String id) {
+        StageEntry e = (isIndividual ? StageManager.getIndividualStages() : StageManager.getStages()).get(id);
+        return e != null ? e.getDisplayName() : id;
+    }
+
     private void decorateRow(EditorRowList.Row row, int index, String entry) {
+        row.selected(selectedRows.contains(index));
         boolean isItemsTab = isTab(activeTab, CAT_ITEMS);
         boolean isTagsTab = isTab(activeTab, CAT_TAGS);
         boolean isExceptionsTab = isTab(activeTab, CAT_EXCEPTIONS);
@@ -1634,6 +1699,20 @@ public class StageDetailScreen extends Screen {
             if (recipeCount > 0) {
                 String label = Component.translatable("editor.historystages.badge.recipes").getString();
                 row.badge("[" + label + ": " + recipeCount + "]", 0xCCAA66);
+            }
+        }
+
+        // Same id in another stage's list: often a copy left behind, so the row says where.
+        if (isItemsTab || isTagsTab || isTab(activeTab, CAT_MODS)) {
+            String category = isItemsTab ? CAT_ITEMS : isTagsTab ? CAT_TAGS : CAT_MODS;
+            List<String> others = alsoLockedIn(category, entry);
+            if (!others.isEmpty()) {
+                List<String> names = new ArrayList<>();
+                for (String id : others) names.add(otherStageName(id));
+                row.badge((others.size() + 1) + "\u00D7", 0xE0A040,
+                        "\u00A76" + Component.translatable("editor.historystages.duplicate_lock.title").getString()
+                                + "\u00A7r " + String.join(", ", names) + "\n\u00A77"
+                                + Component.translatable("editor.historystages.duplicate_lock.hint").getString());
             }
         }
 
@@ -1810,6 +1889,21 @@ public class StageDetailScreen extends Screen {
      */
     @Nullable
     private StyledButton addButton;
+
+    // Multi-selection on the rows of the tab on screen. Remembered together with the tab section
+    // and row count it was made on, so a tab switch or any add or remove drops it instead of
+    // leaving it pointing at rows that have moved.
+    private final java.util.TreeSet<Integer> selectedRows = new java.util.TreeSet<>();
+    private int selectionAnchor = -1;
+    @Nullable
+    private CategoryTab selectionOwner;
+    private int selectionListSize;
+    private static final int SELECTION_BAR_H = 24;
+    private StyledButton selectionMoveBtn;
+    private StyledButton selectionCopyBtn;
+    private StyledButton selectionIdsBtn;
+    private StyledButton selectionRemoveBtn;
+    private StyledButton selectionClearBtn;
     /** "Remove unknown (n)"; hidden while n is 0. */
     private StyledButton pruneButton;
     private int unknownEntryCount;
@@ -1897,7 +1991,8 @@ public class StageDetailScreen extends Screen {
         // Measured from listTop(), so a tab with a section bar loses exactly the strip the bar
         // took. The 50 is the old slack below the last row and stays as it was — this task moved
         // the top of the list, not the bottom of it.
-        int visibleHeight = this.height - listTop() - 50;
+        int visibleHeight = this.height - listTop() - 50
+                - (selectedRows.isEmpty() ? 0 : SELECTION_BAR_H);
         maxScroll = Math.max(0, contentHeight - visibleHeight);
         scrollOffset = Math.min(scrollOffset, maxScroll);
     }
@@ -1910,6 +2005,13 @@ public class StageDetailScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        // In tick, not init: init runs inside setScreen, and opening a screen from there would
+        // be undone by the call that is still running.
+        if (pasteOnOpen) {
+            pasteOnOpen = false;
+            openPasteDialog();
+            return;
+        }
         // Every half second rather than per frame: the count walks every tab.
         if (++pruneRefreshTicks % 10 == 0) refreshPruneButton();
     }
@@ -2100,6 +2202,20 @@ public class StageDetailScreen extends Screen {
             guiGraphics.fill(barX, barY, barX + 5, barY + barHeight, barColor);
         }
 
+        validateSelection();
+        layoutSelectionBar();
+        if (selectionBarVisible()) {
+            int top = selectionBarTop();
+            int barLeft = contentLeft - 10;
+            int barRight = contentRight + 10;
+            guiGraphics.fill(barLeft, top, barRight, listBottom, 0xFF333333);
+            guiGraphics.fill(barLeft + 1, top + 1, barRight - 1, listBottom - 1, 0xFF1A1A1A);
+            guiGraphics.fill(barLeft, top, barRight, top + 1, 0xFFFFCC00);
+            guiGraphics.drawString(this.font,
+                    Component.translatable("editor.historystages.selection.count", selectedRows.size()),
+                    barLeft + 8, top + (SELECTION_BAR_H - 8) / 2, 0xFFCC00, false);
+        }
+
         if (hasChanges) {
             float phase = (System.currentTimeMillis() % (long) Timing.BREATHE_PERIOD_MS)
                     / Timing.BREATHE_PERIOD_MS;
@@ -2124,6 +2240,8 @@ public class StageDetailScreen extends Screen {
         }
 
         super.render(guiGraphics, mouseX, mouseY, partialTick);
+        // Right after the buttons, so the popups and overlays below can cover and dim it.
+        moreActions.render(guiGraphics, this.font, mouseX, mouseY);
 
         guiGraphics.pose().pushPose();
         guiGraphics.pose().translate(0, 0, 200);
@@ -2635,6 +2753,7 @@ public class StageDetailScreen extends Screen {
             return true;
         }
         if (actionOverlay() != null) return actionOverlay().mouseClicked(mouseX, mouseY);
+        if (moreActions.mouseClicked(mouseX, mouseY, button, this.font)) return true;
         if (anyCategoryPicker(pk -> pk.mouseClicked(mouseX, mouseY))) return true;
 
         // The active tab, after the context menu and the pickers and before this screen's own
@@ -2717,6 +2836,8 @@ public class StageDetailScreen extends Screen {
         }
 
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
+        if (selectionBarVisible() && mouseY >= selectionBarTop() && mouseY < listBottom()
+                && mouseX >= contentLeft() - 10 && mouseX <= contentRight() + 10) return true;
 
         int listTop = listTop();
         int listBottom = listBottom();
@@ -2747,6 +2868,26 @@ public class StageDetailScreen extends Screen {
         {
             int i = hitRow;
             if (i >= 0 && i < list.size()) {
+                validateSelection();
+                if (button == 0 && !activeTabDrewItself && (hasControlDown() || hasShiftDown())) {
+                    if (hasShiftDown() && selectionAnchor >= 0) {
+                        for (int r = Math.min(selectionAnchor, i); r <= Math.max(selectionAnchor, i); r++) {
+                            selectedRows.add(r);
+                        }
+                    } else {
+                        if (!selectedRows.remove(i)) selectedRows.add(i);
+                        selectionAnchor = i;
+                    }
+                    touchSelection();
+                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                    return true;
+                }
+                if (button == 0 && !selectedRows.isEmpty()) clearSelection();
+                if (button == 1 && selectedRows.contains(i)) {
+                    openSelectionMenu(mouseX, mouseY);
+                    return true;
+                }
+                if (button == 1 && !selectedRows.isEmpty()) clearSelection();
                 if (button == 0 && isTab(activeTab, CAT_RECIPES)) {
                     // Left-click on recipe card: show recipe detail popup (view-only)
                     Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -3461,6 +3602,7 @@ public class StageDetailScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (moreActions.keyPressed(keyCode)) return true;
         if (overridePopupVisible) {
             if (keyCode == 256) { applyOverrideAndClose(); return true; }
             if (keyCode == 257 || keyCode == 335) { applyOverrideAndClose(); return true; } // Enter
@@ -3501,6 +3643,26 @@ public class StageDetailScreen extends Screen {
                 categorySearchBox.setText("");
             }
             if (categorySearchBox.keyPressed(keyCode)) return true;
+        }
+
+        validateSelection();
+        if (Screen.isSelectAll(keyCode) && !activeTabDrewItself && !getActiveList().isEmpty()
+                && (categorySearchBox == null || !categorySearchBox.isFocused())) {
+            selectedRows.clear();
+            for (int r = 0; r < getActiveList().size(); r++) selectedRows.add(r);
+            selectionAnchor = 0;
+            touchSelection();
+            return true;
+        }
+        if (!selectedRows.isEmpty()) {
+            if (keyCode == 261) { // DELETE
+                removeSelected();
+                return true;
+            }
+            if (keyCode == 256) {
+                clearSelection();
+                return true;
+            }
         }
 
         if (keyCode == 256) {
@@ -3805,12 +3967,212 @@ public class StageDetailScreen extends Screen {
         return newEntry;
     }
 
-    private void saveStage() {
+    // ============ Multi-selection ============
+
+    private void validateSelection() {
+        if (selectedRows.isEmpty()) return;
+        if (activeTabDrewItself || sectionAt(activeTab) != selectionOwner
+                || getActiveList().size() != selectionListSize) {
+            clearSelection();
+        }
+    }
+
+    private void touchSelection() {
+        selectionOwner = sectionAt(activeTab);
+        selectionListSize = getActiveList().size();
+        updateMaxScroll();
+    }
+
+    private void clearSelection() {
+        if (selectedRows.isEmpty() && selectionOwner == null) return;
+        selectedRows.clear();
+        selectionAnchor = -1;
+        selectionOwner = null;
+        updateMaxScroll();
+    }
+
+    private boolean selectionBarVisible() {
+        return !selectedRows.isEmpty() && !isAnyPopupVisible();
+    }
+
+    private int selectionBarTop() {
+        return listBottom() - SELECTION_BAR_H;
+    }
+
+    /** Lays the bar's buttons out after the count, and hides them while there is no selection. */
+    private void layoutSelectionBar() {
+        if (selectionMoveBtn == null) return;
+        boolean visible = selectionBarVisible();
+        boolean transferable = visible && EntryTransfer.supports(sectionAt(activeTab));
+        int y = selectionBarTop() + (SELECTION_BAR_H - 18) / 2;
+        int x = contentLeft() - 2 + this.font.width(Component.translatable(
+                "editor.historystages.selection.count", selectedRows.size())) + 14;
+        for (StyledButton b : List.of(selectionMoveBtn, selectionCopyBtn, selectionIdsBtn,
+                selectionRemoveBtn, selectionClearBtn)) {
+            boolean show = visible && (transferable || (b != selectionMoveBtn && b != selectionCopyBtn));
+            b.visible = show;
+            if (!show) continue;
+            if (b != selectionClearBtn) b.setWidth(this.font.width(b.getMessage()) + 12);
+            b.setX(b == selectionClearBtn ? contentRight() + 10 - 4 - 18 : x);
+            b.setY(y);
+            if (b != selectionClearBtn) x += b.getWidth() + 4;
+        }
+    }
+
+    private void openSelectionMenu(double mouseX, double mouseY) {
+        contextMenu = new ContextMenu();
+        int n = selectedRows.size();
+        if (EntryTransfer.supports(sectionAt(activeTab))) {
+            contextMenu.addEntry(Component.translatable("editor.historystages.selection.move").getString(),
+                    () -> openTransferPicker(false));
+            contextMenu.addEntry(Component.translatable("editor.historystages.selection.copy").getString(),
+                    () -> openTransferPicker(true));
+        }
+        contextMenu.addEntry(Component.translatable("editor.historystages.selection.copy_ids").getString(),
+                this::copySelectedIds);
+        contextMenu.addEntry(Component.translatable("editor.historystages.selection.remove_count", n).getString(),
+                this::removeSelected);
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        contextMenu.show((int) mouseX, (int) mouseY, this.font);
+    }
+
+    private void removeSelected() {
+        validateSelection();
+        if (selectedRows.isEmpty()) return;
+        int tabIdx = activeTab;
+        int n = selectedRows.size();
+        // The same removal as the right-click "Remove", one row at a time, from the bottom up so
+        // the indices still to come do not shift.
+        for (int i : selectedRows.descendingSet()) removeEntryAt(tabIdx, i);
+        clearSelection();
+        hasChanges = true;
+        updateMaxScroll();
+        refreshPruneButton();
+        EditorToastHandler.show(EditorToast.Level.SUCCESS,
+                Component.translatable("editor.historystages.toast.selection_removed.title"),
+                Component.translatable("editor.historystages.toast.selection_removed.message", n));
+    }
+
+    /**
+     * One id per line. Tags and mods get the "#" and "@" that "paste list" reads, so a copied
+     * selection can be pasted into another stage as it is.
+     */
+    private void copySelectedIds() {
+        validateSelection();
+        if (selectedRows.isEmpty()) return;
+        String prefix = isTab(activeTab, CAT_TAGS) ? "#" : isTab(activeTab, CAT_MODS) ? "@" : "";
+        List<String> list = getActiveList();
+        StringBuilder text = new StringBuilder();
+        for (int i : selectedRows) {
+            if (text.length() > 0) text.append('\n');
+            text.append(prefix).append(list.get(i));
+        }
+        Minecraft.getInstance().keyboardHandler.setClipboard(text.toString());
+        EditorToastHandler.show(EditorToast.Level.INFO,
+                Component.translatable("editor.historystages.toast.ids_copied.title"),
+                Component.translatable("editor.historystages.toast.ids_copied.message", selectedRows.size()));
+    }
+
+    private void openTransferPicker(boolean copy) {
+        validateSelection();
+        if (selectedRows.isEmpty() || !EntryTransfer.supports(sectionAt(activeTab))) return;
+        SearchableStageList picker = new SearchableStageList(id -> transferSelected(id, copy), isIndividual);
+        picker.setExcludeStageId(originalStageId != null ? originalStageId : editStageId.trim());
+        picker.setIncludeTemporary(true);
+        picker.show(this.width / 2, this.height / 2, this.width - 60);
+        actionOverlay = picker;
+    }
+
+    /**
+     * Copies the selection into another stage and, for a move, takes it out of this one. Both
+     * stages are saved straight away: moving between two stages where only one of them is saved
+     * would leave the entries in both, or in neither, depending on which one gets discarded.
+     */
+    private void transferSelected(String targetId, boolean copy) {
+        validateSelection();
+        if (selectedRows.isEmpty()) return;
+        CategoryTab tab = sectionAt(activeTab);
+        StageEntry target = (isIndividual ? StageManager.getIndividualStages() : StageManager.getStages()).get(targetId);
+        if (target == null || !EntryTransfer.supports(tab)) return;
+        // Checked before anything is sent, so a move never lands in the target while this stage
+        // then refuses to save.
+        if (!copy && !validateForSave()) return;
+
+        int n = selectedRows.size();
+        EntryTransfer.Outcome out = EntryTransfer.copyInto(tab, new java.util.TreeSet<>(selectedRows), target);
+        if (out.added() > 0 && !StageSaver.send(targetId, out.target(), isIndividual, false, "")) return;
+
+        if (!copy) {
+            // Without the follow-up removals of the right-click "Remove": a mod row would take its
+            // linked entity rows along, and those did not travel with it.
+            CategoryTab owner = categoryTabs.get(activeTab);
+            for (int i : selectedRows.descendingSet()) {
+                if (owner != null) owner.removeAt(i);
+            }
+            clearSelection();
+            hasChanges = true;
+            updateMaxScroll();
+            refreshPruneButton();
+            saveStage();
+        } else {
+            clearSelection();
+        }
+
+        String targetName = target.getDisplayName();
+        String base = copy ? "editor.historystages.toast.selection_copied" : "editor.historystages.toast.selection_moved";
+        Component message = out.skipped() > 0
+                ? Component.translatable(base + ".message_skipped", out.added(), targetName, out.skipped())
+                : Component.translatable(base + ".message", out.added(), targetName);
+        EditorToastHandler.show(EditorToast.Level.SUCCESS, Component.translatable(base + ".title"), message);
+    }
+
+    /**
+     * Opens "paste list". Items, tags and mods are added the way their pickers add them; the
+     * mod picker's follow-up popups are skipped on purpose, a pasted list has already decided.
+     */
+    private void openPasteDialog() {
+        PastedIdSorter.Lookup lookup = new PastedIdSorter.Lookup(
+                id -> {
+                    net.minecraft.resources.ResourceLocation rl = net.minecraft.resources.ResourceLocation.tryParse(id);
+                    return rl != null && BuiltInRegistries.ITEM.containsKey(rl)
+                            && BuiltInRegistries.ITEM.get(rl) != net.minecraft.world.item.Items.AIR;
+                },
+                id -> {
+                    net.minecraft.resources.ResourceLocation rl = net.minecraft.resources.ResourceLocation.tryParse(id);
+                    return rl != null && BuiltInRegistries.ITEM.getTag(
+                            net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, rl)).isPresent();
+                },
+                id -> "minecraft".equals(id) || net.neoforged.fml.ModList.get().isLoaded(id));
+        this.minecraft.setScreen(new PasteIdListScreen(this, editDisplayName, lookup,
+                () -> new PastedIdSorter.Existing(itemTab.entries(), tagTab.entries(), modTab.entries()),
+                picked -> {
+                    picked.items().forEach(itemTab::addIfAbsent);
+                    picked.tags().forEach(tagTab::addIfAbsent);
+                    picked.mods().forEach(modTab::addIfAbsent);
+                    if (picked.size() > 0) {
+                        hasChanges = true;
+                        updateMaxScroll();
+                        refreshPruneButton();
+                        EditorToastHandler.show(EditorToast.Level.SUCCESS,
+                                Component.translatable("editor.historystages.toast.pasted.title"),
+                                Component.translatable("editor.historystages.toast.pasted.message", picked.size()));
+                    }
+                }));
+    }
+
+    /** Checks what a save needs; on a problem it is shown where the save button shows it. */
+    private boolean validateForSave() {
         String id = editStageId.trim();
-        if (id.isEmpty()) { saveError = Component.translatable("editor.historystages.id_empty").getString(); return; }
-        if (!id.matches("[a-zA-Z0-9_\\-]+")) { saveError = Component.translatable("editor.historystages.id_invalid").getString(); return; }
-        if (editDisplayName.trim().isEmpty()) { saveError = Component.translatable("editor.historystages.display_name_empty").getString(); return; }
+        if (id.isEmpty()) { saveError = Component.translatable("editor.historystages.id_empty").getString(); return false; }
+        if (!id.matches("[a-zA-Z0-9_\\-]+")) { saveError = Component.translatable("editor.historystages.id_invalid").getString(); return false; }
+        if (editDisplayName.trim().isEmpty()) { saveError = Component.translatable("editor.historystages.display_name_empty").getString(); return false; }
         saveError = "";
+        return true;
+    }
+
+    private void saveStage() {
+        if (!validateForSave()) return;
+        String id = editStageId.trim();
 
         // Keep the edits pending when the stage is too large, so nothing is lost on a failed save.
         if (StageSaver.send(id, buildEntrySnapshot(), isIndividual, false, targetFolder)) {

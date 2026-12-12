@@ -95,8 +95,33 @@ final class GraphRenderer {
         this.camera = camera;
     }
 
+    /** Editor view only: players have no use for knowing a stage is a pure stepping stone. */
+    private boolean markEmpty;
+    /** Graph key to "locks nothing"; the model is rebuilt after an edit, which clears this. */
+    private final Map<String, Boolean> emptyStages = new HashMap<>();
+
+    void setMarkEmpty(boolean markEmpty) {
+        this.markEmpty = markEmpty;
+    }
+
+    /** True for a stage, in the editor view, that has no entry in any lock category. */
+    boolean isEmptyStage(String key) {
+        if (!markEmpty || model == null || key == null) return false;
+        StageGraphModel.Node node = model.nodes().get(key);
+        if (node == null || node.anonymous()) return false;
+        return emptyStages.computeIfAbsent(key, k -> {
+            var stages = node.individual()
+                    ? net.bananemdnsa.historystages.data.StageManager.getIndividualStages()
+                    : net.bananemdnsa.historystages.data.StageManager.getStages();
+            var entry = stages.get(node.stageId());
+            return entry != null && net.bananemdnsa.historystages.data.lock.category
+                    .CategoryEntryCounter.totalEntries(entry) == 0;
+        });
+    }
+
     void setModel(StageGraphModel model) {
         this.model = model;
+        emptyStages.clear();
         frameStyles.clear();
         refreshDrawOrder();
     }
@@ -167,6 +192,12 @@ final class GraphRenderer {
                 for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
                     if (nodeOffScreen(e.getValue())) continue;
                     drawLabel(g, font, e.getValue());
+                }
+            }
+            if (markEmpty) {
+                for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
+                    if (nodeOffScreen(e.getValue()) || !isEmptyStage(e.getKey())) continue;
+                    drawEmptyMarker(g, font, e.getValue());
                 }
             }
             if (focusedKey != null) {
@@ -354,6 +385,28 @@ final class GraphRenderer {
             // An unknown id resolves to AIR rather than null, so both cases land here.
             return item == null || item == Items.AIR ? ItemStack.EMPTY : new ItemStack(item);
         });
+    }
+
+    /** A small grey "∅" tag on the node's upper right: the stage gates nothing. */
+    private void drawEmptyMarker(GuiGraphics g, Font font, StageGraphModel.Node node) {
+        int r = nodeRadius(style(node));
+        if (r < 4) return;
+        int cx = camera.screenX(node.pos().x());
+        int cy = camera.screenY(node.pos().y());
+        float scale = Math.max(0.6f, Math.min(1.2f, camera.zoom()));
+        int size = Math.round(10 * scale);
+        int x = cx + Math.round(r * 0.6f);
+        int y = cy - Math.round(r * 0.6f) - size + 2;
+        g.pose().pushPose();
+        // Above the item icons, which renderItem draws at a raised z.
+        g.pose().translate(0, 0, 250);
+        g.fill(x, y, x + size, y + size, 0xFF777777);
+        g.fill(x + 1, y + 1, x + size - 1, y + size - 1, 0xFF2A2A2A);
+        g.pose().translate(x + size / 2f, y + size / 2f, 0);
+        g.pose().scale(scale, scale, 1f);
+        String mark = "\u2205";
+        g.drawString(font, mark, -font.width(mark) / 2, -4, 0xFFBBBBBB, false);
+        g.pose().popPose();
     }
 
     private void drawLabel(GuiGraphics g, Font font, StageGraphModel.Node node) {
