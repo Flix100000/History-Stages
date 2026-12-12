@@ -4,6 +4,7 @@ import net.bananemdnsa.historystages.client.editor.widget.list.SearchableEntityL
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.bananemdnsa.historystages.util.EntityTypeProbe;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -45,7 +46,7 @@ public final class EntityPreviewRenderer {
             if (rl == null) return null;
             EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(rl);
             if (type == null) return null;
-            Entity entity = type.create(mc.level);
+            Entity entity = EntityTypeProbe.tryCreate(type, mc.level);
             if (entity instanceof LivingEntity living) {
                 CACHE.put(entityId, living);
                 return living;
@@ -72,7 +73,7 @@ public final class EntityPreviewRenderer {
         try {
             ResourceLocation rl = ResourceLocation.tryParse(entityId);
             EntityType<?> type = rl == null ? null : BuiltInRegistries.ENTITY_TYPE.get(rl);
-            Entity entity = type == null ? null : type.create(mc.level);
+            Entity entity = type == null ? null : EntityTypeProbe.tryCreate(type, mc.level);
             if (entity != null) {
                 ItemStack pick = entity.getPickResult();
                 if (pick != null) icon = pick;
@@ -88,8 +89,11 @@ public final class EntityPreviewRenderer {
     public static boolean isVehicleType(EntityType<?> type) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return false;
+        // A living type is never a vehicle, and skipping it here keeps every mob out of the
+        // constructor run below — the list walks the whole registry through this method.
+        if (EntityTypeProbe.isLiving(type, mc.level.enabledFeatures())) return false;
         try {
-            Entity entity = type.create(mc.level);
+            Entity entity = EntityTypeProbe.tryCreate(type, mc.level);
             boolean vehicle = entity instanceof VehicleEntity;
             if (entity != null) entity.discard();
             return vehicle;
