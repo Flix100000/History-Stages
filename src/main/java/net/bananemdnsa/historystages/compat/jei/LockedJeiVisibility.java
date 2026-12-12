@@ -1,6 +1,7 @@
 package net.bananemdnsa.historystages.compat.jei;
 
 import net.bananemdnsa.historystages.Config.Visual.MultiStagePolicy;
+import net.bananemdnsa.historystages.data.lock.engine.StackContentsReader;
 import net.bananemdnsa.historystages.util.lock.StageLockHelper;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -60,12 +61,16 @@ public final class LockedJeiVisibility {
      * we only hide recipes whose result is locked.
      *
      * Item-equality is by {@link Item} (not full stack equality), so NBT
-     * variants of a locked item are also matched as locked outputs.
+     * variants of a locked item are also matched as locked outputs. Outputs that
+     * carry enchantments or potion contents are the exception: every potion is
+     * {@code minecraft:potion}, so one locked effect would otherwise hide every
+     * brewing recipe. Those are asked one by one through {@code isLocked}.
      */
     public static <R> List<R> filterRecipesWithLockedOutput(
             Iterable<R> recipes,
             Function<R, List<ItemStack>> outputExtractor,
-            Set<ItemStack> lockedItems) {
+            Set<ItemStack> lockedItems,
+            Predicate<ItemStack> isLocked) {
 
         if (lockedItems.isEmpty()) return List.of();
 
@@ -78,7 +83,10 @@ public final class LockedJeiVisibility {
             if (outputs == null) continue;
             for (ItemStack out : outputs) {
                 if (out == null || out.isEmpty()) continue;
-                if (lockedItemsByItem.contains(out.getItem())) {
+                boolean locked = StackContentsReader.of(out).isEmpty()
+                        ? lockedItemsByItem.contains(out.getItem())
+                        : isLocked.test(out);
+                if (locked) {
                     result.add(recipe);
                     break;
                 }

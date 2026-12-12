@@ -6,6 +6,7 @@ import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.subtypes.IIngredientSubtypeInterpreter;
 import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.vanilla.IJeiBrewingRecipe;
 import mezz.jei.api.registration.IAdvancedRegistration;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
@@ -229,7 +230,8 @@ public class JEIPlugin implements IModPlugin {
     /**
      * Hides/un-hides recipes whose OUTPUT is a locked item.
      * Only recipes whose recipe object is a {@link RecipeHolder} (vanilla pattern: crafting,
-     * smelting, blasting, smoking, campfire, stonecutting, smithing) are matched. Modded
+     * smelting, blasting, smoking, campfire, stonecutting, smithing) or a JEI brewing recipe
+     * are matched. Modded
      * categories with custom recipe types fall through to the lock-overlay decorator.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -278,7 +280,8 @@ public class JEIPlugin implements IModPlugin {
             List<R> toHide = LockedJeiVisibility.filterRecipesWithLockedOutput(
                     all,
                     recipe -> extractOutputs(recipe, registryAccess),
-                    lockedItems);
+                    lockedItems,
+                    lockPredicate());
             if (toHide.isEmpty()) return;
             rm.hideRecipes(type, toHide);
             synchronized (currentlyHiddenRecipes) {
@@ -293,9 +296,14 @@ public class JEIPlugin implements IModPlugin {
      * Best-effort output extraction. Covers vanilla {@link RecipeHolder} pattern
      * (crafting, smelting, blasting, smoking, campfire, stonecutting, smithing).
      * Modded recipe types with custom recipe objects return empty — the lock
-     * overlay decorator still works for them.
+     * overlay decorator still works for them. Brewing recipes are no RecipeHolder,
+     * so they get their own branch.
      */
     private static List<ItemStack> extractOutputs(Object recipe, HolderLookup.Provider registryAccess) {
+        if (recipe instanceof IJeiBrewingRecipe brewing) {
+            ItemStack out = brewing.getPotionOutput();
+            return out == null || out.isEmpty() ? List.of() : List.of(out);
+        }
         if (recipe instanceof RecipeHolder<?> holder) {
             try {
                 ItemStack out = holder.value().getResultItem(registryAccess);
