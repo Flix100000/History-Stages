@@ -1585,14 +1585,23 @@ public class StageDetailScreen extends Screen {
     private long otherStageIdsAt;
 
     private List<String> alsoLockedIn(String category, String id) {
+        return StageConflicts.alsoLockedIn(originalStageId == null ? "" : originalStageId, editInterchangeable,
+                id, stageIdsByCategory(category, isIndividual), other -> {
+            StageEntry e = (isIndividual ? StageManager.getIndividualStages() : StageManager.getStages()).get(other);
+            return e != null && e.isInterchangeable();
+        });
+    }
+
+    private Map<String, List<String>> stageIdsByCategory(String category, boolean individual) {
         long now = System.currentTimeMillis();
         if (now - otherStageIdsAt > 1000) {
             otherStageIds.clear();
             otherStageIdsAt = now;
         }
-        Map<String, List<String>> byStage = otherStageIds.computeIfAbsent(category, c -> {
+        return otherStageIds.computeIfAbsent((individual ? "i:" : "g:") + category, key -> {
+            String c = category;
             Map<String, List<String>> out = new HashMap<>();
-            Map<String, StageEntry> stages = isIndividual ? StageManager.getIndividualStages() : StageManager.getStages();
+            Map<String, StageEntry> stages = individual ? StageManager.getIndividualStages() : StageManager.getStages();
             for (var e : stages.entrySet()) {
                 StageEntry other = e.getValue();
                 out.put(e.getKey(), CAT_ITEMS.equals(c) ? other.getAllItemIds()
@@ -1600,14 +1609,14 @@ public class StageDetailScreen extends Screen {
             }
             return out;
         });
-        return StageConflicts.alsoLockedIn(originalStageId == null ? "" : originalStageId, editInterchangeable, id, byStage, other -> {
-            StageEntry e = (isIndividual ? StageManager.getIndividualStages() : StageManager.getStages()).get(other);
-            return e != null && e.isInterchangeable();
-        });
     }
 
     private String otherStageName(String id) {
-        StageEntry e = (isIndividual ? StageManager.getIndividualStages() : StageManager.getStages()).get(id);
+        return stageName(id, isIndividual);
+    }
+
+    private static String stageName(String id, boolean individual) {
+        StageEntry e = (individual ? StageManager.getIndividualStages() : StageManager.getStages()).get(id);
         return e != null ? e.getDisplayName() : id;
     }
 
@@ -1828,19 +1837,18 @@ public class StageDetailScreen extends Screen {
         String tabBadge = activeTabObject() == null ? null : activeTabObject().badgeText(index);
         if (tabBadge != null) row.badge(tabBadge, 0xFFCC00, activeTabObject().badgeTooltip(index));
 
-        // Text, with the dual-phase mark and its tooltip
-        boolean dual = false;
+        // Dual phase: the same entry is also locked in a stage of the other kind. A badge like
+        // the other conflict hints, so its tooltip only shows over the badge, not the whole row.
         Map<String, Set<String>> dualMap = dualPhaseMapForTab(activeTab);
         if (dualMap != null && dualMap.containsKey(entry)) {
-            dual = true;
-            if (row.isHovered()) {
-                String tooltipKey = isIndividual
-                        ? "editor.historystages.dual_phase_tooltip"
-                        : "editor.historystages.dual_phase_tooltip_global";
-                currentTooltipKey = "dual-phase:" + entry;
-                currentTooltipText = String.format(
-                        Component.translatable(tooltipKey).getString(), dualMap.get(entry));
-            }
+            List<String> names = new ArrayList<>();
+            for (String id : dualMap.get(entry)) names.add(stageName(id, !isIndividual));
+            String tooltipKey = isIndividual
+                    ? "editor.historystages.dual_phase_tooltip"
+                    : "editor.historystages.dual_phase_tooltip_global";
+            row.badge("[" + Component.translatable("editor.historystages.badge.dual").getString() + "]", 0xA0A0E0,
+                    Component.translatable(tooltipKey, String.join(", ", names)).getString()
+                            + "\n\u00A77" + Component.translatable("editor.historystages.dual_phase_hint").getString());
         }
         // A recipe lock pointing at a recipe that is not loaded gates nothing. Red plus a
         // tooltip rather than removal: the entry is still what the author wrote, and a recipe
@@ -1862,7 +1870,7 @@ public class StageDetailScreen extends Screen {
         // copies; a tab may say the row should read as something friendlier.
         String shown = activeTabObject() == null ? null : activeTabObject().displayText(index, entry);
         if (shown == null) shown = entry;
-        row.text((missingRecipe || unknown ? "§c" : "") + shown + (dual ? " [Dual]" : ""));
+        row.text((missingRecipe || unknown ? "§c" : "") + shown);
     }
 
     private CategoryTab activeTabObject() {
