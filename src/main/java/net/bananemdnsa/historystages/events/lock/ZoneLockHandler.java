@@ -31,6 +31,19 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ArmorStandItem;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.BoatItem;
+import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.EndCrystalItem;
+import net.minecraft.world.item.HangingEntityItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.MinecartItem;
+import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -636,7 +649,7 @@ public class ZoneLockHandler {
 
     /** Whether this player may break the block at {@code pos}. The seam behind the break event. */
     public static boolean breakBlocked(ServerPlayer player, BlockPos pos) {
-        return shouldBlock(player, false, true, pos);
+        return shouldBlock(player, Click.LEFT, pos);
     }
 
     public static void clearPlayer(UUID uuid) {
@@ -647,30 +660,63 @@ public class ZoneLockHandler {
 
     @SubscribeEvent
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        if (shouldBlock(event.getEntity(), true, false, event.getPos())) {
+        Player player = event.getEntity();
+        BlockPos pos = event.getPos();
+        // Placements where the clicked block sits outside but the resulting placement target is
+        // inside: buckets, TNT, blocks placed against the border.
+        BlockPos placePos = pos.relative(event.getFace());
+
+        if (shouldBlock(player, Click.RIGHT, pos) || shouldBlock(player, Click.RIGHT, placePos)) {
             cancelBlockClick(event);
             return;
         }
-        // Placements where the clicked block sits outside but the resulting placement target is
-        // inside: buckets, TNT, blocks placed against the border.
-        BlockPos placePos = event.getPos().relative(event.getFace());
-        if (shouldBlock(event.getEntity(), true, false, placePos)) {
-            cancelBlockClick(event);
+
+        // The narrow switches each refuse one half of the click and leave the other running, the
+        // way the block lock does. Cancelling here would take the chest down with the placement,
+        // and keeping the chest usable is the whole reason these switches exist (#148).
+        if (shouldBlock(player, Click.INTERACT, pos)) {
+            event.setUseBlock(TriState.FALSE);
+        }
+        if (placesSomething(event.getItemStack())
+                && (shouldBlock(player, Click.PLACE, pos) || shouldBlock(player, Click.PLACE, placePos))) {
+            event.setUseItem(TriState.FALSE);
+            forceInventoryResync(player);
         }
     }
 
     @SubscribeEvent
     public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
-        if (shouldBlock(event.getEntity(), true, false, null)) {
+        Player player = event.getEntity();
+        boolean refused = shouldBlock(player, Click.RIGHT, null)
+                || (placesSomething(event.getItemStack()) && placeRefusedWhereAimed(player));
+        if (refused) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.FAIL);
-            forceInventoryResync(event.getEntity());
+            forceInventoryResync(player);
+        }
+    }
+
+    /**
+     * The backstop for placing: every block a player puts down through an item, whichever mod's
+     * item it is, passes through here before it stays.
+     *
+     * <p>Only a block appearing where there was room for one counts. Tilling, stripping a log and
+     * cutting a path swap one block for another through the very same event, and refusing those
+     * would turn "no building" into "no farming" without the pack author asking for it.
+     */
+    @SubscribeEvent
+    public static void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        if (!event.getBlockSnapshot().getState().canBeReplaced()) return;
+        if (shouldBlock(player, Click.PLACE, event.getPos())) {
+            event.setCanceled(true);
+            forceInventoryResync(player);
         }
     }
 
     @SubscribeEvent
     public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
-        if (shouldBlock(event.getEntity(), true, false, event.getTarget().blockPosition())) {
+        if (shouldBlock(event.getEntity(), Click.RIGHT, event.getTarget().blockPosition())) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.FAIL);
             forceInventoryResync(event.getEntity());
@@ -679,7 +725,7 @@ public class ZoneLockHandler {
 
     @SubscribeEvent
     public static void onEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
-        if (shouldBlock(event.getEntity(), true, false, event.getTarget().blockPosition())) {
+        if (shouldBlock(event.getEntity(), Click.RIGHT, event.getTarget().blockPosition())) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.FAIL);
             forceInventoryResync(event.getEntity());
@@ -688,7 +734,7 @@ public class ZoneLockHandler {
 
     @SubscribeEvent
     public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
-        if (shouldBlock(event.getEntity(), false, true, event.getPos())) {
+        if (shouldBlock(event.getEntity(), Click.LEFT, event.getPos())) {
             event.setUseBlock(TriState.FALSE);
             event.setUseItem(TriState.FALSE);
             event.setCanceled(true);
@@ -697,14 +743,14 @@ public class ZoneLockHandler {
 
     @SubscribeEvent
     public static void onAttackEntity(AttackEntityEvent event) {
-        if (shouldBlock(event.getEntity(), false, true, event.getTarget().blockPosition())) {
+        if (shouldBlock(event.getEntity(), Click.LEFT, event.getTarget().blockPosition())) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
-        if (shouldBlock(event.getPlayer(), false, true, event.getPos())) {
+        if (shouldBlock(event.getPlayer(), Click.LEFT, event.getPos())) {
             event.setCanceled(true);
         }
     }
@@ -736,8 +782,7 @@ public class ZoneLockHandler {
      * must not shield a neighbour that does — reaching across the border into a zone is judged by
      * <em>that</em> zone's rules, not by wherever the player's feet happen to be.
      */
-    private static boolean shouldBlock(Player player, boolean right, boolean left,
-                                       BlockPos targetPos) {
+    private static boolean shouldBlock(Player player, Click click, BlockPos targetPos) {
         if (player == null) return false;
         // PlayerInteractEvent fires on both sides. Running this on the client would answer from a
         // state map only the server ever fills, and take the next frame with it.
@@ -748,17 +793,78 @@ public class ZoneLockHandler {
         PlayerState state = STATE.get(serverPlayer.getUUID());
         if (state == null) return false;
 
-        if (state.verdict.isLocked()) {
-            if (right && state.verdict.blockRightClick()) return true;
-            if (left && state.verdict.blockLeftClick()) return true;
-        }
+        if (state.verdict.isLocked() && click.refusedBy(state.verdict)) return true;
 
         if (targetPos == null) return false;
         for (ZoneIndex.Entry entry : zonesAt(state, serverPlayer.level(), targetPos)) {
-            if (right && entry.zone().getRules().isBlockRightClick()) return true;
-            if (left && entry.zone().getRules().isBlockLeftClick()) return true;
+            if (click.refusedBy(entry.zone().getRules())) return true;
         }
         return false;
+    }
+
+    /**
+     * A right click with nothing under the crosshair to report a position: boats and lily pads on
+     * water, buckets poured into the open. The event carries no target, so it is looked up the
+     * way the item itself will — fluids included, or the water a boat lands on is never seen.
+     */
+    private static boolean placeRefusedWhereAimed(Player player) {
+        if (player == null || player.level().isClientSide()) return false;
+        if (shouldBlock(player, Click.PLACE, null)) return true;
+
+        HitResult hit = player.pick(player.blockInteractionRange(), 1.0F, true);
+        if (!(hit instanceof BlockHitResult blockHit) || hit.getType() != HitResult.Type.BLOCK) {
+            return false;
+        }
+        BlockPos pos = blockHit.getBlockPos();
+        return shouldBlock(player, Click.PLACE, pos)
+                || shouldBlock(player, Click.PLACE, pos.relative(blockHit.getDirection()));
+    }
+
+    /**
+     * Whether right-clicking with this stack would put something into the world.
+     *
+     * <p>A list of item families rather than a question to the item, because no item can be asked
+     * that. What the list misses for blocks, the place event behind it still catches; what it
+     * misses for entities stays allowed, which is the safer way to be wrong for a switch meant to
+     * leave everything except building alone.
+     */
+    private static boolean placesSomething(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        Item item = stack.getItem();
+        if (item instanceof BucketItem bucket) return bucket.content != Fluids.EMPTY;
+        return item instanceof BlockItem
+                || item instanceof SpawnEggItem
+                || item instanceof BoatItem
+                || item instanceof MinecartItem
+                || item instanceof ArmorStandItem
+                || item instanceof HangingEntityItem
+                || item instanceof EndCrystalItem;
+    }
+
+    /**
+     * What a click asks of a zone. Right click is the broad question, place and interact are its
+     * two halves (#148), so a zone answering yes to the broad one answers yes to both halves too.
+     */
+    private enum Click {
+        RIGHT, LEFT, PLACE, INTERACT;
+
+        boolean refusedBy(ZoneVerdict verdict) {
+            return switch (this) {
+                case RIGHT -> verdict.blockRightClick();
+                case LEFT -> verdict.blockLeftClick();
+                case PLACE -> verdict.blockRightClick() || verdict.blockPlace();
+                case INTERACT -> verdict.blockRightClick() || verdict.blockInteract();
+            };
+        }
+
+        boolean refusedBy(ZoneRules rules) {
+            return switch (this) {
+                case RIGHT -> rules.isBlockRightClick();
+                case LEFT -> rules.isBlockLeftClick();
+                case PLACE -> rules.isBlockRightClick() || rules.isBlockPlace();
+                case INTERACT -> rules.isBlockRightClick() || rules.isBlockInteract();
+            };
+        }
     }
 
     @SubscribeEvent

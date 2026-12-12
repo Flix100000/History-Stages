@@ -174,4 +174,25 @@ class ZoneRowTextTest {
                 ZoneRowText.summariseRules(border));
         assertEquals(ZoneRowText.summariseRules(border), ZoneRowText.summariseRules(both));
     }
+
+    /**
+     * The two narrow switches only change anything while right click is allowed, so that is the
+     * only time the summary mentions them. Counted on the rail either way, since it counts switches.
+     */
+    @Test
+    void placeAndInteractAreOnlySummarisedWhenRightClickIsAllowed() {
+        ZoneEntry zone = new ZoneEntry();
+        zone.getRules().setBlockPlace(true);
+        zone.getRules().setBlockInteract(true);
+
+        assertTrue(ZoneRowText.summariseRules(zone).isEmpty(),
+                "under the broad right-click switch the two narrow ones say nothing new");
+        assertEquals(6, ZoneRowText.countProtection(zone));
+
+        zone.getRules().setBlockRightClick(false);
+        assertEquals(List.of("editor.historystages.zone.summary.block_place",
+                        "editor.historystages.zone.summary.block_interact",
+                        "editor.historystages.zone.summary.allow_right_click"),
+                ZoneRowText.summariseRules(zone));
+    }
 }

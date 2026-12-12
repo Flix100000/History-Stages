@@ -80,6 +80,13 @@ public class ZoneRules {
     private boolean blockRightClick = true;
     @SerializedName("block_left_click")
     private boolean blockLeftClick = true;
+
+    // The two narrow halves of right click (#148). Off by default, so a zone written before they
+    // existed behaves exactly as it did; with block_right_click on they add nothing.
+    @SerializedName("block_place")
+    private boolean blockPlace = false;
+    @SerializedName("block_interact")
+    private boolean blockInteract = false;
     @SerializedName("block_projectiles")
     private boolean blockProjectiles = true;
     @SerializedName("block_explosions")
@@ -113,6 +120,8 @@ public class ZoneRules {
 
     public boolean isBlockRightClick() { return blockRightClick; }
     public boolean isBlockLeftClick() { return blockLeftClick; }
+    public boolean isBlockPlace() { return blockPlace; }
+    public boolean isBlockInteract() { return blockInteract; }
     public boolean isBlockProjectiles() { return blockProjectiles; }
     public boolean isBlockExplosions() { return blockExplosions; }
 
@@ -124,6 +133,8 @@ public class ZoneRules {
 
     public void setBlockRightClick(boolean value) { this.blockRightClick = value; }
     public void setBlockLeftClick(boolean value) { this.blockLeftClick = value; }
+    public void setBlockPlace(boolean value) { this.blockPlace = value; }
+    public void setBlockInteract(boolean value) { this.blockInteract = value; }
     public void setBlockProjectiles(boolean value) { this.blockProjectiles = value; }
     public void setBlockExplosions(boolean value) { this.blockExplosions = value; }
 
@@ -159,6 +170,8 @@ public class ZoneRules {
 
         copy.setBlockRightClick(blockRightClick);
         copy.setBlockLeftClick(blockLeftClick);
+        copy.setBlockPlace(blockPlace);
+        copy.setBlockInteract(blockInteract);
         copy.setBlockProjectiles(blockProjectiles);
         copy.setBlockExplosions(blockExplosions);
 

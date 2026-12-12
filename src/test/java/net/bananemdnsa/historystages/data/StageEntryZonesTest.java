@@ -3,6 +3,7 @@ package net.bananemdnsa.historystages.data;
 import java.util.List;
 
 import net.bananemdnsa.historystages.data.lock.ZoneEntry;
+import net.bananemdnsa.historystages.data.lock.ZoneRules;
 import net.bananemdnsa.historystages.data.lock.ZoneShape;
 import org.junit.jupiter.api.Test;
 
@@ -81,5 +82,20 @@ class StageEntryZonesTest {
         assertEquals("vorher", original.getZones().get(0).getName());
         assertTrue(original.getZones().get(0).getRules().isBlockLeftClick(),
                 "the rules block must be its own too, not shared");
+    }
+
+    /** A rule the copy forgets comes back switched off the next time the editor saves. */
+    @Test
+    void copyCarriesThePlaceAndInteractSwitches() {
+        ZoneEntry zone = new ZoneEntry();
+        zone.getRules().setBlockPlace(true);
+        zone.getRules().setBlockInteract(true);
+
+        StageEntry original = new StageEntry();
+        original.setZones(List.of(zone));
+
+        ZoneRules copied = original.copy().getZones().get(0).getRules();
+        assertTrue(copied.isBlockPlace());
+        assertTrue(copied.isBlockInteract());
     }
 }

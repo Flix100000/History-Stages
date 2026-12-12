@@ -337,6 +337,8 @@ public class ZoneEditScreen extends Screen {
         ZoneRules rules = zone.getRules();
         return List.of(
                 toggleRow("rule.block_right_click", rules.isBlockRightClick(), rules::setBlockRightClick),
+                toggleRow("rule.block_place", rules.isBlockPlace(), rules::setBlockPlace),
+                toggleRow("rule.block_interact", rules.isBlockInteract(), rules::setBlockInteract),
                 toggleRow("rule.block_left_click", rules.isBlockLeftClick(), rules::setBlockLeftClick),
                 toggleRow("rule.block_projectiles", rules.isBlockProjectiles(), rules::setBlockProjectiles),
                 toggleRow("rule.block_explosions", rules.isBlockExplosions(), rules::setBlockExplosions),
