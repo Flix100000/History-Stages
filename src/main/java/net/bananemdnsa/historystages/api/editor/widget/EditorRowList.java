@@ -104,6 +104,7 @@ public final class EditorRowList {
         private String subtitle = "";
         private int subtitleColour = 0x888888;
         private boolean hovered;
+        private boolean selected;
         private boolean caretUp;
         private final List<Slot> slots = new ArrayList<>();
 
@@ -114,6 +115,12 @@ public final class EditorRowList {
          */
         public boolean isHovered() {
             return hovered;
+        }
+
+        /** Marks this row as part of a multi-selection: a gold wash and a solid gold edge. */
+        public Row selected(boolean selected) {
+            this.selected = selected;
+            return this;
         }
 
         /** Reserves {@code width} pixels at the left and lets the caller paint them. */
@@ -439,7 +446,11 @@ public final class EditorRowList {
             int bgAlpha = (int) ((0x20 + hoverProgress * 0x18) * slide);
             g.fill(left, cardY, right, cardY + rowHeight, (borderAlpha << 24) | 0xFFFFFF);
             g.fill(left + 1, cardY + 1, right - 1, cardY + rowHeight - 1, (bgAlpha << 24) | 0xFFFFFF);
-            if (hoverProgress > 0.01f) {
+            if (row.selected) {
+                g.fill(left + 1, cardY + 1, right - 1, cardY + rowHeight - 1,
+                        ((int) (0x30 * slide) << 24) | 0xFFCC00);
+                g.fill(left, cardY, left + 2, cardY + rowHeight, ((int) (0xFF * slide) << 24) | 0xFFCC00);
+            } else if (hoverProgress > 0.01f) {
                 g.fill(left, cardY, left + 2, cardY + rowHeight,
                         ((int) (hoverProgress * 0xCC) << 24) | 0xFFCC00);
             }

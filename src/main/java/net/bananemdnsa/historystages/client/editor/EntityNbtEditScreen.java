@@ -383,7 +383,7 @@ public class EntityNbtEditScreen extends Screen {
             EntityType<?> type = entityType();
             if (type != null && this.minecraft.level != null) {
                 try {
-                    probe = type.create(this.minecraft.level);
+                    probe = net.bananemdnsa.historystages.util.EntityTypeProbe.tryCreate(type, this.minecraft.level);
                     if (probe != null) probeTag = probe.saveWithoutId(new CompoundTag());
                 } catch (RuntimeException e) {
                     // Some modded entities refuse to be created or saved outside a real spawn;

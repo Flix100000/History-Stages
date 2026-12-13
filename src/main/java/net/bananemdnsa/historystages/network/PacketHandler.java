@@ -13,6 +13,7 @@ import net.bananemdnsa.historystages.network.clientbound.TradeLockedPacket;
 import net.bananemdnsa.historystages.network.clientbound.SyncVisualConfigPacket;
 import net.bananemdnsa.historystages.network.serverbound.TakeLecternScrollPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphStylePacket;
+import net.bananemdnsa.historystages.network.serverbound.SaveGraphHiddenEdgesPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveDisguisePacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphInfoPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveGraphConfigPacket;
@@ -77,8 +78,9 @@ public class PacketHandler {
          * version mismatch gets it the "incompatible mod" screen instead, which is the same
          * information a player can act on.
          * "13" for 6.2.0: new slot and prune messages, and the lock feedback carries its subject.
+         * "14" for 6.3.0: new message for the graph lines a stage hides.
          */
-        private static final String PROTOCOL_VERSION = "13";
+        private static final String PROTOCOL_VERSION = "14";
         public static final SimpleChannel INSTANCE = NetworkRegistry.newSimpleChannel(
                         new ResourceLocation(HistoryStages.MOD_ID, "main"),
                         () -> PROTOCOL_VERSION,
@@ -205,6 +207,9 @@ public class PacketHandler {
                 INSTANCE.registerMessage(id++, SaveStageGraphStylePacket.class,
                                 SaveStageGraphStylePacket::encode,
                                 SaveStageGraphStylePacket::decode, SaveStageGraphStylePacket::handle);
+                INSTANCE.registerMessage(id++, SaveGraphHiddenEdgesPacket.class,
+                                SaveGraphHiddenEdgesPacket::encode,
+                                SaveGraphHiddenEdgesPacket::decode, SaveGraphHiddenEdgesPacket::handle);
                 INSTANCE.registerMessage(id++, SaveDisguisePacket.class,
                                 SaveDisguisePacket::encode,
                                 SaveDisguisePacket::decode, SaveDisguisePacket::handle);

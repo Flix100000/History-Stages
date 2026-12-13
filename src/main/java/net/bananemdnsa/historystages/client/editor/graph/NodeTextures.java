@@ -43,6 +43,10 @@ public final class NodeTextures {
     private static ResourceLocation hexagon;
     private static ResourceLocation rect;
     private static ResourceLocation rounded;
+    private static ResourceLocation octagon;
+    private static ResourceLocation pentagon;
+    private static ResourceLocation shield;
+    private static ResourceLocation star;
     private static ResourceLocation arrow;
     private static ResourceLocation line;
     private static ResourceLocation check;
@@ -52,6 +56,10 @@ public final class NodeTextures {
     public static ResourceLocation hexagon() { ensure(); return hexagon; }
     public static ResourceLocation rect()    { ensure(); return rect; }
     public static ResourceLocation rounded() { ensure(); return rounded; }
+    public static ResourceLocation octagon() { ensure(); return octagon; }
+    public static ResourceLocation pentagon() { ensure(); return pentagon; }
+    public static ResourceLocation shield()  { ensure(); return shield; }
+    public static ResourceLocation star()    { ensure(); return star; }
     public static ResourceLocation arrow()   { ensure(); return arrow; }
     public static ResourceLocation line()    { ensure(); return line; }
     public static ResourceLocation check()   { ensure(); return check; }
@@ -63,6 +71,10 @@ public final class NodeTextures {
         hexagon = register("depgraph_hexagon", build(NodeTextures::insideHexagon));
         rect    = register("depgraph_rect",    build(NodeTextures::insideRect));
         rounded = register("depgraph_rounded", build(NodeTextures::insideRounded));
+        octagon = register("depgraph_octagon", build(NodeShapeGeometry::insideOctagon));
+        pentagon = register("depgraph_pentagon", build(NodeShapeGeometry::insidePentagon));
+        shield  = register("depgraph_shield",  build(NodeShapeGeometry::insideShield));
+        star    = register("depgraph_star",    build(NodeShapeGeometry::insideStar));
         arrow   = register("depgraph_arrow",   build(NodeTextures::insideArrow));
         line    = register("depgraph_line",    buildLine(), true);
         check   = register("depgraph_check",   build(NodeTextures::insideCheck));
@@ -173,9 +185,6 @@ public final class NodeTextures {
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
         RenderSystem.setShaderTexture(0, tex);
 
-        // 1.20.1 builds the buffer in place: getBuilder()/begin(), vertex().uv().color().endVertex(),
-        // end(). 1.21's begin()-returns-a-builder and addVertex()/setUv()/setColor() chain does not
-        // exist here.
         BufferBuilder buf = Tesselator.getInstance().getBuilder();
         buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         buf.vertex(matrix, x1, y2, 0f).uv(0f, 1f).color(r, gg, b, a).endVertex();
@@ -199,6 +208,16 @@ public final class NodeTextures {
     public static void repeatingQuad(GuiGraphics g, ResourceLocation tex,
                                      float x1, float y1, float x2, float y2,
                                      float u1, float v1, float u2, float v2) {
+        repeatingQuad(g, tex, x1, y1, x2, y2, u1, v1, u2, v2, 1f, 1f);
+    }
+
+    /**
+     * {@link #repeatingQuad} tinted: {@code shade} 0..1 darkens toward black, {@code alpha} 0..1
+     * lets what is underneath show through.
+     */
+    public static void repeatingQuad(GuiGraphics g, ResourceLocation tex,
+                                     float x1, float y1, float x2, float y2,
+                                     float u1, float v1, float u2, float v2, float shade, float alpha) {
         Matrix4f matrix = g.pose().last().pose();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -207,10 +226,10 @@ public final class NodeTextures {
 
         BufferBuilder buf = Tesselator.getInstance().getBuilder();
         buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        buf.vertex(matrix, x1, y2, 0f).uv(u1, v2).color(1f, 1f, 1f, 1f).endVertex();
-        buf.vertex(matrix, x2, y2, 0f).uv(u2, v2).color(1f, 1f, 1f, 1f).endVertex();
-        buf.vertex(matrix, x2, y1, 0f).uv(u2, v1).color(1f, 1f, 1f, 1f).endVertex();
-        buf.vertex(matrix, x1, y1, 0f).uv(u1, v1).color(1f, 1f, 1f, 1f).endVertex();
+        buf.vertex(matrix, x1, y2, 0f).uv(u1, v2).color(shade, shade, shade, alpha).endVertex();
+        buf.vertex(matrix, x2, y2, 0f).uv(u2, v2).color(shade, shade, shade, alpha).endVertex();
+        buf.vertex(matrix, x2, y1, 0f).uv(u2, v1).color(shade, shade, shade, alpha).endVertex();
+        buf.vertex(matrix, x1, y1, 0f).uv(u1, v1).color(shade, shade, shade, alpha).endVertex();
         BufferUploader.drawWithShader(buf.end());
     }
 

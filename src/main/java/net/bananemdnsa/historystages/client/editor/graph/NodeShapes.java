@@ -12,9 +12,6 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class NodeShapes {
 
-    /** Dark interior colour for the small checkmark badge's outer ring. */
-    public static final int CHECKMARK_RING_COLOR = 0xFF17171A;
-
     private NodeShapes() {}
 
     /**
@@ -27,17 +24,48 @@ public final class NodeShapes {
         draw(null, g, shape, cx, cy, r, fill, border, bw);
     }
 
+    /**
+     * For previews, swatches and the legend: like {@link #draw}, but an icon-only stage shows as
+     * a hollow ring in its border colour, so picking "None" does not leave an empty box.
+     */
+    public static void drawPreview(GuiGraphics g, String shape, int cx, int cy, int r,
+                                   int fill, int border, int bw) {
+        if ("NONE".equals(shape)) {
+            draw(null, g, NodeShapeGeometry.standInShape(shape), cx, cy, r, 0xFF1A1A1A, border, Math.max(1, bw));
+            return;
+        }
+        draw(null, g, shape, cx, cy, r, fill, border, bw);
+    }
+
     /** As {@link #draw(GuiGraphics, String, int, int, int, int, int, int)}, into {@code batch} when it is not null. */
     static void draw(QuadBatch batch, GuiGraphics g, String shape, int cx, int cy, int r,
                      int fill, int border, int bw) {
-        ResourceLocation tex = switch (shape) {
+        // Nothing but the icon, which the caller draws on top either way.
+        if ("NONE".equals(shape)) return;
+        ring(batch, g, texture(shape), cx, cy, r, fill, border, bw);
+    }
+
+    /**
+     * The shape filled with one colour and nothing else, for a stage's shadow. {@link #draw} would
+     * lay the fill over the border, which doubles a translucent colour inside the shape.
+     */
+    static void silhouette(QuadBatch batch, GuiGraphics g, String shape, int cx, int cy, int r, int color) {
+        if ("NONE".equals(shape) || r <= 0) return;
+        box(batch, g, texture(shape), cx - r, cy - r, r * 2, r * 2, color);
+    }
+
+    private static ResourceLocation texture(String shape) {
+        return switch (shape) {
             case "CIRCLE" -> NodeTextures.circle();
             case "DIAMOND" -> NodeTextures.diamond();
             case "HEXAGON" -> NodeTextures.hexagon();
             case "ROUNDED" -> NodeTextures.rounded();
+            case "OCTAGON" -> NodeTextures.octagon();
+            case "PENTAGON" -> NodeTextures.pentagon();
+            case "SHIELD" -> NodeTextures.shield();
+            case "STAR" -> NodeTextures.star();
             default -> NodeTextures.rect(); // RECT, or anything unknown
         };
-        ring(batch, g, tex, cx, cy, r, fill, border, bw);
     }
 
     /** Small status-tick badge in the node's bottom-right corner. */
@@ -46,11 +74,11 @@ public final class NodeShapes {
     }
 
     private static void checkmark(QuadBatch batch, GuiGraphics g, int cx, int cy, int r, int badgeColor) {
-        int br = Math.max(4, Math.round(r * 0.45f));
+        int br = NodeShapeGeometry.badgeRadius(r);
+        if (br == 0) return;
         int bx = cx + r - br / 2;
         int by = cy + r - br / 2;
-        int ringW = Math.max(1, Math.round(br * 0.22f));
-        ring(batch, g, NodeTextures.circle(), bx, by, br, badgeColor, CHECKMARK_RING_COLOR, ringW);
+        badgeDisc(batch, g, bx, by, br, badgeColor);
 
         // One generated glyph, like every other shape on this canvas. Stroking it at render time
         // meant either a bare corner where the arms meet, or a round cap patching that corner
@@ -87,11 +115,11 @@ public final class NodeShapes {
     }
 
     private static void blockedBadge(QuadBatch batch, GuiGraphics g, int cx, int cy, int r) {
-        int br = Math.max(4, Math.round(r * 0.45f));
+        int br = NodeShapeGeometry.badgeRadius(r);
+        if (br == 0) return;
         int bx = cx + r - br / 2;
         int by = cy - r + br / 2;
-        int ringW = Math.max(1, Math.round(br * 0.22f));
-        ring(batch, g, NodeTextures.circle(), bx, by, br, 0xFFCC2222, CHECKMARK_RING_COLOR, ringW);
+        badgeDisc(batch, g, bx, by, br, 0xFFCC2222);
         int half = Math.max(2, Math.round(br * 0.55f));
         int barH = Math.max(1, Math.round(br * 0.28f));
         int barTop = by - barH / 2 - barH % 2 + 1;
@@ -103,6 +131,16 @@ public final class NodeShapes {
         } else {
             g.fill(bx - half, barTop, bx + half, barBottom, 0xFFFFFFFF);
         }
+    }
+
+    /** Half-transparent black: darkens whatever canvas lies under the badge instead of covering it. */
+    private static final int BADGE_SHADOW_COLOR = 0x73000000;
+
+    /** A badge's disc on a soft shadow, which suits every canvas background. */
+    private static void badgeDisc(QuadBatch batch, GuiGraphics g, int bx, int by, int br, int color) {
+        int off = NodeShapeGeometry.badgeShadowOffset(br);
+        box(batch, g, NodeTextures.circle(), bx - br + off, by - br + off, br * 2 + 1, br * 2 + 1, BADGE_SHADOW_COLOR);
+        box(batch, g, NodeTextures.circle(), bx - br, by - br, br * 2, br * 2, color);
     }
 
     public static void circle(GuiGraphics g, int cx, int cy, int r, int fill, int border, int bw) {

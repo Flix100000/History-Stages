@@ -37,6 +37,7 @@ import net.bananemdnsa.historystages.client.cache.ClientStageCache;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.bananemdnsa.historystages.client.editor.widget.StyledButton;
+import net.bananemdnsa.historystages.client.editor.widget.MoreActionsButton;
 import net.bananemdnsa.historystages.api.editor.widget.SearchBar;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -84,7 +85,7 @@ public class StageOverviewScreen extends Screen {
     /** Gap between the gear and the caret, which are centred in the button as one pair. */
     private static final int MENU_ICON_GAP = 2;
     /** Right edge of the bottom-bar button row, past which the organize status text starts. */
-    private static final int BOTTOM_BAR_END = 260;
+    private static final int BOTTOM_BAR_END = 273;
     /** Left edge of the row list. Shared so the checkbox hit test cannot drift from the drawing. */
     private static final int LIST_LEFT = 20;
     private static final String BREADCRUMB_SEPARATOR = " / ";
@@ -117,6 +118,8 @@ public class StageOverviewScreen extends Screen {
     private double scrollOffset = 0;
     private int maxScroll = 0;
     private boolean draggingScrollbar = false;
+    /** The "⋮" next to "new stage": rarer ways to start a stage. */
+    private MoreActionsButton moreActions = new MoreActionsButton();
     private ContextMenu contextMenu;
     /** Target selector for the individual-stage section; null selection means "@a". */
     private PlayerPickerDropdown playerPicker;
@@ -274,10 +277,14 @@ public class StageOverviewScreen extends Screen {
                 btn -> openStageIdInputDialog(null, false),
                 10, this.height - 30, 120, 20));
 
+        moreActions = new MoreActionsButton()
+                .add(Component.translatable("editor.historystages.stage_from_list"), this::openStageFromList);
+        moreActions.setPosition(134, this.height - 30, 20);
+
         backButton = StyledButton.of(
                 Component.translatable("editor.historystages.back"),
                 btn -> navigateUp(),
-                135, this.height - 30, 60, 20);
+                148, this.height - 30, 60, 20);
         this.addRenderableWidget(backButton);
 
         // Only visible while organize mode is on; init() also runs on a resize, so the buttons
@@ -285,7 +292,7 @@ public class StageOverviewScreen extends Screen {
         doneButton = StyledButton.of(
                 Component.translatable("editor.historystages.organize.done"),
                 btn -> setOrganizeMode(false),
-                200, this.height - 30, 60, 20);
+                213, this.height - 30, 60, 20);
         doneButton.visible = organizeMode;
         this.addRenderableWidget(doneButton);
 
@@ -1111,6 +1118,8 @@ public class StageOverviewScreen extends Screen {
         menuCaret.ramp(headerMenuOpen, Timing.POPUP_MS, Timing.POPUP_MS);
         drawMenuButtonContent(guiGraphics);
 
+        moreActions.render(guiGraphics, this.font, mouseX, mouseY);
+
         guiGraphics.pose().pushPose();
         guiGraphics.pose().translate(0, 0, 200);
         contextMenu.render(guiGraphics, this.font, mouseX, mouseY);
@@ -1149,6 +1158,10 @@ public class StageOverviewScreen extends Screen {
         if (contextMenu.isVisible()) {
             searchBox.setFocused(false);
             contextMenu.mouseClicked(mouseX, mouseY, button);
+            return true;
+        }
+        if (moreActions.mouseClicked(mouseX, mouseY, button, this.font)) {
+            searchBox.setFocused(false);
             return true;
         }
 
@@ -1811,6 +1824,15 @@ public class StageOverviewScreen extends Screen {
         return Component.translatable("editor.historystages.organize.selected", total).getString();
     }
 
+    /** A new stage that opens straight into "paste list"; same dialog as a plain new stage. */
+    private void openStageFromList() {
+        boolean treeFixed = browsingIndividual != null;
+        StageIdInputScreen dialog = new StageIdInputScreen(this, null,
+                treeFixed && browsingIndividual, treeFixed, currentPath, false);
+        dialog.pasteAfter = true;
+        this.minecraft.setScreen(dialog);
+    }
+
     /**
      * Opens the create/duplicate dialog for the position the user is standing in. Inside a
      * tree the tree is decided by that position, so the dialog hides its tree selector.
@@ -1917,6 +1939,7 @@ public class StageOverviewScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (moreActions.keyPressed(keyCode)) return true;
         if (playerPicker != null && playerPicker.isExpanded() && playerPicker.keyPressed(keyCode)) return true;
         if (searchBox.keyPressed(keyCode)) return true;
         return super.keyPressed(keyCode, scanCode, modifiers);
@@ -2199,6 +2222,8 @@ public class StageOverviewScreen extends Screen {
         private final boolean treeFixed;
         /** What is being created — a stage or a folder. */
         private boolean creatingFolder = false;
+        /** Set by "stage from list": the new stage opens into the paste dialog. */
+        private boolean pasteAfter = false;
         /** Organize mode creates folders only, so the kind is fixed and its selector hidden. */
         private final boolean foldersOnly;
         /** Typed value carried across the widget rebuild that a kind switch triggers. */
@@ -2536,8 +2561,10 @@ public class StageOverviewScreen extends Screen {
                     this.minecraft.setScreen(parent);
                 }
             } else {
-                this.minecraft.setScreen(new StageDetailScreen(parent, id, null, individual, targetFolder,
-                        displayName));
+                StageDetailScreen detail = new StageDetailScreen(parent, id, null, individual, targetFolder,
+                        displayName);
+                if (pasteAfter) detail.openPasteOnOpen();
+                this.minecraft.setScreen(detail);
             }
         }
     }

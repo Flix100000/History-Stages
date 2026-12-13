@@ -3,6 +3,9 @@ package net.bananemdnsa.historystages.data.graph;
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
 import net.bananemdnsa.historystages.GraphConfig;
 import net.minecraftforge.common.ForgeConfigSpec;
+import net.bananemdnsa.historystages.data.graph.look.Look;
+import net.bananemdnsa.historystages.data.graph.look.LookKeys;
+import net.bananemdnsa.historystages.data.graph.look.LookSchema;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -14,13 +17,16 @@ import java.util.Set;
 /**
  * Turns {@link GraphConfig#GRAPH_SPEC} into the list of rows the editor draws.
  *
- * <p>Generated rather than hand-written: 93 hand-written entries would be a fourth place
+ * <p>Generated rather than hand-written: a hand-written entry per key would be a fourth place
  * where the graph's defaults live, and a key added later would silently never appear.
  */
 public final class GraphConfigEntries {
 
     /** Top-level table that gets its own screen instead of rows in the tab. */
     public static final String STYLE = "style";
+
+    /** Top-level table edited only through the three look editors. */
+    public static final String LOOK = "look";
 
     /** Colour keys. String-typed, so nothing in the spec distinguishes them from text. */
     private static final Set<String> COLOR_PATHS = Set.of("edges.colorMet", "edges.colorOpen", "canvas.backgroundColor");
@@ -59,11 +65,13 @@ public final class GraphConfigEntries {
         UnmodifiableConfig spec = GraphConfig.GRAPH_SPEC.getSpec();
         for (UnmodifiableConfig.Entry entry : spec.entrySet()) {
             String table = entry.getKey();
-            if (STYLE.equals(table)) continue;
+            if (STYLE.equals(table) || LOOK.equals(table)) continue;
             if (!(entry.getRawValue() instanceof UnmodifiableConfig nested)) continue;
             List<GraphKey> keys = new ArrayList<>();
             collect(nested, table, keys);
-            out.put(table, keys);
+            // Keys a look editor owns are shown there, not here as well.
+            keys.removeIf(k -> LookKeys.ownedByEditor(k.path()).isPresent());
+            if (!keys.isEmpty()) out.put(table, keys);
         }
         return out;
     }
@@ -80,6 +88,18 @@ public final class GraphConfigEntries {
         Object raw = GraphConfig.GRAPH_SPEC.getSpec().getRaw(Arrays.asList(prefix.split("\\.")));
         if (raw instanceof UnmodifiableConfig nested) collect(nested, prefix, keys);
         return keys;
+    }
+
+    /** The keys one look editor shows, in its tab order. */
+    public static List<GraphKey> lookKeys(LookKeys.Editor editor) {
+        UnmodifiableConfig spec = GraphConfig.GRAPH_SPEC.getSpec();
+        List<GraphKey> out = new ArrayList<>();
+        for (String path : LookKeys.paths(editor)) {
+            if (spec.getRaw(Arrays.asList(path.split("\\."))) instanceof ForgeConfigSpec.ValueSpec vs) {
+                out.add(describe(path, vs));
+            }
+        }
+        return out;
     }
 
     private static void collect(UnmodifiableConfig table, String prefix, List<GraphKey> out) {
@@ -111,8 +131,10 @@ public final class GraphConfigEntries {
         String enumType = null;
         if (kind == GraphKey.Kind.ENUM) {
             Class<?> declaring = ((Enum<?>) def).getDeclaringClass();
+            // INHERIT is reached through a row's clear button, never picked from the list.
             constants = Arrays.stream(declaring.getEnumConstants())
                     .map(c -> ((Enum<?>) c).name())
+                    .filter(n -> !Look.INHERIT.equals(n))
                     .toList();
             enumType = declaring.getSimpleName();
         }
@@ -133,6 +155,8 @@ public final class GraphConfigEntries {
 
         if (isColorPath(path)) return GraphKey.Kind.COLOR;
         if (TEXTURE_PATHS.contains(path)) return GraphKey.Kind.TEXTURE;
+        LookSchema.Key look = LookKeys.schemaKey(path);
+        if (look != null && look.kind() == LookSchema.Kind.TEXTURE) return GraphKey.Kind.TEXTURE;
         if (RICH_TEXT_PATHS.contains(path)) return GraphKey.Kind.RICH_TEXT;
         return GraphKey.Kind.STRING;
     }
@@ -144,7 +168,9 @@ public final class GraphConfigEntries {
      */
     public static boolean isColorPath(String path) {
         String leaf = path.substring(path.lastIndexOf('.') + 1);
+        LookSchema.Key look = LookKeys.schemaKey(path);
         return COLOR_PATHS.contains(path)
-                || (path.startsWith(STYLE + ".") && COLOR_LEAVES.contains(leaf));
+                || (path.startsWith(STYLE + ".") && COLOR_LEAVES.contains(leaf))
+                || (look != null && look.kind() == LookSchema.Kind.COLOR);
     }
 }

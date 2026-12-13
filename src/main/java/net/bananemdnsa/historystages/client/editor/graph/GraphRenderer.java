@@ -6,6 +6,8 @@ import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
 import net.bananemdnsa.historystages.data.graph.ResolvedCanvasBackground;
 import net.bananemdnsa.historystages.data.graph.ResolvedStyle;
+import net.bananemdnsa.historystages.data.graph.look.Look;
+import net.bananemdnsa.historystages.data.graph.look.ViewLook;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -44,8 +46,8 @@ final class GraphRenderer {
     /** Thinnest a line is ever drawn. Sub-pixel is fine now that the quad uses float corners. */
     private static final float MIN_LINE_H = 1.0f;
 
-    /** Grid line colour — one pixel wide, faint on purpose. */
-    private static final int GRID_COLOR = 0x1FFFFFFF;
+    /** Alpha of the grid lines — one pixel wide, faint on purpose; the look gives the colour. */
+    private static final int GRID_ALPHA = 0x1F;
 
     /**
      * Smallest gap between drawn grid lines, in screen pixels. Once the cell size falls below
@@ -73,6 +75,10 @@ final class GraphRenderer {
      */
     private static final QuadBatch EDGE_BATCH = new QuadBatch();
     private static final QuadBatch SHAPE_BATCH = new QuadBatch();
+    /** Its own batch: QuadBatch groups by texture, which would put a circle's shadow over a diamond. */
+    private static final QuadBatch SHADOW_BATCH = new QuadBatch();
+    /** Where lines meet a star, shield or polygon; worked out once per shape and direction. */
+    private static final EdgeInsetCache EDGE_INSETS = new EdgeInsetCache(NodeShapeGeometry::edgeInset);
     /** Separate from the shapes so a badge never ends up under a node drawn from a later texture. */
     private static final QuadBatch BADGE_BATCH = new QuadBatch();
 
@@ -87,7 +93,11 @@ final class GraphRenderer {
     private final Anim hoverAnim = new Anim();
 
     private final GraphCamera camera;
+    private ViewLook look;
+    /** The stage under the cursor in the last drawn frame, for the screen's hover tooltip. */
+    private String lastHoverKey;
     private StageGraphModel model;
+    private java.util.Set<String> openLineTargets = java.util.Set.of();
     /** Snapshot of {@code model.nodes()} in insertion (= draw) order, cached for hit testing. */
     private List<Map.Entry<String, StageGraphModel.Node>> drawOrder = List.of();
 
@@ -95,8 +105,60 @@ final class GraphRenderer {
         this.camera = camera;
     }
 
+    /** Editor view only: players have no use for knowing a stage is a pure stepping stone. */
+    private boolean markEmpty;
+    /** Graph key to "locks nothing"; the model is rebuilt after an edit, which clears this. */
+    private final Map<String, Boolean> emptyStages = new HashMap<>();
+
+    void setLook(ViewLook look) {
+        this.look = look;
+    }
+
+    private ViewLook look() {
+        if (look == null) look = LookConfig.get().view();
+        return look;
+    }
+
+    String hoveredKey() {
+        return lastHoverKey;
+    }
+
+    void setMarkEmpty(boolean markEmpty) {
+        this.markEmpty = markEmpty;
+    }
+
+    /**
+     * Editor view only: a line hidden through the lines popup stays as a faint trace, or the
+     * author could not find it again to switch it back on. Players see nothing.
+     */
+    private boolean ghostHiddenEdges;
+
+    void setGhostHiddenEdges(boolean ghostHiddenEdges) {
+        this.ghostHiddenEdges = ghostHiddenEdges;
+    }
+
+    /** True for a stage, in the editor view, that has no entry in any lock category. */
+    boolean isEmptyStage(String key) {
+        if (!markEmpty || model == null || key == null) return false;
+        StageGraphModel.Node node = model.nodes().get(key);
+        if (node == null || node.anonymous()) return false;
+        return emptyStages.computeIfAbsent(key, k -> {
+            var stages = node.individual()
+                    ? net.bananemdnsa.historystages.data.StageManager.getIndividualStages()
+                    : net.bananemdnsa.historystages.data.StageManager.getStages();
+            var entry = stages.get(node.stageId());
+            return entry != null && net.bananemdnsa.historystages.data.lock.category
+                    .CategoryEntryCounter.totalEntries(entry) == 0;
+        });
+    }
+
     void setModel(StageGraphModel model) {
         this.model = model;
+        // Once per model, not per frame: which stages still have a prerequisite line open.
+        List<GraphPulse.Line> lines = new ArrayList<>();
+        for (StageGraphModel.Edge edge : model.edges()) lines.add(new GraphPulse.Line(edge.toKey(), edge.satisfied()));
+        openLineTargets = GraphPulse.targetsOfOpenLines(lines);
+        emptyStages.clear();
         frameStyles.clear();
         refreshDrawOrder();
     }
@@ -134,25 +196,41 @@ final class GraphRenderer {
             case "TEXTURE" -> drawBackgroundTexture(g, bg.texture());
             default -> { /* SOLID: the flat fill drawn above is the whole background */ }
         }
+        drawCanvasShade(g, right);
 
         if (model != null) {
             frameStyles.clear();
             String hoverKey = camera.within(mouseX, mouseY) ? nodeAt(mouseX, mouseY) : null;
+            lastHoverKey = hoverKey;
             float hover = animationsEnabled()
                     ? hoverAnim.ramp(hoverKey != null, Timing.HOVER_IN_MS, Timing.HOVER_OUT_MS)
                     : (hoverKey != null ? 1f : 0f);
 
             // Edges first so their lines pass behind the nodes.
             Matrix4f matrix = g.pose().last().pose();
+            if (look().lineShadow()) {
+                // A pass of its own under every line, so no shadow falls across another line.
+                for (StageGraphModel.Edge edge : model.edges()) {
+                    if (edgeOffScreen(edge)) continue;
+                    drawEdge(matrix, edge, hoverKey, true);
+                }
+                EDGE_BATCH.flush();
+            }
             for (StageGraphModel.Edge edge : model.edges()) {
                 if (edgeOffScreen(edge)) continue;
-                drawEdge(matrix, edge);
+                drawEdge(matrix, edge, hoverKey, false);
             }
             EDGE_BATCH.flush();
 
             // Shapes and badges are batched; the item icons cannot be (renderItem draws on its
             // own), so they get a pass of their own. They sit at a higher z anyway, so drawing
             // them after every shape changes nothing on screen.
+            // Every shadow before any shape, so no stage's shadow falls across a neighbour.
+            for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
+                if (nodeOffScreen(e.getValue())) continue;
+                drawNodeShadow(g, e.getValue(), e.getKey().equals(hoverKey) ? hover : 0f);
+            }
+            SHADOW_BATCH.flush();
             for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
                 if (nodeOffScreen(e.getValue())) continue;
                 drawNodeShape(g, e.getValue(), e.getKey().equals(hoverKey) ? hover : 0f);
@@ -167,6 +245,12 @@ final class GraphRenderer {
                 for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
                     if (nodeOffScreen(e.getValue())) continue;
                     drawLabel(g, font, e.getValue());
+                }
+            }
+            if (markEmpty) {
+                for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
+                    if (nodeOffScreen(e.getValue()) || !isEmptyStage(e.getKey())) continue;
+                    drawEmptyMarker(g, font, e.getValue());
                 }
             }
             if (focusedKey != null) {
@@ -237,6 +321,37 @@ final class GraphRenderer {
                 u1, v1, u1 + camera.viewW() / tile, v1 + camera.viewH() / tile);
     }
 
+    /**
+     * The look's darkening and vignette over the background, under the lines and stages. The
+     * vignette is stacked rings rather than a gradient: GuiGraphics only fades vertically.
+     */
+    private void drawCanvasShade(GuiGraphics g, int right) {
+        ViewLook l = look();
+        int x0 = camera.viewX();
+        int y0 = camera.viewY();
+        int x1 = right;
+        int y1 = camera.viewY() + camera.viewH();
+        if (l.canvasDarken() > 0) g.fill(x0, y0, x1, y1, Math.round(255 * l.canvasDarken() / 100f) << 24);
+        if (l.vignette() == Look.Vignette.OFF) return;
+        float peak = l.vignette() == Look.Vignette.STRONG ? 0.7f : 0.4f;
+        int depth = Math.max(8, Math.min(x1 - x0, y1 - y0) / 5);
+        int rings = 12;
+        int step = Math.max(1, depth / rings);
+        for (int i = 0; i < rings; i++) {
+            float f = 1f - (float) i / rings;
+            int a = Math.round(255 * peak * f * f);
+            if (a <= 0) continue;
+            int c = a << 24;
+            int o = i * step;
+            int n = o + step;
+            if (x1 - x0 <= 2 * n || y1 - y0 <= 2 * n) break;
+            g.fill(x0 + o, y0 + o, x1 - o, y0 + n, c);
+            g.fill(x0 + o, y1 - n, x1 - o, y1 - o, c);
+            g.fill(x0 + o, y0 + n, x0 + n, y1 - n, c);
+            g.fill(x1 - n, y0 + n, x1 - o, y1 - n, c);
+        }
+    }
+
     private void drawGrid(GuiGraphics g) {
         double cellSpacing = (double) camera.cellSize() * camera.zoom();
         if (cellSpacing <= 0.0) return;
@@ -250,7 +365,7 @@ final class GraphRenderer {
         while (cellSpacing * step < MIN_GRID_SPACING) step *= 2;
         double spacing = cellSpacing * step;
 
-        int gridColor = GRID_COLOR;
+        int gridColor = (GRID_ALPHA << 24) | look().gridColor();
 
         // Both loops are bounded by a line count computed up front, and step in double rather
         // than float. The earlier version was an unbounded for(;;) that exited only once a
@@ -295,7 +410,15 @@ final class GraphRenderer {
 
         boolean scaled = pushHoverLift(g, cx, cy, hoverT);
         int bw = Math.max(0, Math.round(style.borderWidth() * camera.zoom()));
-        NodeShapes.draw(SHAPE_BATCH, g, style.shape(), cx, cy, r, style.fillArgb(), style.border(), bw);
+        int border = style.border();
+        if (GraphPulse.breathes(node.state(),
+                net.bananemdnsa.historystages.data.StageManager.graphKey(node.stageId(), node.individual()), openLineTargets)
+                && GraphConfig.GRAPH.animations.get() && GraphConfig.GRAPH.pulseReachable.get()) {
+            float phase = GraphPulse.phase(net.minecraft.Util.getMillis());
+            border = GraphPulse.borderColor(border, phase);
+            bw = GraphPulse.borderWidth(bw, r, phase);
+        }
+        NodeShapes.draw(SHAPE_BATCH, g, style.shape(), cx, cy, r, style.fillArgb(), border, bw);
         if (style.checkmark()) {
             NodeShapes.statusBadge(BADGE_BATCH, g, node.state(), cx, cy, r, style.border());
         }
@@ -308,6 +431,24 @@ final class GraphRenderer {
      *
      * @return whether a pose was pushed, which the caller must pop
      */
+    /**
+     * A soft shadow under the stage, down and to the right. It stays on the canvas while the
+     * stage lifts on hover and only moves further away, which is what makes the lift read as one.
+     * Two layers, the outer one fainter and a pixel wider, stand in for a blur.
+     */
+    private void drawNodeShadow(GuiGraphics g, StageGraphModel.Node node, float hoverT) {
+        ResolvedStyle style = style(node);
+        int r = nodeRadius(style);
+        float lift = Ease.outCubic(hoverT);
+        int scaledR = Math.round(r * (1f + HOVER_LIFT * lift));
+        int off = NodeShapeGeometry.nodeShadowOffset(r, lift);
+        int alpha = NodeShapeGeometry.nodeShadowAlpha(lift);
+        int cx = camera.screenX(node.pos().x()) + off;
+        int cy = camera.screenY(node.pos().y()) + off;
+        NodeShapes.silhouette(SHADOW_BATCH, g, style.shape(), cx, cy, scaledR + 1, (alpha / 2) << 24);
+        NodeShapes.silhouette(SHADOW_BATCH, g, style.shape(), cx, cy, scaledR, (alpha / 2) << 24);
+    }
+
     private static boolean pushHoverLift(GuiGraphics g, int cx, int cy, float hoverT) {
         float scale = 1f + HOVER_LIFT * Ease.outCubic(hoverT);
         if (Math.abs(scale - 1f) <= 1.0e-3f) return false;
@@ -356,19 +497,52 @@ final class GraphRenderer {
         });
     }
 
+    /** A small grey "∅" tag on the node's upper right: the stage gates nothing. */
+    private void drawEmptyMarker(GuiGraphics g, Font font, StageGraphModel.Node node) {
+        int r = nodeRadius(style(node));
+        int size = NodeShapeGeometry.emptyMarkerSize(r);
+        if (size == 0) return;
+        int cx = camera.screenX(node.pos().x());
+        int cy = camera.screenY(node.pos().y());
+        float scale = size / 10f;
+        int x = cx + Math.round(r * 0.6f);
+        int y = cy - Math.round(r * 0.6f) - size + 2;
+        g.pose().pushPose();
+        // Above the item icons, which renderItem draws at a raised z.
+        g.pose().translate(0, 0, 250);
+        g.fill(x, y, x + size, y + size, 0xFF777777);
+        g.fill(x + 1, y + 1, x + size - 1, y + size - 1, 0xFF2A2A2A);
+        g.pose().translate(x + size / 2f, y + size / 2f, 0);
+        g.pose().scale(scale, scale, 1f);
+        String mark = "\u2205";
+        g.drawString(font, mark, -font.width(mark) / 2, -4, 0xFFBBBBBB, false);
+        g.pose().popPose();
+    }
+
     private void drawLabel(GuiGraphics g, Font font, StageGraphModel.Node node) {
         ResolvedStyle style = style(node);
         if ("NONE".equals(style.label())) return;
         String text = "ID".equals(style.label()) ? node.stageId() : node.label();
         if (text == null || text.isEmpty()) return;
 
+        ViewLook l = look();
+        float size = switch (l.labelSize()) {
+            case SMALL -> 0.8f;
+            case LARGE -> 1.25f;
+            default -> 1f;
+        };
+        int color = 0xFF000000 | (l.labelColor() >= 0 ? l.labelColor() : style.labelColor());
         int cx = camera.screenX(node.pos().x());
         int topY = camera.screenY(node.pos().y()) + nodeRadius(style) + 2;
         g.pose().pushPose();
         g.pose().translate(cx, topY, 0);
-        g.pose().scale(camera.zoom(), camera.zoom(), 1f);
+        g.pose().scale(camera.zoom() * size, camera.zoom() * size, 1f);
         int tw = font.width(text);
-        g.drawString(font, text, -tw / 2, 0, style.labelColor(), false);
+        if (l.labelBackground() == Look.LabelBackground.BAND) {
+            g.fill(-tw / 2 - 3, -2, tw - tw / 2 + 3, 10, 0xA0000000);
+        }
+        // Minecraft's own text shadow, so a name stays readable on light canvases like oak.
+        g.drawString(font, text, -tw / 2, 0, color, l.labelShadow());
         g.pose().popPose();
     }
 
@@ -378,7 +552,9 @@ final class GraphRenderer {
         int cy = camera.screenY(node.pos().y());
         int r = nodeRadius(style);
         int ringW = Math.max(2, Math.round(3f * camera.zoom()));
-        NodeShapes.draw(g, style.shape(), cx, cy, r + ringW, FOCUS_RING_COLOR, FOCUS_RING_COLOR, ringW);
+        // An icon-only stage still needs something to show it is selected.
+        NodeShapes.draw(g, NodeShapeGeometry.standInShape(style.shape()), cx, cy, r + ringW,
+                FOCUS_RING_COLOR, FOCUS_RING_COLOR, ringW);
     }
 
     // --- Edges ----------------------------------------------------------------------------------
@@ -388,10 +564,14 @@ final class GraphRenderer {
 
     private record Point(float x, float y) {}
 
-    private void drawEdge(Matrix4f matrix, StageGraphModel.Edge edge) {
+    /** @param shadow draw this edge's dark underlay instead of the line itself */
+    private void drawEdge(Matrix4f matrix, StageGraphModel.Edge edge, String hoverKey, boolean shadow) {
         StageGraphModel.Node from = model.nodes().get(edge.fromKey());
         StageGraphModel.Node to = model.nodes().get(edge.toKey());
         if (from == null || to == null) return; // StageGraphModel guarantees both exist; defensive only
+        boolean hidden = net.bananemdnsa.historystages.data.graph.GraphStageData.get()
+                .isEdgeHidden(edge.fromKey(), to.stageId(), to.individual());
+        if (hidden && !ghostHiddenEdges) return;
 
         ResolvedStyle fromStyle = style(from);
         ResolvedStyle toStyle = style(to);
@@ -409,8 +589,10 @@ final class GraphRenderer {
 
         // Inset the endpoints to the node boundary so the line (and its arrowhead) don't start
         // or end underneath the node shape.
-        Point p0 = insetPoint(xs[0], ys[0], xs[1], ys[1], nodeRadius(fromStyle));
-        Point pn = insetPoint(xs[last], ys[last], xs[last - 1], ys[last - 1], nodeRadius(toStyle));
+        Point p0 = insetPoint(xs[0], ys[0], xs[1], ys[1], nodeRadius(fromStyle)
+                * EDGE_INSETS.inset(fromStyle.shape(), xs[1] - xs[0], ys[1] - ys[0]));
+        Point pn = insetPoint(xs[last], ys[last], xs[last - 1], ys[last - 1], nodeRadius(toStyle)
+                * EDGE_INSETS.inset(toStyle.shape(), xs[last - 1] - xs[last], ys[last - 1] - ys[last]));
         xs[0] = p0.x();
         ys[0] = p0.y();
         xs[last] = pn.x();
@@ -425,6 +607,20 @@ final class GraphRenderer {
         // Floor of one pixel, not 1.5 — anything higher stops the line shrinking with the rest of
         // the canvas well before the minimum zoom is reached.
         float thickness = Math.max(1.0f, cfg.edgeWidth.get() * camera.zoom());
+        if (hidden) {
+            styleEnum = GraphConfig.EdgeStyle.DASHED;
+            color = (color & 0x00FFFFFF) | 0x60000000;
+            thickness = 1.0f;
+        }
+        Look.HoverLines hoverMode = look().hoverLines();
+        float alpha = EdgeFocus.alpha(edge.fromKey(), edge.toKey(), hoverKey, hoverMode);
+        if (alpha < 1f) color = ((Math.round((color >>> 24) * alpha)) << 24) | (color & 0x00FFFFFF);
+        if (EdgeFocus.touches(edge.fromKey(), edge.toKey(), hoverKey, hoverMode)) thickness += 1.0f;
+        if (shadow) {
+            if (hidden) return;
+            color = Math.round(0x90 * alpha) << 24;
+            thickness += 2.0f;
+        }
 
         // Two independent axes: the line style says AND vs OR, the colour says satisfied vs open.
         // With the stock config that is unambiguous — AND is solid either way, so dashed means OR.

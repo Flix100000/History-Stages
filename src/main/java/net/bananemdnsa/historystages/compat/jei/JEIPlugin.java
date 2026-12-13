@@ -8,6 +8,7 @@ import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.subtypes.IIngredientSubtypeInterpreter;
 import mezz.jei.api.recipe.IRecipeManager;
 import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.vanilla.IJeiBrewingRecipe;
 import mezz.jei.api.registration.IAdvancedRegistration;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
@@ -231,7 +232,7 @@ public class JEIPlugin implements IModPlugin {
      * Hides/un-hides recipes whose OUTPUT is a locked item.
      * Output extraction is best-effort via {@link Recipe#getResultItem(RegistryAccess)} —
      * covers the vanilla pattern (crafting, smelting, blasting, smoking, campfire,
-     * stonecutting, smithing). Modded categories with custom recipe types whose result
+     * stonecutting, smithing) and JEI brewing recipes. Modded categories with custom recipe types whose result
      * resolution requires non-empty registryAccess fall back to the lock-overlay decorator.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -280,7 +281,8 @@ public class JEIPlugin implements IModPlugin {
             List<R> toHide = LockedJeiVisibility.filterRecipesWithLockedOutput(
                     all,
                     recipe -> extractOutputs(recipe, registryAccess),
-                    lockedItems);
+                    lockedItems,
+                    lockPredicate());
             if (toHide.isEmpty()) return;
             rm.hideRecipes(type, toHide);
             synchronized (currentlyHiddenRecipes) {
@@ -295,8 +297,13 @@ public class JEIPlugin implements IModPlugin {
      * Best-effort output extraction. 1.20.1 vanilla recipes implement
      * {@link Recipe}; modded recipe types that don't implement Recipe return empty —
      * the lock overlay decorator still works for them.
+     * Brewing recipes are no {@link Recipe}, so they get their own branch.
      */
     private static List<ItemStack> extractOutputs(Object recipe, RegistryAccess registryAccess) {
+        if (recipe instanceof IJeiBrewingRecipe brewing) {
+            ItemStack out = brewing.getPotionOutput();
+            return out == null || out.isEmpty() ? List.of() : List.of(out);
+        }
         if (recipe instanceof Recipe<?> r) {
             try {
                 ItemStack out = r.getResultItem(registryAccess);

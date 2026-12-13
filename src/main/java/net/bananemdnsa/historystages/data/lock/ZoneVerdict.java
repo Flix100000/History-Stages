@@ -35,6 +35,8 @@ public final class ZoneVerdict {
 
     private boolean blockRightClick;
     private boolean blockLeftClick;
+    private boolean blockPlace;
+    private boolean blockInteract;
     private boolean blockProjectiles;
     private boolean blockExplosions;
 
@@ -81,6 +83,8 @@ public final class ZoneVerdict {
 
             verdict.blockRightClick |= rules.isBlockRightClick();
             verdict.blockLeftClick |= rules.isBlockLeftClick();
+            verdict.blockPlace |= rules.isBlockPlace();
+            verdict.blockInteract |= rules.isBlockInteract();
             verdict.blockProjectiles |= rules.isBlockProjectiles();
             verdict.blockExplosions |= rules.isBlockExplosions();
 
@@ -135,6 +139,8 @@ public final class ZoneVerdict {
 
     public boolean blockRightClick() { return blockRightClick; }
     public boolean blockLeftClick() { return blockLeftClick; }
+    public boolean blockPlace() { return blockPlace; }
+    public boolean blockInteract() { return blockInteract; }
     public boolean blockProjectiles() { return blockProjectiles; }
     public boolean blockExplosions() { return blockExplosions; }
 

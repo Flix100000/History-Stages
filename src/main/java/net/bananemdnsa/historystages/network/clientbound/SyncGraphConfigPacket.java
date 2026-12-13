@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.network.clientbound;
 
+import net.bananemdnsa.historystages.client.editor.graph.LookConfig;
 import net.bananemdnsa.historystages.client.editor.graph.StageGraphConfig;
 import net.bananemdnsa.historystages.data.graph.GraphConfigCodec;
 import net.minecraft.network.FriendlyByteBuf;
@@ -61,6 +62,7 @@ public class SyncGraphConfigPacket {
 
         // graph.toml changed under it — every previously resolved node style is stale.
         StageGraphConfig.invalidateCache();
+        LookConfig.invalidate();
 
         // An open config editor holds a snapshot of the Graph tab taken when it was built. Left
         // alone, it would re-send those pre-sync values on its next Save and undo whichever admin

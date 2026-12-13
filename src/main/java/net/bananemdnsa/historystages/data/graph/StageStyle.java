@@ -6,7 +6,10 @@ package net.bananemdnsa.historystages.data.graph;
  */
 public class StageStyle {
 
-    /** One of RECT, ROUNDED, CIRCLE, DIAMOND, HEXAGON — case-insensitive; null = inherit. */
+    /**
+     * One of RECT, ROUNDED, CIRCLE, DIAMOND, HEXAGON, OCTAGON, PENTAGON, SHIELD, STAR, NONE —
+     * case-insensitive; null = inherit.
+     */
     public String shape;
     /** Scale factor relative to the configured base size; null = inherit. */
     public Double size;

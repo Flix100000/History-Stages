@@ -48,11 +48,13 @@ public final class IndividualStageTab extends AbstractDependencyTab {
      * requirement — see {@link IndividualStageDep#modesFor(boolean)}.
      */
     private final List<String> modes;
+    private final String defaultMode;
 
     public IndividualStageTab(Requirement requirement, PickerFactory pickerFactory,
                               Runnable onChanged, boolean individual) {
         super(requirement, pickerFactory, onChanged);
         this.modes = IndividualStageDep.modesFor(individual);
+        this.defaultMode = IndividualStageDep.defaultModeFor(individual);
     }
 
     public String idAt(int index) {
@@ -139,7 +141,7 @@ public final class IndividualStageTab extends AbstractDependencyTab {
     @Override
     protected void onSelected(String id) {
         if (alreadyAddedIds().contains(id)) return;
-        deps.add(new IndividualStageDep(id, IndividualStageDep.MODE_ALL_ONLINE));
+        deps.add(new IndividualStageDep(id, defaultMode));
         refreshRows();
         markChanged();
     }
