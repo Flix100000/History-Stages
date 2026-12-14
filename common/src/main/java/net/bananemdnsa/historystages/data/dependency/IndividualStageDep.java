@@ -49,13 +49,28 @@ public class IndividualStageDep {
         return individual ? MODES : GLOBAL_MODES;
     }
 
+    /**
+     * The mode a new dependency starts with, and the one a file that names none is read as.
+     *
+     * <p>Player on an individual stage, because that is what a prerequisite between two personal
+     * stages means; anything asking the whole server there builds a tech tree nobody but the
+     * first player can climb. A global stage cannot use player at all, see {@link #GLOBAL_MODES}.
+     */
+    public static String defaultModeFor(boolean individual) {
+        return individual ? MODE_PLAYER : MODE_ALL_ONLINE;
+    }
+
     @SerializedName("stage_id")
     private String stageId;
 
     private String mode;
 
+    /**
+     * Gson's way in. The mode stays null when the file has no {@code mode}, so the loader can
+     * tell "not written" from "written as all_online" and fill in the default for the stage's
+     * scope — which this class cannot know. See {@link #fillMissingMode(boolean)}.
+     */
     public IndividualStageDep() {
-        this.mode = MODE_ALL_ONLINE;
     }
 
     public IndividualStageDep(String stageId, String mode) {
@@ -73,6 +88,11 @@ public class IndividualStageDep {
 
     public void setStageId(String stageId) { this.stageId = stageId; }
     public void setMode(String mode) { this.mode = mode; }
+
+    /** Gives a dependency read without a mode the default for the scope it sits in. */
+    public void fillMissingMode(boolean individual) {
+        if (mode == null) mode = defaultModeFor(individual);
+    }
 
     public boolean isAllEver() { return MODE_ALL_EVER.equals(mode); }
 

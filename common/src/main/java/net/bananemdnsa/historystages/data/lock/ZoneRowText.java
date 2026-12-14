@@ -68,6 +68,9 @@ public final class ZoneRowText {
         if (rules.isBarrier()) keys.add(SUMMARY + "barrier");
         if (rules.getEffects().isEnabled()) keys.add(SUMMARY + "effects");
         if (rules.isBlockSpawns()) keys.add(SUMMARY + "block_spawns");
+        // Only worth a word while right click is allowed; under the broad switch they change nothing.
+        if (!rules.isBlockRightClick() && rules.isBlockPlace()) keys.add(SUMMARY + "block_place");
+        if (!rules.isBlockRightClick() && rules.isBlockInteract()) keys.add(SUMMARY + "block_interact");
         if (rules.isInverted()) keys.add(SUMMARY + "inverted");
         if (rules.isShowBorder() || rules.isShowOverlay()) keys.add(SUMMARY + "visible");
 
@@ -93,12 +96,12 @@ public final class ZoneRowText {
                 rules.getEffects().isEnabled());
     }
 
-    /** How many of the six switches that keep a player out, or intact, are on. */
+    /** How many of the eight switches that keep a player out, or intact, are on. */
     public static int countProtection(ZoneEntry zone) {
         if (zone == null) return 0;
         ZoneRules rules = zone.getRules();
-        return count(rules.isBlockRightClick(), rules.isBlockLeftClick(),
-                rules.isBlockProjectiles(), rules.isBlockExplosions(),
+        return count(rules.isBlockRightClick(), rules.isBlockPlace(), rules.isBlockInteract(),
+                rules.isBlockLeftClick(), rules.isBlockProjectiles(), rules.isBlockExplosions(),
                 rules.isBarrier(), rules.isBlockSpawns());
     }
 

@@ -12,6 +12,7 @@ import net.bananemdnsa.historystages.data.saveddata.IndividualStageData;
 import net.bananemdnsa.historystages.data.saveddata.StageData;
 import net.bananemdnsa.historystages.events.lock.ZoneLockHandler;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
@@ -21,6 +22,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.bananemdnsa.historystages.platform.bus.EventBus;
 import net.bananemdnsa.historystages.platform.event.tick.PlayerTickEvent;
+import net.minecraft.world.InteractionHand;
+import net.bananemdnsa.historystages.platform.TriState;
+import net.bananemdnsa.historystages.platform.event.entity.player.PlayerInteractEvent;
 
 /**
  * The zone seam, answered against a live server.
@@ -132,6 +136,31 @@ public final class ZoneLockTests {
         zone.setShapes(List.of(ZoneShape.cube(low.getX(), low.getY(), low.getZ(),
                 high.getX(), high.getY(), high.getZ(), false)));
         return barrier(zone);
+    }
+
+    /** Right click allowed in general, with only placing refused — the #148 dungeon setup. */
+    private static ZoneEntry placeRefusing(ZoneEntry zone) {
+        zone.getRules().setBlockRightClick(false);
+        zone.getRules().setBlockPlace(true);
+        return zone;
+    }
+
+    /** Right click allowed in general, with only using blocks refused. */
+    private static ZoneEntry interactRefusing(ZoneEntry zone) {
+        zone.getRules().setBlockRightClick(false);
+        zone.getRules().setBlockInteract(true);
+        return zone;
+    }
+
+    /**
+     * A right click on a block a few steps from the player, holding {@code held}, through the
+     * same event the server's own click handling posts — so the real handlers decide.
+     */
+    private static PlayerInteractEvent.RightClickBlock rightClickHolding(ServerPlayer player,
+                                                                         ItemStack held) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, held);
+        BlockPos pos = player.blockPosition().offset(2, 0, 0);
+        return EventBus.post(new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, pos, Direction.UP));
     }
 
     // ---------------------------------------------------------------------------------------
@@ -565,5 +594,86 @@ public final class ZoneLockTests {
             return;
         }
         helper.succeed();
+    }
+
+    /**
+     * Placing is refused, the block itself still answers (#148).
+     *
+     * <p>Both halves are read off the one event: a zone that cancelled the whole click would pass
+     * the first check and fail the second, which is exactly the regression this switch exists to
+     * avoid — chests in a dungeon going dead along with the building.
+     */
+    @HsGameTest
+    public static void aPlaceRefusingZoneStopsTheBlockButNotTheChest(GameTestHelper helper) {
+        ServerPlayer player = GameTestPlayers.create(helper);
+        try {
+            GameTestStages.global("zone_place", stage -> stage.setZones(
+                    new ArrayList<>(List.of(placeRefusing(everywhere("dungeon", dimensionOf(helper)))))));
+            ZoneLockHandler.verdictFor(player);
+
+            PlayerInteractEvent.RightClickBlock event = rightClickHolding(player, new ItemStack(Items.STONE));
+            if (event.getUseItem() != TriState.FALSE) {
+                helper.fail("a zone that refuses placing let a stone block be placed");
+                return;
+            }
+            if (event.isCanceled() || event.getUseBlock() == TriState.FALSE) {
+                helper.fail("a zone that only refuses placing also stopped the clicked block from "
+                        + "being used - chests would stop opening");
+                return;
+            }
+            helper.succeed();
+        } finally {
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            GameTestStages.removeAll();
+            ZoneLockHandler.clearPlayer(player.getUUID());
+        }
+    }
+
+    /** Placing is about what the hand would put down, not about every item in it. */
+    @HsGameTest
+    public static void aPlaceRefusingZoneLeavesOtherItemsAlone(GameTestHelper helper) {
+        ServerPlayer player = GameTestPlayers.create(helper);
+        try {
+            GameTestStages.global("zone_place_sword", stage -> stage.setZones(
+                    new ArrayList<>(List.of(placeRefusing(everywhere("dungeon", dimensionOf(helper)))))));
+            ZoneLockHandler.verdictFor(player);
+
+            PlayerInteractEvent.RightClickBlock event = rightClickHolding(player, new ItemStack(Items.IRON_SWORD));
+            if (event.getUseItem() == TriState.FALSE || event.isCanceled()) {
+                helper.fail("a zone that only refuses placing refused a sword, which places nothing");
+                return;
+            }
+            helper.succeed();
+        } finally {
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            GameTestStages.removeAll();
+            ZoneLockHandler.clearPlayer(player.getUUID());
+        }
+    }
+
+    /** The mirror image: the block is refused, whatever the hand holds still gets its turn. */
+    @HsGameTest
+    public static void anInteractRefusingZoneStopsTheBlockButNotThePlacing(GameTestHelper helper) {
+        ServerPlayer player = GameTestPlayers.create(helper);
+        try {
+            GameTestStages.global("zone_interact", stage -> stage.setZones(
+                    new ArrayList<>(List.of(interactRefusing(everywhere("vault", dimensionOf(helper)))))));
+            ZoneLockHandler.verdictFor(player);
+
+            PlayerInteractEvent.RightClickBlock event = rightClickHolding(player, new ItemStack(Items.STONE));
+            if (event.getUseBlock() != TriState.FALSE) {
+                helper.fail("a zone that refuses using blocks let the clicked block be used");
+                return;
+            }
+            if (event.isCanceled() || event.getUseItem() == TriState.FALSE) {
+                helper.fail("a zone that only refuses using blocks also refused placing");
+                return;
+            }
+            helper.succeed();
+        } finally {
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            GameTestStages.removeAll();
+            ZoneLockHandler.clearPlayer(player.getUUID());
+        }
     }
 }

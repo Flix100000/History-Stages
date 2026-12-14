@@ -51,10 +51,18 @@ public abstract class BlockEvent extends Event {
     public static class EntityPlaceEvent extends BlockEvent implements ICancellableEvent {
 
         private final Entity entity;
+        private final BlockState replaced;
 
-        public EntityPlaceEvent(LevelAccessor level, BlockPos pos, BlockState placed, Entity entity) {
+        public EntityPlaceEvent(LevelAccessor level, BlockPos pos, BlockState placed, BlockState replaced,
+                                Entity entity) {
             super(level, pos, placed);
+            this.replaced = replaced;
             this.entity = entity;
+        }
+
+        /** What stood at the position before, so a handler can tell building from tilling. */
+        public BlockState getReplacedBlock() {
+            return replaced;
         }
 
         public Entity getEntity() {

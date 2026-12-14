@@ -61,9 +61,15 @@ public final class GraphStageData {
         public CanvasBackgroundStyle background;
         /** Id of the {@link Preset} under this stage's own style. May be null. */
         public String preset;
+        /**
+         * Graph keys of prerequisites whose line into this stage is not drawn. Lives on the target
+         * only, so one line has exactly one place to be switched off. May be null.
+         */
+        public List<String> hiddenFrom;
 
         public boolean isEmpty() {
             return (description == null || description.isBlank())
+                    && (hiddenFrom == null || hiddenFrom.isEmpty())
                     && preset == null
                     && (style == null || style.isEmpty())
                     && (styles == null || styles.isEmpty())
@@ -278,6 +284,7 @@ public final class GraphStageData {
         private static Entry withPresetId(Entry entry, String presetId) {
             Entry out = entry.copyStyles();
             out.description = entry.description;
+            out.hiddenFrom = entry.hiddenFrom;
             out.preset = presetId;
             return out;
         }
@@ -298,6 +305,7 @@ public final class GraphStageData {
             updated.styles = existing == null ? null : existing.styles;
             updated.background = existing == null ? null : existing.background;
             updated.preset = existing == null ? null : existing.preset;
+            updated.hiddenFrom = existing == null ? null : existing.hiddenFrom;
 
             if (updated.isEmpty()) {
                 copy.remove(stageId);
@@ -326,6 +334,7 @@ public final class GraphStageData {
             updated.background = source == null || source.background == null
                     || source.background.isEmpty() ? null : source.background.copy();
             updated.preset = source == null ? null : source.preset;
+            updated.hiddenFrom = existing == null ? null : existing.hiddenFrom;
 
             if (updated.isEmpty()) {
                 copy.remove(stageId);
@@ -334,6 +343,34 @@ public final class GraphStageData {
             }
 
             return withTree(individual, copy);
+        }
+
+        /** Replaces which incoming lines of one stage are hidden; everything else stays. */
+        public Snapshot withHiddenFrom(String stageId, boolean individual, List<String> keys) {
+            Map<String, Entry> copy = new LinkedHashMap<>(tree(individual));
+            Entry existing = copy.get(stageId);
+            Entry updated = existing == null ? new Entry() : existing.copyStyles();
+            updated.description = existing == null ? null : existing.description;
+            List<String> clean = sanitizeHiddenFrom(keys);
+            updated.hiddenFrom = clean.isEmpty() ? null : clean;
+
+            if (updated.isEmpty()) copy.remove(stageId);
+            else copy.put(stageId, updated);
+            return withTree(individual, copy);
+        }
+
+        /** Several stages at once, so a whole popup's changes cost one save and one sync. */
+        public Snapshot withHiddenFrom(List<HiddenEdges> changes) {
+            Snapshot out = this;
+            for (HiddenEdges change : changes) {
+                out = out.withHiddenFrom(change.stageId(), change.individual(), change.keys());
+            }
+            return out;
+        }
+
+        public boolean isEdgeHidden(String fromKey, String toStageId, boolean toIndividual) {
+            Entry entry = tree(toIndividual).get(toStageId);
+            return entry != null && entry.hiddenFrom != null && entry.hiddenFrom.contains(fromKey);
         }
     }
 
@@ -359,7 +396,12 @@ public final class GraphStageData {
         for (Map.Entry<String, JsonElement> e : root.getAsJsonObject(name).entrySet()) {
             try {
                 Entry entry = GSON.fromJson(e.getValue(), Entry.class);
-                if (entry != null) out.put(e.getKey(), entry);
+                if (entry == null) continue;
+                if (entry.hiddenFrom != null) {
+                    List<String> clean = sanitizeHiddenFrom(entry.hiddenFrom);
+                    entry.hiddenFrom = clean.isEmpty() ? null : clean;
+                }
+                out.put(e.getKey(), entry);
             } catch (Exception ex) {
                 // Skip one malformed entry; the rest of the file must still load.
             }
@@ -380,6 +422,30 @@ public final class GraphStageData {
             } catch (Exception ex) {
                 // Skip one malformed preset; the rest of the file must still load.
             }
+        }
+        return out;
+    }
+
+    /** One stage's complete new list of hidden incoming lines. */
+    public record HiddenEdges(String stageId, boolean individual, List<String> keys) {}
+
+    /** Upper bound on one stage's hidden lines; also what the save packet accepts. */
+    public static final int MAX_HIDDEN_FROM = 256;
+
+    /**
+     * Only {@code g:}/{@code i:} keys whose stage id is a valid file name, each once, in order,
+     * at most {@link #MAX_HIDDEN_FROM}. Never null. The file is hand-editable and the list
+     * arrives from clients, so neither may carry junk into the renderer.
+     */
+    public static List<String> sanitizeHiddenFrom(List<String> raw) {
+        List<String> out = new ArrayList<>();
+        if (raw == null) return out;
+        for (String key : raw) {
+            if (out.size() >= MAX_HIDDEN_FROM) break;
+            if (key == null || key.length() < 3) continue;
+            if (!key.startsWith("g:") && !key.startsWith("i:")) continue;
+            if (!net.bananemdnsa.historystages.data.StagePaths.isValidSegment(key.substring(2))) continue;
+            if (!out.contains(key)) out.add(key);
         }
         return out;
     }

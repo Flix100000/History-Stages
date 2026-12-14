@@ -72,7 +72,8 @@ public final class LevelBridge {
     private static void entityPlace(BlockEvent.EntityPlaceEvent event, EventPriority priority) {
         if (Bridges.wanted(net.bananemdnsa.historystages.platform.event.level.BlockEvent.EntityPlaceEvent.class, priority)) {
             Bridges.post(event, new net.bananemdnsa.historystages.platform.event.level.BlockEvent.EntityPlaceEvent(
-                    event.getLevel(), event.getPos(), event.getPlacedBlock(), event.getEntity()), priority);
+                    event.getLevel(), event.getPos(), event.getPlacedBlock(), event.getBlockSnapshot().getState(),
+                    event.getEntity()), priority);
         }
     }
 

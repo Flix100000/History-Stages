@@ -15,6 +15,7 @@ import net.bananemdnsa.historystages.api.config.AddonConfigField;
 import net.bananemdnsa.historystages.api.config.AddonConfigSection;
 import net.bananemdnsa.historystages.data.config.AddonConfigSections;
 import net.bananemdnsa.historystages.data.graph.GraphConfigCodec;
+import net.bananemdnsa.historystages.data.graph.look.LookKeys;
 import net.bananemdnsa.historystages.data.graph.GraphConfigEntries;
 import net.bananemdnsa.historystages.data.graph.GraphKey;
 import net.bananemdnsa.historystages.data.ScrollCompletion;
@@ -67,6 +68,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.registries.BuiltInRegistries;
 
+import java.util.EnumMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -142,6 +144,11 @@ public class ConfigEditorScreen extends Screen {
      * marker stays honest across both screens.
      */
     private final Map<String, List<ConfigEntry>> styleEntries = new LinkedHashMap<>();
+    /**
+     * The rows of the three look editors, owned here for the same reason as {@link #styleEntries}:
+     * one Save, one unsaved marker.
+     */
+    private final Map<LookKeys.Editor, List<ConfigEntry>> lookEntries = new EnumMap<>(LookKeys.Editor.class);
 
     /** Hover tooltip, including its own appear-delay bookkeeping. */
     private final EditorTooltip tooltip = new EditorTooltip();
@@ -793,6 +800,24 @@ public class ConfigEditorScreen extends Screen {
             }
         }
 
+        lookEntries.clear();
+        for (LookKeys.Editor editor : LookKeys.Editor.values()) {
+            List<ConfigEntry> rows = new ArrayList<>();
+            for (GraphKey gk : GraphConfigEntries.lookKeys(editor)) {
+                rows.add(toEntry(gk, current, "editor.historystages.config.graph." + gk.path()));
+            }
+            lookEntries.put(editor, rows);
+        }
+
+        ConfigSection look = new ConfigSection("editor.historystages.config.graph.section.look");
+        for (String editor : List.of("base", "view", "window")) {
+            look.add(new ConfigEntry("graph.look." + editor, ConfigType.SUBSCREEN, "", false, "",
+                    "editor.historystages.config.graph.look." + editor,
+                    "editor.historystages.config.graph.look." + editor + ".desc",
+                    Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, null, List.of(), null));
+        }
+        graphSections.add(look);
+
         ConfigSection styles = new ConfigSection("editor.historystages.config.graph.section.style");
         styles.add(new ConfigEntry("graph.style", ConfigType.SUBSCREEN, "", false, "",
                 "editor.historystages.config.graph.style",
@@ -918,6 +943,7 @@ public class ConfigEditorScreen extends Screen {
             for (ConfigSection section : graphSections) all.addAll(section.entries);
         }
         for (List<ConfigEntry> block : styleEntries.values()) all.addAll(block);
+        for (List<ConfigEntry> rows : lookEntries.values()) all.addAll(rows);
         return all;
     }
 
@@ -1075,6 +1101,18 @@ public class ConfigEditorScreen extends Screen {
             case 3 -> addonSections;
             default -> gameplaySections;
         };
+    }
+
+    /** The rows of one look editor, edited in place like {@link #styleEntries()}. */
+    List<ConfigEntry> lookEntries(LookKeys.Editor editor) {
+        return lookEntries.getOrDefault(editor, List.of());
+    }
+
+    /** Every look row of all three editors, for resolving a preview from unsaved values. */
+    List<ConfigEntry> allLookEntries() {
+        List<ConfigEntry> all = new ArrayList<>();
+        for (List<ConfigEntry> rows : lookEntries.values()) all.addAll(rows);
+        return all;
     }
 
     /** The six style blocks, for {@link GraphStyleScreen} to edit in place. */
@@ -1482,6 +1520,12 @@ public class ConfigEditorScreen extends Screen {
                     this.minecraft.gui.setScreen(new SlotTooltipScreen(this, entry));
                 } else if ("open_scroll.chapters".equals(entry.key)) {
                     this.minecraft.gui.setScreen(new OpenScrollDocumentScreen(this));
+                } else if ("graph.look.base".equals(entry.key)) {
+                    this.minecraft.gui.setScreen(new BaseLookScreen(this));
+                } else if ("graph.look.view".equals(entry.key)) {
+                    this.minecraft.gui.setScreen(new ViewLookScreen(this));
+                } else if ("graph.look.window".equals(entry.key)) {
+                    this.minecraft.gui.setScreen(new WindowLookScreen(this));
                 } else {
                     this.minecraft.gui.setScreen(new GraphStyleScreen(this));
                 }

@@ -12,9 +12,6 @@ import net.minecraft.resources.Identifier;
  */
 public final class NodeShapes {
 
-    /** Dark interior colour for the small checkmark badge's outer ring. */
-    public static final int CHECKMARK_RING_COLOR = 0xFF17171A;
-
     private NodeShapes() {}
 
     /**
@@ -24,30 +21,61 @@ public final class NodeShapes {
      */
     public static void draw(GuiGraphicsExtractor g, String shape, int cx, int cy, int r,
                             int fill, int border, int bw) {
-        switch (shape) {
-            case "CIRCLE" -> circle(g, cx, cy, r, fill, border, bw);
-            case "DIAMOND" -> diamond(g, cx, cy, r, fill, border, bw);
-            case "HEXAGON" -> hexagon(g, cx, cy, r, fill, border, bw);
-            case "ROUNDED" -> rounded(g, cx, cy, r, fill, border, bw);
-            default -> rect(g, cx, cy, r, fill, border, bw); // RECT, or anything unknown
+        // Nothing but the icon, which the caller draws on top either way.
+        if ("NONE".equals(shape)) return;
+        ring(g, texture(shape), cx, cy, r, fill, border, bw);
+    }
+
+    /**
+     * For previews, swatches and the legend: like {@link #draw}, but an icon-only stage shows as
+     * a hollow ring in its border colour, so picking "None" does not leave an empty box.
+     */
+    public static void drawPreview(GuiGraphicsExtractor g, String shape, int cx, int cy, int r,
+                                   int fill, int border, int bw) {
+        if ("NONE".equals(shape)) {
+            draw(g, NodeShapeGeometry.standInShape(shape), cx, cy, r, 0xFF1A1A1A, border, Math.max(1, bw));
+            return;
         }
+        draw(g, shape, cx, cy, r, fill, border, bw);
+    }
+
+    /**
+     * The shape filled with one colour and nothing else, for a stage's shadow. {@link #draw} would
+     * lay the fill over the border, which doubles a translucent colour inside the shape.
+     */
+    static void silhouette(GuiGraphicsExtractor g, String shape, int cx, int cy, int r, int color) {
+        if ("NONE".equals(shape) || r <= 0) return;
+        box(g, texture(shape), cx - r, cy - r, r * 2, r * 2, color);
+    }
+
+    private static Identifier texture(String shape) {
+        return switch (shape) {
+            case "CIRCLE" -> NodeTextures.circle();
+            case "DIAMOND" -> NodeTextures.diamond();
+            case "HEXAGON" -> NodeTextures.hexagon();
+            case "ROUNDED" -> NodeTextures.rounded();
+            case "OCTAGON" -> NodeTextures.octagon();
+            case "PENTAGON" -> NodeTextures.pentagon();
+            case "SHIELD" -> NodeTextures.shield();
+            case "STAR" -> NodeTextures.star();
+            default -> NodeTextures.rect(); // RECT, or anything unknown
+        };
     }
 
     /** Small status-tick badge in the node's bottom-right corner. */
     public static void checkmark(GuiGraphicsExtractor g, int cx, int cy, int r, int badgeColor) {
-        int br = Math.max(4, Math.round(r * 0.45f));
+        int br = NodeShapeGeometry.badgeRadius(r);
+        if (br == 0) return;
         int bx = cx + r - br / 2;
         int by = cy + r - br / 2;
-        int ringW = Math.max(1, Math.round(br * 0.22f));
-        circle(g, bx, by, br, badgeColor, CHECKMARK_RING_COLOR, ringW);
+        badgeDisc(g, bx, by, br, badgeColor);
 
         // One generated glyph, like every other shape on this canvas. Stroking it at render time
         // meant either a bare corner where the arms meet, or a round cap patching that corner
         // that is wider than the stroke itself — the tick was the only thing here still being
         // drawn by hand instead of blitted, and it looked like it.
         int glyph = Math.max(3, Math.round(br * 1.6f));
-        NodeTextures.blit(g, NodeTextures.check(), bx - glyph / 2, by - glyph / 2, glyph, glyph,
-                NodeTextures.SIZE, NodeTextures.SIZE, 0xFFFFFFFF);
+        box(g, NodeTextures.check(), bx - glyph / 2, by - glyph / 2, glyph, glyph, 0xFFFFFFFF);
     }
 
     /**
@@ -68,14 +96,24 @@ public final class NodeShapes {
      * right. Drawn from shapes rather than a font glyph, which the default font may not have.
      */
     public static void blockedBadge(GuiGraphicsExtractor g, int cx, int cy, int r) {
-        int br = Math.max(4, Math.round(r * 0.45f));
+        int br = NodeShapeGeometry.badgeRadius(r);
+        if (br == 0) return;
         int bx = cx + r - br / 2;
         int by = cy - r + br / 2;
-        int ringW = Math.max(1, Math.round(br * 0.22f));
-        circle(g, bx, by, br, 0xFFCC2222, CHECKMARK_RING_COLOR, ringW);
+        badgeDisc(g, bx, by, br, 0xFFCC2222);
         int half = Math.max(2, Math.round(br * 0.55f));
         int barH = Math.max(1, Math.round(br * 0.28f));
         g.fill(bx - half, by - barH / 2 - barH % 2 + 1, bx + half, by + barH / 2 + 1, 0xFFFFFFFF);
+    }
+
+    /** Half-transparent black: darkens whatever canvas lies under the badge instead of covering it. */
+    private static final int BADGE_SHADOW_COLOR = 0x73000000;
+
+    /** A badge's disc on a soft shadow, which suits every canvas background. */
+    private static void badgeDisc(GuiGraphicsExtractor g, int bx, int by, int br, int color) {
+        int off = NodeShapeGeometry.badgeShadowOffset(br);
+        box(g, NodeTextures.circle(), bx - br + off, by - br + off, br * 2 + 1, br * 2 + 1, BADGE_SHADOW_COLOR);
+        box(g, NodeTextures.circle(), bx - br, by - br, br * 2, br * 2, color);
     }
 
     public static void circle(GuiGraphicsExtractor g, int cx, int cy, int r, int fill, int border, int bw) {
@@ -108,15 +146,13 @@ public final class NodeShapes {
     private static void ring(GuiGraphicsExtractor g, Identifier tex, int cx, int cy, int r,
                              int fill, int border, int bw) {
         if (r <= 0) return;
-        blit(g, tex, cx, cy, r, border);
+        box(g, tex, cx - r, cy - r, r * 2, r * 2, border);
         int inner = r - Math.max(1, bw);
-        if (inner > 0) blit(g, tex, cx, cy, inner, fill);
+        if (inner > 0) box(g, tex, cx - inner, cy - inner, inner * 2, inner * 2, fill);
     }
 
-    /** Blits {@code tex} centred at (cx,cy) scaled to a {@code rad}-radius box, tinted {@code color}. */
-    private static void blit(GuiGraphicsExtractor g, Identifier tex, int cx, int cy, int rad, int color) {
-        int size = rad * 2;
-        NodeTextures.blit(g, tex, cx - rad, cy - rad, size, size,
-                NodeTextures.SIZE, NodeTextures.SIZE, color);
+    /** The whole of {@code tex} in a {@code w x h} box at (x,y), tinted {@code color}. */
+    private static void box(GuiGraphicsExtractor g, Identifier tex, int x, int y, int w, int h, int color) {
+        NodeTextures.blit(g, tex, x, y, w, h, NodeTextures.SIZE, NodeTextures.SIZE, color);
     }
 }

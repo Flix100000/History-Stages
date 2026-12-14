@@ -29,6 +29,7 @@ import net.bananemdnsa.historystages.network.serverbound.RearrangeGraphPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphInfoPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveDisguisePacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphStylePacket;
+import net.bananemdnsa.historystages.network.serverbound.SaveGraphHiddenEdgesPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStylePresetPacket;
 import net.bananemdnsa.historystages.network.serverbound.DeleteStylePresetPacket;
 import net.bananemdnsa.historystages.network.serverbound.AssignStylePresetPacket;

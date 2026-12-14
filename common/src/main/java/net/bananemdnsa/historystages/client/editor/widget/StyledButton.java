@@ -5,10 +5,13 @@ import net.bananemdnsa.historystages.client.editor.anim.Anim;
 import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Fade;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
+import net.bananemdnsa.historystages.client.editor.graph.LookPainter;
+import net.bananemdnsa.historystages.data.graph.look.Look;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Custom styled button matching the editor's gold/yellow theme.
@@ -33,8 +36,19 @@ public class StyledButton extends Button {
     /** Driven to 1 by a click and left to decay, so a press is visibly acknowledged. */
     private final Anim press = new Anim();
 
+    /** Look values for buttons on player-facing screens; null keeps the editor's own button. */
+    public record ButtonLook(Look.ButtonKind kind, int color, int accent, int text) {}
+
+    @Nullable
+    private ButtonLook look;
+
     public StyledButton(int x, int y, int w, int h, Component text, OnPress onPress) {
         super(x, y, w, h, text, onPress, DEFAULT_NARRATION);
+    }
+
+    public StyledButton setLook(@Nullable ButtonLook look) {
+        this.look = look;
+        return this;
     }
 
     /**
@@ -97,6 +111,13 @@ public class StyledButton extends Button {
 
         float hp = Ease.outCubic(hover.ramp(hovered, Timing.HOVER_IN_MS, Timing.HOVER_OUT_MS));
         float flash = Ease.outCubic(press.ramp(0.0f, PRESS_FLASH_MS));
+
+        if (look != null) {
+            LookPainter.button(guiGraphics, Minecraft.getInstance().font, this.getMessage(), x, y, w, h,
+                    look.kind(), look.color(), look.accent(), look.text(), hp, this.active);
+            if (flash > 0.001f) guiGraphics.fill(x, y, x + w, y + h, Fade.rgba(look.accent(), flash * 0.22f));
+            return;
+        }
 
         // Background — white tint at rest, warming towards gold as the cursor settles.
         int bgAlpha = (int) (0x30 + hp * 0x20);

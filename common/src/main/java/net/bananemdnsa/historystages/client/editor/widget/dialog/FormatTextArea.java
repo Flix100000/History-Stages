@@ -43,6 +43,7 @@ public final class FormatTextArea {
 
     private String value = "";
     private String hint = "";
+    private boolean keepPastedLineBreaks = false;
     private Consumer<String> onChange = v -> {};
 
     /** Caret position as an index into {@link #value}. */
@@ -73,6 +74,11 @@ public final class FormatTextArea {
         this.y = y;
         this.width = width;
         this.height = height;
+    }
+
+    /** Lets a paste keep its line breaks, for fields where a pasted list should stay a list. */
+    public void setKeepPastedLineBreaks(boolean keep) {
+        this.keepPastedLineBreaks = keep;
     }
 
     public void setHint(String hint) {
@@ -132,7 +138,10 @@ public final class FormatTextArea {
 
     /** Appends text at the caret, replacing the selection if there is one. */
     public void insert(String text) {
-        if (text == null || text.isEmpty()) return;
+        if (text == null) return;
+        // Windows clipboards end lines with \r\n; the \r has no glyph and shows as a box.
+        text = text.replace("\r", "");
+        if (text.isEmpty()) return;
         int from = Math.min(cursor, anchor);
         int to = Math.max(cursor, anchor);
         int room = maxLength - (value.length() - (to - from));
@@ -154,7 +163,12 @@ public final class FormatTextArea {
         g.enableScissor(x, y, x + width, y + height);
 
         if (value.isEmpty() && !hint.isEmpty()) {
-            g.text(font, hint, x + 3, y + 3, TextColors.legacy(HINT_COLOUR), false);
+            // Wrapped, because a long hint in a narrow field would otherwise run out of the box.
+            int hy = y + 3;
+            for (var line : font.split(net.minecraft.network.chat.Component.literal(hint), Math.max(1, width - 6))) {
+                g.text(font, line, x + 3, hy, TextColors.legacy(HINT_COLOUR), false);
+                hy += lineH;
+            }
         }
 
         for (int line = scrollLine; line < lineStarts.size(); line++) {
@@ -343,7 +357,8 @@ public final class FormatTextArea {
             return true;
         }
         if (net.bananemdnsa.historystages.client.LegacyGui.isPaste(keyCode)) {
-            insert(Minecraft.getInstance().keyboardHandler.getClipboard().replace("\n", " "));
+            String clip = Minecraft.getInstance().keyboardHandler.getClipboard();
+            insert(keepPastedLineBreaks ? clip : clip.replace("\r\n", " ").replace("\n", " "));
             return true;
         }
 

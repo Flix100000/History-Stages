@@ -58,7 +58,14 @@ public final class GraphCanvas {
         this.camera = new GraphCamera(x, y, width, height);
         this.renderer = new GraphRenderer(camera);
         this.interaction = new GraphInteraction(camera, renderer, editor, renderer::refreshDrawOrder);
+        renderer.setMarkEmpty(editor);
+        renderer.setGhostHiddenEdges(editor);
         setModel(model);
+    }
+
+    /** Whether the node marks a stage that locks nothing; always false in the player view. */
+    public boolean isEmptyStage(String graphKey) {
+        return renderer.isEmptyStage(graphKey);
     }
 
     public void setDragHandler(DragHandler handler) {
@@ -100,6 +107,19 @@ public final class GraphCanvas {
     }
 
     /** Null draws graph.toml's background; the player view hands in its own. */
+    public void setLook(net.bananemdnsa.historystages.data.graph.look.ViewLook look) {
+        renderer.setLook(look);
+    }
+
+    /** The stage under the cursor in the last frame, or null. */
+    public String hoveredKey() {
+        return renderer.hoveredKey();
+    }
+
+    public StageGraphModel model() {
+        return model;
+    }
+
     public void setBackground(ResolvedCanvasBackground background) {
         this.background = background;
     }

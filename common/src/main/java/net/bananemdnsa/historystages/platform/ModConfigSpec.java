@@ -402,6 +402,14 @@ public final class ModConfigSpec {
                     declaring::isInstance, declaring), EnumValue::new);
         }
 
+        /** As {@link #defineEnum(String, Enum)}, limited to {@code acceptable}. */
+        public <V extends Enum<V>> EnumValue<V> defineEnum(String key, V defaultValue,
+                                                           java.util.Collection<V> acceptable) {
+            Class<?> declaring = defaultValue.getDeclaringClass();
+            return add(key, new ValueSpec(defaultValue, takeComment(), null,
+                    o -> declaring.isInstance(o) && acceptable.contains(o), declaring), EnumValue::new);
+        }
+
         /**
          * A value with a check of its own, for keys where being the right type is not enough —
          * a scroll completion mode has to be one of three words, not any string at all.

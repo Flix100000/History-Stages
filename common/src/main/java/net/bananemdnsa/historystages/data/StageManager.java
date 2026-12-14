@@ -380,6 +380,20 @@ public class StageManager {
     }
 
     /**
+     * Gives every individual-stage dependency without a {@code mode} the default for this
+     * stage's scope. Has to run before anything reads the mode, because until then a missing one
+     * cannot be told apart from a deliberate all_online.
+     */
+    private static void fillMissingDependencyModes(StageEntry entry, boolean individual) {
+        for (DependencyGroup group : entry.getDependencies()) {
+            for (net.bananemdnsa.historystages.data.dependency.IndividualStageDep dep
+                    : group.getIndividualStages()) {
+                if (dep != null) dep.fillMissingMode(individual);
+            }
+        }
+    }
+
+    /**
      * Drops dependency groups beyond {@link DependencyGroup#MAX_GROUPS}. Hand-written JSON can
      * declare any number; only the first {@code MAX_GROUPS} are evaluated, so the surplus is
      * removed here instead of silently taking effect.
@@ -644,6 +658,7 @@ public class StageManager {
         cleanSlotLocks(stageId, entry, false);
         trimDependencyGroups(stageId, entry);
         dropSelfDependencies(stageId, entry, false);
+        fillMissingDependencyModes(entry, false);
         assignDependencyGroupIds(stageId, entry);
         warnAboutScopeMismatches(stageId, entry, StageScope.GLOBAL);
 
@@ -1869,6 +1884,7 @@ public class StageManager {
 
         trimDependencyGroups(stageId, entry);
         dropSelfDependencies(stageId, entry, true);
+        fillMissingDependencyModes(entry, true);
         assignDependencyGroupIds(stageId, entry);
         // No-op today, because every built-in works at INDIVIDUAL scope. Here anyway, so a
         // requirement that later declares itself global-only is caught on this side too.

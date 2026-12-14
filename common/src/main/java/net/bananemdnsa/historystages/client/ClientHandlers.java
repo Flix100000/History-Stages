@@ -47,5 +47,6 @@ public final class ClientHandlers {
         for (Class<?> handler : CLIENT) {
             EventBus.register(handler);
         }
+        net.bananemdnsa.historystages.client.editor.graph.LookReloadListener.register();
     }
 }

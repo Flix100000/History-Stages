@@ -214,4 +214,22 @@ class ZoneVerdictTest {
         assertFalse(ZoneVerdict.of(List.of(keeps)).clearEffectsOnLeave());
         assertTrue(ZoneVerdict.of(List.of(keeps, clears)).clearEffectsOnLeave());
     }
+
+    /** The two halves of right click merge like every other switch (#148). */
+    @Test
+    void placeAndInteractAreAnOrToo() {
+        ZoneEntry plain = zone("plain");
+        ZoneEntry noBuilding = zone("no building");
+        noBuilding.getRules().setBlockPlace(true);
+        ZoneEntry noTouching = zone("no touching");
+        noTouching.getRules().setBlockInteract(true);
+
+        ZoneVerdict merged = ZoneVerdict.of(List.of(plain, noBuilding, noTouching));
+        assertTrue(merged.blockPlace());
+        assertTrue(merged.blockInteract());
+
+        ZoneVerdict alone = ZoneVerdict.of(List.of(plain));
+        assertFalse(alone.blockPlace(), "a new zone must not start refusing placement on its own");
+        assertFalse(alone.blockInteract());
+    }
 }

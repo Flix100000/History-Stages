@@ -44,6 +44,7 @@ import net.bananemdnsa.historystages.data.DependencyGroup;
 import net.bananemdnsa.historystages.data.dependency.ItemTagResolution;
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.data.StageManager;
+import net.bananemdnsa.historystages.client.editor.check.StageConflicts;
 import net.bananemdnsa.historystages.data.dependency.*;
 import net.bananemdnsa.historystages.api.dependency.Requirement;
 import net.bananemdnsa.historystages.data.dependency.RequirementTypes;
@@ -1341,6 +1342,10 @@ public class DependencyEditorScreen extends Screen {
             row.text(rows.get(i));
             String badge = tab.badgeText(i);
             if (badge != null) row.badge(badge, 0xFFCC00, tab.badgeTooltip(i));
+            if (tab instanceof ItemRequirementTab itemTab) {
+                String deadEnd = deadEndTooltip(itemTab.idAt(i));
+                if (deadEnd != null) row.badge("\u26A0", 0xFFE06060, deadEnd);
+            }
         });
     }
 
@@ -1358,6 +1363,87 @@ public class DependencyEditorScreen extends Screen {
         rowList(tab).resetSlideIn();
         // And the tab's own list, which a tab that draws itself keeps out of the host's reach.
         tab.onShown();
+    }
+
+    // ============ Dead-end warning ============
+
+    /** Stages that need this one first; worked out once per screen, the stage list does not change here. */
+    private java.util.Set<String> stagesAfterCache;
+    /** Per required id, the tooltip or "" for none; the tag case walks every member. */
+    private final java.util.Map<String, String> deadEndCache = new java.util.HashMap<>();
+
+    private java.util.Set<String> stagesAfter() {
+        if (stagesAfterCache == null) {
+            java.util.Map<String, List<String>> requires = new java.util.HashMap<>();
+            collectRequires(StageManager.getStages(), requires);
+            collectRequires(StageManager.getIndividualStages(), requires);
+            stagesAfterCache = currentStageId == null || currentStageId.isEmpty()
+                    ? java.util.Set.of()
+                    : StageConflicts.stagesAfter(currentStageId, requires);
+        }
+        return stagesAfterCache;
+    }
+
+    private static void collectRequires(java.util.Map<String, StageEntry> stages,
+                                        java.util.Map<String, List<String>> into) {
+        for (var e : stages.entrySet()) {
+            List<String> refs = into.computeIfAbsent(e.getKey(), k -> new java.util.ArrayList<>());
+            for (DependencyGroup group : e.getValue().getDependencies()) refs.addAll(group.getReferencedStageIds());
+        }
+    }
+
+    /**
+     * Why this required item can never be collected, or null when it can. Read against the saved
+     * locks: an item added to this stage but not saved yet does not count until it is.
+     */
+    @org.jetbrains.annotations.Nullable
+    private String deadEndTooltip(@org.jetbrains.annotations.Nullable String id) {
+        if (id == null || currentStageId == null || currentStageId.isEmpty()) return null;
+        String cached = deadEndCache.computeIfAbsent(id, this::computeDeadEnd);
+        return cached.isEmpty() ? null : cached;
+    }
+
+    private String computeDeadEnd(String id) {
+        List<String> blockers;
+        if (net.bananemdnsa.historystages.data.dependency.ItemTagResolution.isTag(id)) {
+            List<List<String>> perMember = new java.util.ArrayList<>();
+            for (Item member : net.bananemdnsa.historystages.data.dependency.ItemTagResolution.members(id)) {
+                perMember.add(itemBlockers(BuiltInRegistries.ITEM.getKey(member).toString()));
+            }
+            blockers = StageConflicts.tagDeadEndBlockers(perMember);
+        } else {
+            blockers = itemBlockers(id);
+        }
+        if (blockers.isEmpty()) return "";
+        StringBuilder text = new StringBuilder("\u00A7c")
+                .append(t("editor.historystages.dep.dead_end.title")).append("\u00A7r\n");
+        if (blockers.contains(currentStageId)) {
+            text.append(t("editor.historystages.dep.dead_end.self"));
+        } else {
+            List<String> names = new java.util.ArrayList<>();
+            for (String b : blockers) names.add(stageName(b));
+            text.append(Component.translatable("editor.historystages.dep.dead_end.later",
+                    String.join(", ", names)).getString());
+        }
+        return text.toString();
+    }
+
+    private List<String> itemBlockers(String itemId) {
+        Identifier rl = Identifier.tryParse(itemId);
+        if (rl == null) return List.of();
+        // Pickup is what decides whether a player can ever hold the item; an item locked only
+        // for use can still be collected and handed in.
+        List<String> gating = new java.util.ArrayList<>();
+        var engine = net.bananemdnsa.historystages.data.lock.engine.StageLocks.engine();
+        gating.addAll(engine.gatingStagesForItemAction(itemId, rl.getNamespace(), null, "pickup", StageScope.GLOBAL));
+        gating.addAll(engine.gatingStagesForItemAction(itemId, rl.getNamespace(), null, "pickup", StageScope.INDIVIDUAL));
+        return StageConflicts.deadEndBlockers(currentStageId, gating, stagesAfter());
+    }
+
+    private static String stageName(String id) {
+        StageEntry entry = StageManager.getStages().get(id);
+        if (entry == null) entry = StageManager.getIndividualStages().get(id);
+        return entry != null ? entry.getDisplayName() : id;
     }
 
     /** One row list per requirement, so two tabs cannot share a hover animation. */

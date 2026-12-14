@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.bananemdnsa.historystages.client.editor.anim.Anim;
 import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
+import net.bananemdnsa.historystages.util.EntityTypeProbe;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -135,17 +136,9 @@ public class ModEntitySelectionPopup {
     }
 
     private boolean isLivingEntityType(EntityType<?> type) {
-        try {
-            if (Minecraft.getInstance().level != null) {
-                Entity entity = EntityPreviewRenderer.create(type);
-                boolean isLiving = entity instanceof LivingEntity;
-                if (entity != null) entity.discard();
-                return isLiving;
-            }
-            return type.getCategory() != net.minecraft.world.entity.MobCategory.MISC;
-        } catch (Exception e) {
-            return false;
-        }
+        var level = Minecraft.getInstance().level;
+        if (level != null) return EntityTypeProbe.isLiving(type, level.enabledFeatures());
+        return type.getCategory() != net.minecraft.world.entity.MobCategory.MISC;
     }
 
     private LivingEntity getOrCreateEntity(String entityId) {

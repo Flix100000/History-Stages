@@ -26,6 +26,7 @@ import net.bananemdnsa.historystages.network.serverbound.RearrangeGraphPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphInfoPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveDisguisePacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphStylePacket;
+import net.bananemdnsa.historystages.network.serverbound.SaveGraphHiddenEdgesPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStylePresetPacket;
 import net.bananemdnsa.historystages.network.serverbound.DeleteStylePresetPacket;
 import net.bananemdnsa.historystages.network.serverbound.AssignStylePresetPacket;
@@ -123,6 +124,7 @@ public final class ModPayloads {
         serverbound(RearrangeGraphPacket.TYPE, RearrangeGraphPacket.STREAM_CODEC, RearrangeGraphPacket::handle);
         serverbound(SaveStageGraphInfoPacket.TYPE, SaveStageGraphInfoPacket.STREAM_CODEC, SaveStageGraphInfoPacket::handle);
         serverbound(SaveStageGraphStylePacket.TYPE, SaveStageGraphStylePacket.STREAM_CODEC, SaveStageGraphStylePacket::handle);
+        serverbound(SaveGraphHiddenEdgesPacket.TYPE, SaveGraphHiddenEdgesPacket.STREAM_CODEC, SaveGraphHiddenEdgesPacket::handle);
         serverbound(SaveStylePresetPacket.TYPE, SaveStylePresetPacket.STREAM_CODEC, SaveStylePresetPacket::handle);
         serverbound(DeleteStylePresetPacket.TYPE, DeleteStylePresetPacket.STREAM_CODEC, DeleteStylePresetPacket::handle);
         serverbound(AssignStylePresetPacket.TYPE, AssignStylePresetPacket.STREAM_CODEC, AssignStylePresetPacket::handle);

@@ -16,7 +16,7 @@ public final class PresetSwatch {
     public static void draw(GuiGraphicsExtractor g, String presetId, int cx, int cy, int r) {
         ResolvedStyle style = StageGraphConfig.styleForPreset(presetId, NodeState.UNLOCKED);
         int radius = Math.max(3, Math.min(r, Math.round(r * 0.8f * (float) style.size())));
-        NodeShapes.draw(g, style.shape(), cx, cy, radius,
+        NodeShapes.drawPreview(g, style.shape(), cx, cy, radius,
                 style.fillArgb(), style.border(), Math.max(1, Math.min(2, style.borderWidth())));
     }
 }

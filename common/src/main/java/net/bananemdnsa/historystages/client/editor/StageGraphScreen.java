@@ -5,12 +5,21 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.bananemdnsa.historystages.client.editor.graph.GraphProgress;
+import net.bananemdnsa.historystages.client.editor.graph.LookConfig;
+import net.bananemdnsa.historystages.client.editor.graph.LookPainter;
+import net.bananemdnsa.historystages.data.graph.NodeState;
+import net.bananemdnsa.historystages.data.graph.look.BaseLook;
+import net.bananemdnsa.historystages.data.graph.look.Look;
+import net.bananemdnsa.historystages.data.graph.look.LookResolver;
+import net.bananemdnsa.historystages.data.graph.look.ViewLook;
 import net.bananemdnsa.historystages.GraphConfig;
 import net.bananemdnsa.historystages.client.cache.ClientIndividualStageCache;
 import net.bananemdnsa.historystages.client.cache.ClientStageCache;
 import net.bananemdnsa.historystages.client.editor.dialog.StageInfoTextScreen;
 import net.bananemdnsa.historystages.client.editor.dialog.StylePresetPickerScreen;
 import net.bananemdnsa.historystages.client.editor.graph.CanvasBackgrounds;
+import net.bananemdnsa.historystages.client.editor.graph.EdgeToggleState;
 import net.bananemdnsa.historystages.client.editor.graph.GraphCanvas;
 import net.bananemdnsa.historystages.client.editor.graph.GraphDetailScreen;
 import net.bananemdnsa.historystages.client.editor.graph.GraphKeys;
@@ -75,6 +84,10 @@ public class StageGraphScreen extends Screen {
     public enum Mode { PLAYER, EDITOR }
 
     private static final int TOP_BAR_H = 24;
+    /** The strip the buttons move to when the look puts them at the bottom. */
+    private static final int BOTTOM_BAR_H = 24;
+    private static final int PROGRESS_BAR_W = 60;
+    private static final int NODE_TOOLTIP_W = 170;
 
     /**
      * Side column widths. Both are capped against the window so the canvas keeps the majority of
@@ -128,6 +141,8 @@ public class StageGraphScreen extends Screen {
 
     /** Fresh instance per open, exactly as {@code StageOverviewScreen} does it. Editor mode only. */
     private ContextMenu contextMenu;
+    private final net.bananemdnsa.historystages.client.editor.widget.popup.GraphEdgesPopup edgesPopup =
+            new net.bananemdnsa.historystages.client.editor.widget.popup.GraphEdgesPopup();
 
     /** The stage whose detail window is open over this screen, or null. */
     private String detailKey;
@@ -140,6 +155,17 @@ public class StageGraphScreen extends Screen {
     private StyledButton undoButton;
     private StyledButton redoButton;
     private StyledButton helpButton;
+    private StyledButton zoomInButton;
+    private StyledButton zoomOutButton;
+    /** The look the widgets were built with; a different instance means graph.toml changed. */
+    private LookResolver.Resolved appliedLook;
+    private GraphProgress.Count progress = new GraphProgress.Count(0, 0);
+    /** Where the progress was drawn last frame, {x, y, w, h}; null when it was not. */
+    private int[] progressRect;
+    /** Left edge of the right-hand button group in the title bar; the progress stops short of it. */
+    private int rightButtonsLeft;
+    /** Set while a look change rebuilds the screen: the player keeps their pan, zoom and open card. */
+    private boolean keepView;
 
     /** How the history reads and restores a tree: the same packets a drag or Re-arrange sends. */
     private final GraphLayoutHistory.Applier applier = new GraphLayoutHistory.Applier() {
@@ -195,15 +221,18 @@ public class StageGraphScreen extends Screen {
     protected void init() {
         boolean editorView = mode == Mode.EDITOR;
         model = buildModel();
+        appliedLook = LookConfig.get();
+        ViewLook look = appliedLook.view();
+        progress = progressOf(model);
 
         int contentTop = TOP_BAR_H;
-        int contentHeight = Math.max(0, this.height - TOP_BAR_H);
+        int contentHeight = contentHeight();
 
         int columnCap = Math.max(90, Math.round(this.width * MAX_COLUMN_SHARE));
         // The editor always gets the sidebar: it holds the unplaced stages and is where stages are
         // dropped to take them off the map. showSidebar is a player-view setting.
         boolean showSidebar = editorView || GraphConfig.GRAPH.showSidebar.get();
-        int sidebarFullW = showSidebar ? Math.min(SIDEBAR_W, columnCap) : 0;
+        int sidebarFullW = showSidebar ? Math.min(editorView ? SIDEBAR_W : look.sidebarWidth(), columnCap) : 0;
 
         // A ConfirmDialog is a full screen swap, so confirming Re-arrange or a freeze re-enters
         // this method on the very same instance. Reusing the existing canvas/sidebar (updating
@@ -228,8 +257,9 @@ public class StageGraphScreen extends Screen {
         } else {
             canvas.setModel(model);
         }
+        canvas.setLook(look);
         // Back from the detail window: its ring only said which stage the window was about.
-        if (detailKey != null) {
+        if (detailKey != null && !keepView) {
             if (detailKey.equals(canvas.focusedKey())) canvas.highlight(null);
             detailKey = null;
         }
@@ -244,7 +274,9 @@ public class StageGraphScreen extends Screen {
                 // and down on every single click. The window is reached through a node.
                 sidebar.setSelectHandler(canvas::highlight);
             }
-            sidebar.setBounds(0, contentTop, sidebarFullW, contentHeight);
+            sidebar.setLook(look);
+            sidebar.setRightSide(sidebarRight());
+            sidebar.setBounds(sidebarRight() ? this.width - sidebarFullW : 0, contentTop, sidebarFullW, contentHeight);
             sidebar.setModel(model);
         } else {
             sidebar = null;
@@ -254,7 +286,6 @@ public class StageGraphScreen extends Screen {
         // or mid-animation after a re-init — so the canvas is positioned from that, not from the
         // configured width.
         int sidebarW = sidebar == null ? 0 : sidebar.currentWidth();
-        canvas.setBounds(sidebarW, contentTop, Math.max(0, this.width - sidebarW), contentHeight);
 
         // Explains the map to whoever is looking at it, so it is gated only on showLegend — not
         // on editor vs. player mode, unlike the back/re-arrange buttons below. Bounded to the
@@ -262,24 +293,26 @@ public class StageGraphScreen extends Screen {
         // window rather than a docked strip, so nothing on the right needs keeping clear.
         if (GraphConfig.GRAPH.showLegend.get()) {
             if (legend == null) legend = new GraphLegend();
-            legend.setBounds(sidebarW, contentTop, Math.max(0, this.width - sidebarW), contentHeight);
+            legend.setLook(look);
         } else {
             legend = null;
         }
+        placeRegions(sidebarW);
 
         // Both views get a way out that does not depend on knowing about ESC. The player view
         // goes back to whatever opened it (the pause screen), same as ESC would.
+        int buttonY = buttonsAtBottom() ? this.height - BOTTOM_BAR_H + BACK_BUTTON_Y : BACK_BUTTON_Y;
         this.addRenderableWidget(StyledButton.of(
                 Component.translatable("editor.historystages.back"),
                 btn -> onClose(),
-                BACK_BUTTON_X, BACK_BUTTON_Y, BACK_BUTTON_W, BACK_BUTTON_H));
+                BACK_BUTTON_X, buttonY, BACK_BUTTON_W, BACK_BUTTON_H)).setLook(buttonLook());
         if (editorView) {
             // The authoring controls stay editor-only.
             this.addRenderableWidget(StyledButton.of(
                     Component.translatable("editor.historystages.graph.rearrange"),
                     btn -> confirmRearrange(),
                     REARRANGE_BUTTON_X, BACK_BUTTON_Y, REARRANGE_BUTTON_W, BACK_BUTTON_H));
-        } else if (GraphConfig.GRAPH.fitOnOpen.get()) {
+        } else if (GraphConfig.GRAPH.fitOnOpen.get() && !keepView) {
             // Without this a filtered map opens on empty space: positions are frozen, so
             // filtered-out stages leave real gaps rather than shrinking the layout.
             canvas.fitToContent();
@@ -289,7 +322,18 @@ public class StageGraphScreen extends Screen {
         helpButton = this.addRenderableWidget(StyledButton.of(
                 Component.translatable("editor.historystages.graph.button.help"),
                 btn -> shortcutsOpen = !shortcutsOpen,
-                iconX, BACK_BUTTON_Y, ICON_BUTTON_W, BACK_BUTTON_H));
+                iconX, buttonY, ICON_BUTTON_W, BACK_BUTTON_H)).setLook(buttonLook());
+        zoomInButton = null;
+        zoomOutButton = null;
+        if (!editorView && look.zoomButtons()) {
+            iconX -= ICON_BUTTON_W + ICON_BUTTON_GAP;
+            zoomInButton = this.addRenderableWidget(StyledButton.of(Component.literal("+"),
+                    btn -> canvas.zoomBy(1), iconX, buttonY, ICON_BUTTON_W, BACK_BUTTON_H)).setLook(buttonLook());
+            iconX -= ICON_BUTTON_W + ICON_BUTTON_GAP;
+            zoomOutButton = this.addRenderableWidget(StyledButton.of(Component.literal("\u2212"),
+                    btn -> canvas.zoomBy(-1), iconX, buttonY, ICON_BUTTON_W, BACK_BUTTON_H)).setLook(buttonLook());
+        }
+        rightButtonsLeft = iconX;
         if (editorView) {
             iconX -= ICON_BUTTON_W + ICON_BUTTON_GAP;
             redoButton = this.addRenderableWidget(StyledButton.of(
@@ -315,6 +359,50 @@ public class StageGraphScreen extends Screen {
         }
     }
 
+    /** Screen buttons follow the look in the player view; the editor keeps its own controls. */
+    private StyledButton.ButtonLook buttonLook() {
+        if (mode == Mode.EDITOR) return null;
+        ViewLook l = appliedLook.view();
+        return new StyledButton.ButtonLook(l.buttonKind(), l.buttonColor(), l.accent(), l.textColor());
+    }
+
+    private boolean buttonsAtBottom() {
+        return mode == Mode.PLAYER && appliedLook.view().buttonPlacement() == Look.ButtonPlacement.BOTTOM;
+    }
+
+    private boolean sidebarRight() {
+        return mode == Mode.PLAYER && appliedLook.view().sidebarSide() == Look.Side.RIGHT;
+    }
+
+    private int contentHeight() {
+        return Math.max(0, this.height - TOP_BAR_H - (buttonsAtBottom() ? BOTTOM_BAR_H : 0));
+    }
+
+    /**
+     * Sidebar, canvas and legend for the sidebar's current width. A see-through sidebar lets the
+     * canvas run on underneath it, or there would be nothing to see through to.
+     */
+    private void placeRegions(int sidebarW) {
+        int contentHeight = contentHeight();
+        boolean right = sidebarRight();
+        boolean under = sidebar != null && mode == Mode.PLAYER && appliedLook.view().sidebarOpacity() < 100;
+        if (sidebar != null && right) sidebar.setX(this.width - sidebarW);
+        int freeX = right ? 0 : sidebarW;
+        int freeW = Math.max(0, this.width - sidebarW);
+        if (under) {
+            canvas.setBounds(0, TOP_BAR_H, this.width, contentHeight);
+        } else {
+            canvas.setBounds(freeX, TOP_BAR_H, freeW, contentHeight);
+        }
+        if (legend != null) legend.setBounds(freeX, TOP_BAR_H, freeW, contentHeight);
+    }
+
+    private static GraphProgress.Count progressOf(StageGraphModel model) {
+        List<NodeState> states = new ArrayList<>();
+        for (StageGraphModel.Node node : model.nodes().values()) states.add(node.state());
+        return GraphProgress.of(states);
+    }
+
     private StageGraphModel buildModel() {
         boolean editorView = mode == Mode.EDITOR;
         GraphViewFilter filter = editorView ? GraphViewFilter.passThrough() : GraphViewFilter.fromConfig();
@@ -335,6 +423,7 @@ public class StageGraphScreen extends Screen {
         lastUnlockVersion = version;
 
         model = buildModel();
+        progress = progressOf(model);
         canvas.setModel(model);
         if (sidebar != null) sidebar.setModel(model);
         // Styles are resolved per lock state, so every cached one is now suspect.
@@ -369,6 +458,12 @@ public class StageGraphScreen extends Screen {
     public void render(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         g.fill(0, 0, this.width, this.height, BACKGROUND_COLOR);
 
+        // Saved from a look editor, or synced from the server: rebuild with the new look.
+        if (LookConfig.get() != appliedLook) {
+            keepView = true;
+            rebuildWidgets();
+            keepView = false;
+        }
         refreshOnUnlockChange();
         // An author saving a background while this map is open replaces the snapshot.
         if (GraphStageData.get() != backgroundSource) refreshBackground();
@@ -378,12 +473,7 @@ public class StageGraphScreen extends Screen {
         // frame; setBounds only moves the viewport and leaves pan and zoom untouched, so the map
         // holds still and simply reveals more area on the left.
         if (sidebar != null) {
-            int sidebarW = sidebar.advanceWidth();
-            int contentHeight = Math.max(0, this.height - TOP_BAR_H);
-            canvas.setBounds(sidebarW, TOP_BAR_H, Math.max(0, this.width - sidebarW), contentHeight);
-            if (legend != null) {
-                legend.setBounds(sidebarW, TOP_BAR_H, Math.max(0, this.width - sidebarW), contentHeight);
-            }
+            placeRegions(sidebar.advanceWidth());
         }
 
         canvas.render(g, this.font, mouseX, mouseY, partialTick);
@@ -405,7 +495,7 @@ public class StageGraphScreen extends Screen {
             legend.render(g, this.font, mouseX, mouseY);
         }
 
-        g.centeredText(this.font, this.title, this.width / 2, 8, TextColors.legacy(TITLE_COLOR));
+        renderTitleBar(g, mouseX, mouseY);
 
         if (undoButton != null) undoButton.active = history.canUndo();
         if (redoButton != null) redoButton.active = history.canRedo();
@@ -426,14 +516,137 @@ public class StageGraphScreen extends Screen {
 
         // Rendered last, on a layer of its own — same convention as
         // StageOverviewScreen's context menu. Above the shortcut panel, which can sit under it.
-        if (contextMenu != null && contextMenu.isVisible()) {
+        if (edgesPopup.isVisible()) {
+            g.pose().pushMatrix();
+            g.nextStratum();
+            edgesPopup.render(g, this.font, mouseX, mouseY);
+            g.pose().popMatrix();
+        } else if (contextMenu != null && contextMenu.isVisible()) {
             g.pose().pushMatrix();
             g.nextStratum();
             contextMenu.render(g, this.font, mouseX, mouseY);
             g.pose().popMatrix();
-        } else {
+        } else if (!renderNodeTooltip(g, mouseX, mouseY)) {
             renderButtonTooltip(g, mouseX, mouseY);
         }
+    }
+
+    /**
+     * Title, progress, band and divider of the top bar, plus the bottom strip when the buttons
+     * live there. The editor view keeps its title centred: its authoring buttons fill the left.
+     */
+    private void renderTitleBar(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        ViewLook l = appliedLook.view();
+        int band = 0xFF000000 | l.barColor();
+        int divider = switch (l.divider()) {
+            case ACCENT -> 0xFF000000 | l.accent();
+            case SUBTLE -> 0x30FFFFFF;
+            default -> 0;
+        };
+        if (l.barBackground() == Look.BarBackground.BAND) g.fill(0, 0, this.width, TOP_BAR_H, band);
+        if (divider != 0) g.fill(0, TOP_BAR_H - 1, this.width, TOP_BAR_H, divider);
+        if (buttonsAtBottom()) {
+            int by = this.height - BOTTOM_BAR_H;
+            if (l.barBackground() == Look.BarBackground.BAND) g.fill(0, by, this.width, this.height, band);
+            if (divider != 0) g.fill(0, by, this.width, by + 1, divider);
+        }
+
+        float scale = l.titleSize() == Look.TitleSize.LARGE ? 1.5f : 1f;
+        int titleW = Math.round(this.font.width(this.title) * scale);
+        boolean left = mode == Mode.PLAYER && l.titleAlign() == Look.Align.LEFT;
+        int titleX;
+        if (left) {
+            titleX = buttonsAtBottom() ? 8 : BACK_BUTTON_X + BACK_BUTTON_W + 10;
+        } else {
+            titleX = this.width / 2 - titleW / 2;
+        }
+        int titleY = Math.round((TOP_BAR_H - 8 * scale) / 2f);
+        g.pose().pushMatrix();
+        g.pose().translate(titleX, titleY);
+        g.pose().scale(scale, scale);
+        g.text(this.font, this.title, 0, 0, 0xFF000000 | l.titleColor(), true);
+        g.pose().popMatrix();
+
+        progressRect = null;
+        if (mode != Mode.PLAYER || l.progress() == Look.Progress.OFF || progress.total() == 0) return;
+        int px = titleX + titleW + 10;
+        int mid = TOP_BAR_H / 2;
+        String count = Component.translatable("editor.historystages.graph.progress_short",
+                progress.unlocked(), progress.total()).getString();
+        int dim = 0xFF000000 | l.dimColor();
+        // Left out rather than drawn under the buttons when a narrow window has no room for it.
+        int limit = (buttonsAtBottom() ? this.width : rightButtonsLeft) - 6;
+        String text = Component.translatable("editor.historystages.graph.progress",
+                progress.unlocked(), progress.total()).getString();
+        int need = l.progress() == Look.Progress.BAR
+                ? PROGRESS_BAR_W + 5 + this.font.width(count) : this.font.width(text);
+        if (px + need > limit) return;
+        if (l.progress() == Look.Progress.BAR) {
+            g.fill(px, mid - 2, px + PROGRESS_BAR_W, mid + 2, 0x40FFFFFF);
+            int filled = Math.round(PROGRESS_BAR_W * progress.fraction());
+            if (filled > 0) g.fill(px, mid - 2, px + filled, mid + 2, 0xFF000000 | l.accent());
+            g.text(this.font, count, px + PROGRESS_BAR_W + 5, mid - 4, dim, false);
+            progressRect = new int[]{px, mid - 6, PROGRESS_BAR_W + 5 + this.font.width(count), 12};
+        } else {
+            g.text(this.font, text, px, mid - 4, dim, false);
+            progressRect = new int[]{px, mid - 6, this.font.width(text), 12};
+        }
+    }
+
+    /**
+     * Name, state and description beside the stage under the cursor, in the player view, when the
+     * look asks for it. Drawn at once: someone pointing at a stage is reading the map, not passing by.
+     */
+    private boolean renderNodeTooltip(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        ViewLook l = appliedLook.view();
+        if (mode != Mode.PLAYER || l.tooltipContent() == Look.TooltipContent.OFF || canvas == null) return false;
+        if (mouseY < TOP_BAR_H || (sidebar != null && sidebar.containsPoint(mouseX, mouseY))) return false;
+        if (legend != null && legend.containsPoint(mouseX, mouseY)) return false;
+        String key = canvas.hoveredKey();
+        StageGraphModel.Node node = key == null ? null : model.nodes().get(key);
+        if (node == null) return false;
+
+        List<net.minecraft.util.FormattedCharSequence> lines = new ArrayList<>();
+        String name = node.label() == null || node.label().isEmpty() ? node.stageId() : node.label();
+        // Wrapped like the description, so a very long name cannot push the box off screen.
+        lines.addAll(this.font.split(Component.literal(name), NODE_TOOLTIP_W));
+        int nameLines = lines.size();
+        if (l.tooltipContent() != Look.TooltipContent.NAME) {
+            lines.add(Component.translatable("editor.historystages.graph.state." + node.state().name().toLowerCase(java.util.Locale.ROOT))
+                    .withStyle(ChatFormatting.GRAY).getVisualOrderText());
+        }
+        if (l.tooltipContent() == Look.TooltipContent.NAME_STATE_DESCRIPTION && !node.anonymous()) {
+            String raw = GraphStageData.get().description(node.stageId(), node.individual());
+            if (raw != null && !raw.isBlank()) {
+                Component text = net.bananemdnsa.historystages.client.LegacyGui.i18nExists(raw) ? Component.translatable(raw) : Component.literal(raw.replace('&', '§'));
+                List<net.minecraft.util.FormattedCharSequence> desc = this.font.split(text, NODE_TOOLTIP_W);
+                lines.addAll(desc.subList(0, Math.min(3, desc.size())));
+            }
+        }
+        int w = 0;
+        for (var line : lines) w = Math.max(w, this.font.width(line));
+        w += 8;
+        int h = lines.size() * 10 + 6;
+        int x = Math.max(4, Math.min(mouseX + 12, this.width - w - 4));
+        int y = Math.max(4, Math.min(mouseY + 12, this.height - h - 4));
+
+        g.pose().pushMatrix();
+        g.nextStratum();
+        BaseLook base = appliedLook.base();
+        int textColor;
+        if (l.tooltipBox() == Look.TooltipBox.VANILLA) {
+            net.minecraft.client.gui.screens.inventory.tooltip.TooltipRenderUtil.extractTooltipBackground(g, x, y, w, h, null);
+            textColor = 0xFFFFFFFF;
+        } else {
+            LookPainter.box(g, x, y, w, h, 0xF0000000 | base.box(), base.borderKind(), base.border(), 1,
+                    base.corners(), Look.ShadowKind.NONE);
+            textColor = 0xFF000000 | base.text();
+        }
+        for (int i = 0; i < lines.size(); i++) {
+            g.text(this.font, lines.get(i), x + 4, y + 4 + i * 10, i < nameLines ? 0xFF000000 | l.accent() : textColor, false);
+        }
+        g.pose().popMatrix();
+        return true;
     }
 
     /**
@@ -450,10 +663,27 @@ public class StageGraphScreen extends Screen {
         } else if (over(redoButton, mouseX, mouseY)) {
             key = "redo";
             text = describe(history.peekRedo(), "redo") + "\n§8" + keyLabel("redo");
+        } else if (over(zoomInButton, mouseX, mouseY)) {
+            key = "zoom_in";
+            text = Component.translatable("editor.historystages.graph.zoom_in").getString();
+        } else if (over(zoomOutButton, mouseX, mouseY)) {
+            key = "zoom_out";
+            text = Component.translatable("editor.historystages.graph.zoom_out").getString();
+        } else if (progressRect != null && mouseX >= progressRect[0] && mouseX < progressRect[0] + progressRect[2]
+                && mouseY >= progressRect[1] && mouseY < progressRect[1] + progressRect[3]) {
+            key = "progress";
+            text = Component.translatable("editor.historystages.graph.progress",
+                    progress.unlocked(), progress.total()).getString();
         } else if (over(helpButton, mouseX, mouseY)) {
             key = "help";
             text = Component.translatable("editor.historystages.graph.keys.title").getString()
                     + "\n§8" + keyLabel("help");
+        } else if (mode == Mode.EDITOR && canvas != null) {
+            String node = canvas.nodeAt(mouseX, mouseY);
+            if (node != null && canvas.isEmptyStage(node)) {
+                key = "empty:" + node;
+                text = "§7\u2205 " + Component.translatable("editor.historystages.graph.empty_stage").getString();
+            }
         }
         tooltip.render(g, this.font, key, text, mouseX, mouseY, this.width, this.height);
     }
@@ -497,6 +727,7 @@ public class StageGraphScreen extends Screen {
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (edgesPopup.isVisible()) return edgesPopup.mouseClicked(mouseX, mouseY, button);
         if (contextMenu != null && contextMenu.isVisible()) {
             contextMenu.mouseClicked(mouseX, mouseY, button);
             return true;
@@ -523,6 +754,10 @@ public class StageGraphScreen extends Screen {
                 () -> this.minecraft.gui.setScreen(new StageInfoTextScreen(this, node.stageId(), node.individual())));
         contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.edit_style").getString(),
                 () -> this.minecraft.gui.setScreen(new StageStyleScreen(this, node.stageId(), node.individual())));
+        if (hasEdges(hit)) {
+            contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.edges").getString(),
+                    () -> openEdgesPopup(hit, node));
+        }
         contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.copy_style").getString(),
                 () -> copyStyle(node));
         if (!StageStyleClipboard.isEmpty()) {
@@ -546,6 +781,57 @@ public class StageGraphScreen extends Screen {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
         contextMenu.show((int) mouseX, (int) mouseY, this.font);
         return true;
+    }
+
+    private boolean hasEdges(String key) {
+        for (StageGraphModel.Edge edge : model.edges()) {
+            if (edge.fromKey().equals(key) || edge.toKey().equals(key)) return true;
+        }
+        return false;
+    }
+
+    private void openEdgesPopup(String key, StageGraphModel.Node node) {
+        List<String[]> edges = new ArrayList<>();
+        for (StageGraphModel.Edge edge : model.edges()) edges.add(new String[]{edge.fromKey(), edge.toKey()});
+        GraphStageData.Snapshot data = GraphStageData.get();
+        EdgeToggleState state = EdgeToggleState.of(key, edges, (from, to) -> {
+            StageGraphModel.Node target = model.nodes().get(to);
+            return target != null && data.isEdgeHidden(from, target.stageId(), target.individual());
+        });
+        edgesPopup.show(node.label(), state,
+                other -> {
+                    StageGraphModel.Node n = model.nodes().get(other);
+                    return n == null ? other : n.label();
+                },
+                other -> {
+                    StageGraphModel.Node n = model.nodes().get(other);
+                    return n == null ? 0xFF777777
+                            : StageGraphConfig.styleFor(n.stageId(), n.individual(), n.state()).border();
+                },
+                this::saveHiddenEdges, this.width / 2, this.height / 2, this.height);
+    }
+
+    /**
+     * Every stage whose list changed, in one packet; a hidden line lives on its target stage.
+     * Applied locally at once too, as a preset assignment is, so the canvas and a reopened popup
+     * do not show the old state until the server's sync comes back.
+     */
+    private void saveHiddenEdges(EdgeToggleState state) {
+        Map<String, List<String>> changed = state.changedTargets(target -> {
+            StageGraphModel.Node n = model.nodes().get(target);
+            if (n == null) return List.of();
+            GraphStageData.Entry entry = GraphStageData.get().tree(n.individual()).get(n.stageId());
+            return entry == null || entry.hiddenFrom == null ? List.of() : entry.hiddenFrom;
+        });
+        List<GraphStageData.HiddenEdges> changes = new ArrayList<>();
+        for (Map.Entry<String, List<String>> e : changed.entrySet()) {
+            StageGraphModel.Node n = model.nodes().get(e.getKey());
+            if (n != null) changes.add(new GraphStageData.HiddenEdges(n.stageId(), n.individual(), e.getValue()));
+        }
+        if (changes.isEmpty()) return;
+        PacketHandler.sendToServer(new net.bananemdnsa.historystages.network.serverbound.SaveGraphHiddenEdgesPacket(changes));
+        GraphStageData.set(GraphStageData.get().withHiddenFrom(changes));
+        StageGraphConfig.invalidateCache();
     }
 
     private void openStageEditor(StageGraphModel.Node node) {
@@ -676,6 +962,7 @@ public class StageGraphScreen extends Screen {
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         // Before the canvas: a scrollbar drag starts inside the sidebar but travels well past
         // its edges, and must not turn into a pan the moment the cursor leaves the strip.
+        if (edgesPopup.isVisible()) return edgesPopup.mouseDragged(mouseX, mouseY);
         if (sidebar != null && sidebar.mouseDragged(mouseY)) return true;
         if (canvas.mouseDragged(mouseX, mouseY, button, dragX, dragY)) return true;
         return super.mouseDragged(new MouseButtonEvent(mouseX, mouseY, new MouseButtonInfo(button, 0)), dragX, dragY);
@@ -687,6 +974,7 @@ public class StageGraphScreen extends Screen {
     }
 
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (edgesPopup.mouseReleased()) return true;
         if (sidebar != null) sidebar.mouseReleased();
         boolean handled = canvas.mouseReleased(mouseX, mouseY, button);
 
@@ -711,6 +999,7 @@ public class StageGraphScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (edgesPopup.isVisible()) return edgesPopup.mouseScrolled(mouseX, mouseY, scrollY);
         if (shortcutsOpen && shortcutPanel.contains(mouseX, mouseY)) return true;
         if (sidebar != null && sidebar.mouseScrolled(mouseX, mouseY, scrollY)) return true;
         if (canvas.mouseScrolled(mouseX, mouseY, scrollY)) return true;
@@ -735,6 +1024,7 @@ public class StageGraphScreen extends Screen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         // The sidebar consumes ESC only to close its filter dropdown or to leave the search
         // field; otherwise it falls through to super, whose onClose() closes this screen.
+        if (edgesPopup.isVisible()) return edgesPopup.keyPressed(keyCode);
         if (sidebar != null && sidebar.keyPressed(keyCode)) return true;
         boolean typing = sidebar != null && sidebar.isSearchFocused();
         // Esc peels off one layer at a time: the overview, then the selection, then the graph.
@@ -886,6 +1176,7 @@ public class StageGraphScreen extends Screen {
      */
     private void reloadModel() {
         model = buildModel();
+        progress = progressOf(model);
         canvas.setModel(model);
         if (sidebar != null) sidebar.setModel(model);
     }

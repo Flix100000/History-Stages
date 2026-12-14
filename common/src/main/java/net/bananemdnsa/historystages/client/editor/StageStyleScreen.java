@@ -960,7 +960,7 @@ public class StageStyleScreen extends Screen {
         int room = Math.max(3, Math.min(w / 2 - 8, h / 2 - 18));
         int r = Math.min(wanted, room);
 
-        NodeShapes.draw(g, style.shape(), cx, cy, r,
+        NodeShapes.drawPreview(g, style.shape(), cx, cy, r,
                 style.fillArgb(), style.border(), Math.max(0, style.borderWidth()));
         if (style.checkmark()) {
             NodeShapes.statusBadge(g, state, cx, cy, r, style.border());

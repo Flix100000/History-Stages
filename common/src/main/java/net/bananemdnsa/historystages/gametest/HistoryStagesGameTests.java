@@ -67,6 +67,7 @@ public final class HistoryStagesGameTests {
             JeiRefresherTests.class,
             CropLockTests.class,
             SlotLockTests.class,
+            EntityTypeProbeTests.class,
             TradeLockTests.class,
             ZoneLockTests.class,
             ZoneMarkingTests.class);

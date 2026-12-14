@@ -18,6 +18,8 @@ import net.minecraft.resources.Identifier;
  */
 public final class NodeTextures {
 
+    private static final int UV_SCALE = 1000;
+
     private NodeTextures() {}
 
     /** Square resolution of the generated shape textures (high enough to downscale cleanly). */
@@ -39,6 +41,10 @@ public final class NodeTextures {
     private static Identifier hexagon;
     private static Identifier rect;
     private static Identifier rounded;
+    private static Identifier octagon;
+    private static Identifier pentagon;
+    private static Identifier shield;
+    private static Identifier star;
     private static Identifier arrow;
     private static Identifier line;
     private static Identifier check;
@@ -48,6 +54,10 @@ public final class NodeTextures {
     public static Identifier hexagon() { ensure(); return hexagon; }
     public static Identifier rect()    { ensure(); return rect; }
     public static Identifier rounded() { ensure(); return rounded; }
+    public static Identifier octagon() { ensure(); return octagon; }
+    public static Identifier pentagon() { ensure(); return pentagon; }
+    public static Identifier shield()  { ensure(); return shield; }
+    public static Identifier star()    { ensure(); return star; }
     public static Identifier arrow()   { ensure(); return arrow; }
     public static Identifier line()    { ensure(); return line; }
     public static Identifier check()   { ensure(); return check; }
@@ -59,6 +69,10 @@ public final class NodeTextures {
         hexagon = register("depgraph_hexagon", build(NodeTextures::insideHexagon));
         rect    = register("depgraph_rect",    build(NodeTextures::insideRect));
         rounded = register("depgraph_rounded", build(NodeTextures::insideRounded));
+        octagon = register("depgraph_octagon", build(NodeShapeGeometry::insideOctagon));
+        pentagon = register("depgraph_pentagon", build(NodeShapeGeometry::insidePentagon));
+        shield  = register("depgraph_shield",  build(NodeShapeGeometry::insideShield));
+        star    = register("depgraph_star",    build(NodeShapeGeometry::insideStar));
         arrow   = register("depgraph_arrow",   build(NodeTextures::insideArrow));
         line    = register("depgraph_line",    buildLine(), true);
         check   = register("depgraph_check",   build(NodeTextures::insideCheck));
@@ -191,11 +205,27 @@ public final class NodeTextures {
     public static void repeatingQuad(GuiGraphicsExtractor g, Identifier tex,
                                      float x1, float y1, float x2, float y2,
                                      float u1, float v1, float u2, float v2) {
-        // One blit with a UV range past 1; the REPEAT sampler tiles it, still one draw.
+        repeatingQuad(g, tex, x1, y1, x2, y2, u1, v1, u2, v2, 1f, 1f);
+    }
+
+    /**
+     * {@link #repeatingQuad} tinted: {@code shade} 0..1 darkens toward black, {@code alpha} 0..1
+     * lets what is underneath show through.
+     */
+    public static void repeatingQuad(GuiGraphicsExtractor g, Identifier tex,
+                                     float x1, float y1, float x2, float y2,
+                                     float u1, float v1, float u2, float v2, float shade, float alpha) {
+        // One unit blit scaled into place, its UV range past 1 so the REPEAT sampler tiles it.
+        // The coloured blit takes its UVs as int regions over an int texture size, so both are
+        // expressed in thousandths of a tile.
+        int c = Math.round(Math.max(0f, Math.min(1f, shade)) * 255);
+        int a = Math.round(Math.max(0f, Math.min(1f, alpha)) * 255);
+        int argb = (a << 24) | (c << 16) | (c << 8) | c;
         g.pose().pushMatrix();
         g.pose().translate(x1, y1);
         g.pose().scale(x2 - x1, y2 - y1);
-        g.blit(tex, 0, 0, 1, 1, u1, u2, v1, v2);
+        g.blit(RenderPipelines.GUI_TEXTURED, tex, 0, 0, u1 * UV_SCALE, v1 * UV_SCALE, 1, 1,
+                Math.round((u2 - u1) * UV_SCALE), Math.round((v2 - v1) * UV_SCALE), UV_SCALE, UV_SCALE, argb);
         g.pose().popMatrix();
     }
 

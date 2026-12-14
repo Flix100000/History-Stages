@@ -11,13 +11,15 @@ import net.bananemdnsa.historystages.client.editor.widget.MarqueeText;
 import net.bananemdnsa.historystages.api.editor.widget.SearchBar;
 import net.bananemdnsa.historystages.data.StageManager;
 import net.bananemdnsa.historystages.data.graph.GraphStageData;
+import net.bananemdnsa.historystages.data.graph.NodeState;
+import net.bananemdnsa.historystages.data.graph.look.Look;
+import net.bananemdnsa.historystages.data.graph.look.ViewLook;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -50,6 +52,9 @@ public final class GraphSidebar {
     private static final int STAGE_ROW_HEIGHT = 16;
     private static final int FOLDER_ROW_HEIGHT = 16;
     private static final int SECTION_HEADER_HEIGHT = 14;
+    private static final int GROUP_HEADER_HEIGHT = 12;
+    /** Room the state symbol takes in front of a stage name. */
+    private static final int SYMBOL_W = 9;
     private static final int PADDING = 6;
     private static final int SEARCH_GAP = 6;
     private static final int ROW_LEFT_PAD = 6;
@@ -63,22 +68,14 @@ public final class GraphSidebar {
     /** Fixed column on the right holding the per-stage style dot, so it never wanders. */
     private static final int DOT_COLUMN_W = 7;
 
-    private static final int BG_COLOR = 0xFF17171A;
     private static final int EDGE_COLOR = 0x33FFFFFF;
-    private static final int SECTION_TEXT_COLOR = 0xFF8A8A8F;
-    private static final int FOLDER_TEXT_COLOR = 0xFFBBBBBB;
-    private static final int COUNT_TEXT_COLOR = 0xFF666666;
-    private static final int ROW_TEXT_COLOR = 0xFFDDDDDD;
     private static final int ROW_TEXT_COLOR_HOVER = 0xFFFFFFFF;
-    private static final int EMPTY_TEXT_COLOR = 0xFF777777;
     private static final int SEPARATOR_COLOR = 0x22FFFFFF;
     private static final int GUIDE_COLOR = 0x1AFFFFFF;
     private static final int HANDLE_BG = 0xFF222226;
     private static final int HANDLE_BG_HOVER = 0xFF2E2E33;
     private static final int HANDLE_GLYPH_COLOR = 0xFF999999;
     private static final int ROW_FILL_COLOR = 0x2A2A2E;
-    private static final int ACCENT_COLOR = 0xFFCC00;
-    private static final int SELECTED_TEXT_COLOR = 0xFFFFCC00;
     private static final int DROP_FILL = 0x1AFFCC00;
     private static final int DROP_EDGE = 0xFFFFCC00;
     private static final int DROP_INSET = 6;
@@ -120,9 +117,15 @@ public final class GraphSidebar {
 
     private boolean open;
     private final Anim openAnim;
+    private ViewLook look;
+    private boolean rightSide;
+    /** Whether the stage row being drawn is a tinted one in STRIPED style; set by the row loop. */
+    private boolean stripedRow;
+    private final Map<String, net.minecraft.world.item.ItemStack> iconCache = new HashMap<>();
 
     /** One stage, flattened out of the tree once its folder is known. */
-    private record StageRow(String graphKey, String stageId, String label, boolean individual) {}
+    private record StageRow(String graphKey, String stageId, String label, boolean individual,
+                            NodeState state, Integer col, Integer row, String icon) {}
 
     /**
      * A folder and everything below it. Children are sorted case-insensitively by name so the
@@ -145,7 +148,7 @@ public final class GraphSidebar {
     /** One of the two trees, with the header row shown above it. */
     private record Section(boolean individual, String title, FolderNode root) {}
 
-    private enum Kind { SECTION, FOLDER, STAGE }
+    private enum Kind { SECTION, FOLDER, STAGE, GROUP }
 
     /**
      * A single drawable/clickable row with its content-space top offset already resolved.
@@ -181,6 +184,50 @@ public final class GraphSidebar {
         searchBar.onChange(t -> rebuildPositions());
     }
 
+    /** Colours, order and parts of the sidebar; re-sorts the tree when the order changed. */
+    public void setLook(ViewLook look) {
+        ViewLook old = this.look;
+        this.look = look;
+        if (old == null || old.sidebarSort() != look.sidebarSort() || old.groupByState() != look.groupByState()) {
+            rebuildTree();
+        }
+        rebuildPositions();
+    }
+
+    private ViewLook look() {
+        if (look == null) look = LookConfig.get().view();
+        return look;
+    }
+
+    private boolean rightSide() {
+        return rightSide;
+    }
+
+    /**
+     * Which edge the sidebar hangs on, as the screen placed it. Not read from the look: the
+     * editor view keeps its sidebar on the left whatever the player view is set to.
+     */
+    public void setRightSide(boolean right) {
+        this.rightSide = right;
+    }
+
+    private int bgColor() {
+        int a = Math.round(255 * look().sidebarOpacity() / 100f);
+        return (a << 24) | look().boxColor();
+    }
+
+    private int textColor() {
+        return 0xFF000000 | look().textColor();
+    }
+
+    private int dimColor() {
+        return 0xFF000000 | look().dimColor();
+    }
+
+    private int accent() {
+        return look().accent();
+    }
+
     /** Rebuilds the tree from scratch. Cheap enough to call on every model refresh. */
     public void setModel(StageGraphModel model) {
         this.model = model;
@@ -197,6 +244,11 @@ public final class GraphSidebar {
         this.height = height;
         this.width = renderWidth();
         rebuildPositions(); // list height changed, so max scroll must be re-clamped
+    }
+
+    /** Moves the sidebar sideways without a relayout; a right-hand sidebar follows its width. */
+    public void setX(int x) {
+        this.x = x;
     }
 
     /**
@@ -287,12 +339,14 @@ public final class GraphSidebar {
             StageGraphModel.Node node = e.getValue();
             FolderNode root = node.individual() ? individual : global;
             String folder = StageManager.getStageFolder(node.stageId(), node.individual());
-            resolve(root, folder).stages.add(
-                    new StageRow(e.getKey(), node.stageId(), node.label(), node.individual()));
+            Integer col = node.pos() == null ? null : node.pos().x();
+            Integer row = node.pos() == null ? null : node.pos().y();
+            resolve(root, folder).stages.add(new StageRow(e.getKey(), node.stageId(), node.label(),
+                    node.individual(), node.state(), col, row, node.icon()));
         }
 
-        sortStages(global);
-        sortStages(individual);
+        sortStages(global, look());
+        sortStages(individual, look());
         computeTotals(global);
         computeTotals(individual);
 
@@ -331,10 +385,19 @@ public final class GraphSidebar {
         return current;
     }
 
-    private static void sortStages(FolderNode folder) {
-        folder.stages.sort(Comparator.comparing((StageRow r) -> displayLabel(r).toLowerCase(Locale.ROOT))
-                .thenComparing(StageRow::stageId));
-        for (FolderNode child : folder.children.values()) sortStages(child);
+    /** Sorted within each folder; folders themselves stay alphabetical. */
+    private static void sortStages(FolderNode folder, ViewLook look) {
+        List<SidebarOrder.Entry> entries = new ArrayList<>();
+        Map<String, StageRow> byKey = new HashMap<>();
+        for (StageRow r : folder.stages) {
+            entries.add(new SidebarOrder.Entry(r.graphKey(), displayLabel(r), r.state(), r.col(), r.row()));
+            byKey.put(r.graphKey(), r);
+        }
+        folder.stages.clear();
+        for (SidebarOrder.Entry e : SidebarOrder.order(entries, look.sidebarSort(), look.groupByState())) {
+            folder.stages.add(byKey.get(e.key()));
+        }
+        for (FolderNode child : folder.children.values()) sortStages(child, look);
     }
 
     /**
@@ -413,8 +476,15 @@ public final class GraphSidebar {
                 layoutFolder(out, individual, child, query, depth + 1);
             }
         }
+        NodeState group = null;
         for (StageRow row : folder.stages) {
             if (searching && !rowMatches(row, query)) continue;
+            if (look().groupByState() && row.state() != group) {
+                group = row.state();
+                out.add(new PositionedRow(Kind.GROUP, tr(groupKey(group)), "group:" + row.graphKey(), null,
+                        depth, 0, layoutCursor, GROUP_HEADER_HEIGHT));
+                layoutCursor += GROUP_HEADER_HEIGHT;
+            }
             out.add(new PositionedRow(Kind.STAGE, null, row.graphKey(), row, depth, 0,
                     layoutCursor, STAGE_ROW_HEIGHT));
             layoutCursor += STAGE_ROW_HEIGHT;
@@ -437,7 +507,7 @@ public final class GraphSidebar {
     }
 
     private int listTop() {
-        return y + PADDING + SearchBar.HEIGHT + SEARCH_GAP;
+        return y + PADDING + (look().sidebarSearch() ? SearchBar.HEIGHT + SEARCH_GAP : 0);
     }
 
     private int listBottom() {
@@ -462,8 +532,9 @@ public final class GraphSidebar {
     public void render(GuiGraphicsExtractor g, Font font, int mouseX, int mouseY) {
         if (width <= 0 || height <= 0) return;
 
-        g.fill(x, y, x + width, y + height, BG_COLOR);
-        g.fill(x + width - 1, y, x + width, y + height, EDGE_COLOR);
+        g.fill(x, y, x + width, y + height, bgColor());
+        int edgeX = rightSide() ? x : x + width - 1;
+        g.fill(edgeX, y, edgeX + 1, y + height, EDGE_COLOR);
 
         boolean animate = GraphConfig.GRAPH.animations.get();
         if (bodyVisible()) {
@@ -512,8 +583,10 @@ public final class GraphSidebar {
     }
 
     private void renderBody(GuiGraphicsExtractor g, Font font, int mouseX, int mouseY, boolean animate) {
-        searchBar.setPosition(x + PADDING, y + PADDING, width - PADDING * 2);
-        searchBar.render(g, font, mouseX, mouseY);
+        if (look().sidebarSearch()) {
+            searchBar.setPosition(x + PADDING, y + PADDING, width - PADDING * 2);
+            searchBar.render(g, font, mouseX, mouseY);
+        }
 
         int top = listTop();
         int bottom = listBottom();
@@ -522,7 +595,7 @@ public final class GraphSidebar {
         if (positioned.isEmpty()) {
             String text = tr("editor.historystages.graph.sidebar.empty");
             g.text(font, MarqueeText.truncate(font, text, width - PADDING * 2),
-                    x + PADDING, top + 6, TextColors.legacy(EMPTY_TEXT_COLOR), false);
+                    x + PADDING, top + 6, dimColor(), false);
             return;
         }
 
@@ -536,9 +609,14 @@ public final class GraphSidebar {
         PositionedRow sticky = null;
         int nextSectionTop = Integer.MAX_VALUE;
 
+        // Counted per run of stage rows, not from the row's pixel offset: folders, sections and
+        // group headers have other heights and would knock the stripes out of step.
+        int stageRun = 0;
         for (PositionedRow row : positioned) {
             int screenTop = top - scrollPx + row.top();
             int screenBottom = screenTop + row.height();
+            stageRun = row.kind() == Kind.STAGE ? stageRun + 1 : 0;
+            stripedRow = stageRun % 2 == 0;
 
             if (row.kind() == Kind.SECTION) {
                 if (screenTop <= top) {
@@ -556,7 +634,7 @@ public final class GraphSidebar {
 
         if (sticky != null) {
             int pinned = Math.min(top, nextSectionTop - SECTION_HEADER_HEIGHT);
-            g.fill(x, pinned, x + width, pinned + SECTION_HEADER_HEIGHT, BG_COLOR);
+            g.fill(x, pinned, x + width, pinned + SECTION_HEADER_HEIGHT, 0xFF000000 | look().boxColor());
             drawSection(g, font, sticky, pinned);
         }
         g.disableScissor();
@@ -572,6 +650,11 @@ public final class GraphSidebar {
             case FOLDER -> drawFolder(g, font, row, top, hovered, animate);
             case STAGE -> drawStage(g, font, row, top, hovered,
                     row.key().equals(focused), animate, clipTop, clipBottom);
+            case GROUP -> {
+                int left = x + ROW_LEFT_PAD + row.depth() * INDENT_W + 2;
+                g.text(font, MarqueeText.truncate(font, row.text(), textRight() - left),
+                        left, top + 2, Fade.rgba(look().dimColor(), 0.85f), false);
+            }
         }
     }
 
@@ -580,7 +663,7 @@ public final class GraphSidebar {
         drawCount(g, font, row.count(), textY);
         int available = textRight() - font.width(String.valueOf(row.count())) - 6 - (x + ROW_LEFT_PAD);
         g.text(font, MarqueeText.truncate(font, row.text(), available),
-                x + ROW_LEFT_PAD, textY, TextColors.legacy(SECTION_TEXT_COLOR), false);
+                x + ROW_LEFT_PAD, textY, dimColor(), false);
         g.fill(x + ROW_LEFT_PAD, top + SECTION_HEADER_HEIGHT - 1,
                 textRight(), top + SECTION_HEADER_HEIGHT, SEPARATOR_COLOR);
     }
@@ -596,13 +679,13 @@ public final class GraphSidebar {
         int left = x + ROW_LEFT_PAD + row.depth() * INDENT_W;
         String chevron = isExpanded(row.key()) ? "▼ " : "▶ ";
         int textY = top + 4;
-        g.text(font, chevron, left, textY, TextColors.legacy(COUNT_TEXT_COLOR), false);
+        g.text(font, chevron, left, textY, dimColor(), false);
 
         drawCount(g, font, row.count(), textY);
         int nameLeft = left + font.width(chevron);
         int available = textRight() - font.width(String.valueOf(row.count())) - 6 - nameLeft;
         g.text(font, MarqueeText.truncate(font, row.text(), available), nameLeft, textY,
-                TextColors.legacy(Fade.mix(FOLDER_TEXT_COLOR, ROW_TEXT_COLOR_HOVER, hover)), false);
+                Fade.mix(textColor(), ROW_TEXT_COLOR_HOVER, hover), false);
     }
 
     private void drawStage(GuiGraphicsExtractor g, Font font, PositionedRow row, int top, boolean hovered,
@@ -610,21 +693,39 @@ public final class GraphSidebar {
         int bottom = top + STAGE_ROW_HEIGHT;
         float hover = hoverProgress(row.key(), hovered, animate);
 
-        // Selection is a state, hover is a gesture: the selected row keeps a full fill and an
-        // accent bar for as long as it is selected, while hover only tints. Before this they
-        // were drawn identically and the picked stage was impossible to find again.
+        ViewLook l = look();
+        int rowLeft = x;
+        int rowRight = x + width;
+        if (l.rowStyle() == Look.RowStyle.CARDS) {
+            // Each stage its own small card, inset so the cards read as separate.
+            rowLeft += 3;
+            rowRight -= Scrollbar.WIDTH + 3;
+            g.fill(rowLeft, top + 1, rowRight, bottom - 1, 0x14FFFFFF);
+        } else if (l.rowStyle() == Look.RowStyle.STRIPED && stripedRow) {
+            g.fill(x, top, x + width, bottom, 0x0CFFFFFF);
+        }
+        // Selection is a state, hover is a gesture: the selected row keeps its mark for as long
+        // as it is selected, while hover only tints. Drawn alike, the picked stage got lost.
         if (selected) {
-            g.fill(x, top, x + width, bottom, Fade.rgba(ROW_FILL_COLOR, 0.85f));
-            g.fill(x, top, x + 2, bottom, 0xFF000000 | ACCENT_COLOR);
+            if (l.selection() == Look.Selection.FILL) {
+                g.fill(rowLeft, top, rowRight, bottom, Fade.rgba(accent(), 0.28f));
+            } else {
+                g.fill(rowLeft, top, rowRight, bottom, Fade.rgba(ROW_FILL_COLOR, 0.85f));
+                int barX = rightSide() ? rowRight - 2 : rowLeft;
+                g.fill(barX, top, barX + 2, bottom, 0xFF000000 | accent());
+            }
         } else if (hover > 0.01f) {
-            g.fill(x, top, x + width, bottom, Fade.rgba(ROW_FILL_COLOR, 0.45f * hover));
+            g.fill(rowLeft, top, rowRight, bottom, Fade.rgba(ROW_FILL_COLOR, 0.45f * hover));
         }
         drawGuides(g, row.depth(), top, STAGE_ROW_HEIGHT);
 
         StageRow stage = row.stage();
         String label = displayLabel(stage);
         int left = x + ROW_LEFT_PAD + row.depth() * INDENT_W + 2;
-        int color = selected ? SELECTED_TEXT_COLOR : Fade.mix(ROW_TEXT_COLOR, ROW_TEXT_COLOR_HOVER, hover);
+        left = drawSymbol(g, stage, left, top);
+        int color = selected
+                ? (l.selection() == Look.Selection.FILL ? ROW_TEXT_COLOR_HOVER : 0xFF000000 | accent())
+                : Fade.mix(textColor(), ROW_TEXT_COLOR_HOVER, hover);
         marquee.draw(g, font, row.key(), label, left, top + 4, Math.max(0, textRight() - left),
                 Math.max(top, clipTop), Math.min(bottom, clipBottom), color, hovered, animate);
 
@@ -633,8 +734,46 @@ public final class GraphSidebar {
         GraphStageData.Entry entry = GraphStageData.get().tree(stage.individual()).get(stage.stageId());
         if (entry != null && entry.hasStyles()) {
             int dotX = x + width - Scrollbar.WIDTH - DOT_COLUMN_W + 1;
-            g.fill(dotX, top + 6, dotX + 3, top + 9, 0xFF000000 | ACCENT_COLOR);
+            g.fill(dotX, top + 6, dotX + 3, top + 9, 0xFF000000 | accent());
         }
+    }
+
+    /** The state diamond or the stage's icon in front of its name; returns where the name starts. */
+    private int drawSymbol(GuiGraphicsExtractor g, StageRow stage, int left, int top) {
+        switch (look().sidebarSymbol()) {
+            case DIAMOND -> {
+                int c = 0xFF000000 | StageGraphConfig.styleFor(stage.stageId(), stage.individual(), stage.state()).border();
+                NodeShapes.diamond(g, left + 3, top + 8, 3, c, c, 1);
+                return left + SYMBOL_W;
+            }
+            case STAGE_ICON -> {
+                net.minecraft.world.item.ItemStack icon = icon(stage.icon());
+                if (!icon.isEmpty()) {
+                    g.pose().pushMatrix();
+                    g.pose().translate(left, top + 3);
+                    g.pose().scale(0.625f, 0.625f);
+                    g.item(icon, 0, 0);
+                    g.pose().popMatrix();
+                }
+                return left + 12;
+            }
+            default -> {
+                return left;
+            }
+        }
+    }
+
+    private net.minecraft.world.item.ItemStack icon(String id) {
+        if (id == null || id.isEmpty()) return net.minecraft.world.item.ItemStack.EMPTY;
+        return iconCache.computeIfAbsent(id, key -> {
+            net.minecraft.resources.Identifier rl = net.minecraft.resources.Identifier.tryParse(key);
+            if (rl == null) return net.minecraft.world.item.ItemStack.EMPTY;
+            return new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(rl));
+        });
+    }
+
+    private static String groupKey(NodeState state) {
+        return "editor.historystages.graph.sidebar_group." + state.name().toLowerCase(Locale.ROOT);
     }
 
     /** One faint vertical line per level above this row, so deep nesting stays readable. */
@@ -647,7 +786,7 @@ public final class GraphSidebar {
 
     private void drawCount(GuiGraphicsExtractor g, Font font, int count, int textY) {
         String text = String.valueOf(count);
-        g.text(font, text, textRight() - font.width(text), textY, TextColors.legacy(COUNT_TEXT_COLOR), false);
+        g.text(font, text, textRight() - font.width(text), textY, dimColor(), false);
     }
 
     private float hoverProgress(String key, boolean hovered, boolean animate) {
@@ -664,18 +803,22 @@ public final class GraphSidebar {
      * row near the edge would light the handle instead.
      */
     private void renderHandle(GuiGraphicsExtractor g, Font font, int mouseX, int mouseY) {
-        int hx = x + width;
+        int hx = handleX();
         int hy = y + (height - HANDLE_H) / 2;
         boolean hovered = overHandle(mouseX, mouseY);
 
         g.fill(hx, hy, hx + HANDLE_W, hy + HANDLE_H, hovered ? HANDLE_BG_HOVER : HANDLE_BG);
-        String glyph = open ? "◀" : "▶";
+        String glyph = open != rightSide() ? "◀" : "▶";
         g.text(font, glyph, hx + (HANDLE_W - font.width(glyph)) / 2,
                 hy + (HANDLE_H - font.lineHeight) / 2, TextColors.legacy(HANDLE_GLYPH_COLOR), false);
     }
 
+    private int handleX() {
+        return rightSide() ? x - HANDLE_W : x + width;
+    }
+
     private boolean overHandle(double mx, double my) {
-        int hx = x + width;
+        int hx = handleX();
         int hy = y + (height - HANDLE_H) / 2;
         return mx >= hx && mx < hx + HANDLE_W && my >= hy && my < hy + HANDLE_H;
     }
@@ -717,7 +860,7 @@ public final class GraphSidebar {
             toggleOpen();
             return true;
         }
-        if (searchBar.mouseClicked(mx, my)) return true;
+        if (look().sidebarSearch() && searchBar.mouseClicked(mx, my)) return true;
 
         if (tray != null && tray.contains(mx, my)) {
             if (tray.scrollbarClicked(mx, my) || tray.clickHeader(mx, my)) {
@@ -739,6 +882,7 @@ public final class GraphSidebar {
             switch (row.kind()) {
                 case SECTION, FOLDER -> toggleExpanded(row.key());
                 case STAGE -> selectStage(row.key());
+                case GROUP -> { }
             }
             return true;
         }
@@ -764,6 +908,7 @@ public final class GraphSidebar {
 
     /** Ctrl+F: opens a collapsed sidebar and puts the cursor in the search box. */
     public void focusSearch() {
+        if (!look().sidebarSearch()) return;
         open = true;
         openedForDrag = false;
         searchBar.setFocused(true);
@@ -801,11 +946,11 @@ public final class GraphSidebar {
     }
 
     public boolean charTyped(char c) {
-        return bodyVisible() && searchBar.charTyped(c);
+        return bodyVisible() && look().sidebarSearch() && searchBar.charTyped(c);
     }
 
     public boolean keyPressed(int keyCode) {
-        return bodyVisible() && searchBar.keyPressed(keyCode);
+        return bodyVisible() && look().sidebarSearch() && searchBar.keyPressed(keyCode);
     }
 
     private boolean within(double mx, double my) {
