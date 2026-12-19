@@ -39,3 +39,5 @@
       and `fabric` subprojects, without Architectury, laid out like JEI / the MultiLoader
       template (plain Gradle, ModDevGradle for NeoForge, Loom for Fabric, services via
       `ServiceLoader`).
+- [ ] Once the merged project builds and runs on both loaders, make `1.21.1` the default branch
+      on GitHub (ask first).
