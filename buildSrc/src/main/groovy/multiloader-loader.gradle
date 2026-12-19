@@ -1,0 +1,37 @@
+// Applied to neoforge and fabric. Each loader compiles common's sources together with its own,
+// so the jar it builds is complete and its toolchain (Loom's remapping, the mixin refmap) sees
+// every class. Common is never shipped on its own.
+plugins {
+    id 'multiloader-common'
+}
+
+configurations {
+    commonJava {
+        canBeResolved = true
+    }
+    commonResources {
+        canBeResolved = true
+    }
+}
+
+dependencies {
+    commonJava project(path: ':common', configuration: 'commonJava')
+    commonResources project(path: ':common', configuration: 'commonResources')
+}
+
+tasks.named('compileJava', JavaCompile) {
+    dependsOn configurations.commonJava
+    source(configurations.commonJava)
+}
+
+processResources {
+    dependsOn configurations.commonResources
+    from(configurations.commonResources)
+}
+
+tasks.named('sourcesJar', Jar) {
+    dependsOn configurations.commonJava
+    from(configurations.commonJava)
+    dependsOn configurations.commonResources
+    from(configurations.commonResources)
+}

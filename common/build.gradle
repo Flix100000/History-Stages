@@ -1,0 +1,63 @@
+// Loader-neutral code. Compiled against plain Minecraft (NeoForm) only: no NeoForge, no Fabric.
+// Neither loader ships this project's jar; each compiles these sources into its own.
+plugins {
+    id 'multiloader-common'
+    id 'net.neoforged.moddev'
+}
+
+neoForge {
+    neoFormVersion = neo_form_version
+    accessTransformers.from(file('src/main/resources/META-INF/accesstransformer.cfg').absolutePath)
+    parchment {
+        minecraftVersion = parchment_minecraft_version
+        mappingsVersion = parchment_mappings_version
+    }
+}
+
+dependencies {
+    compileOnly "net.fabricmc:sponge-mixin:${mixin_version}"
+    compileOnly "io.github.llamalad7:mixinextras-common:${mixin_extras_version}"
+    compileOnly 'org.jetbrains:annotations:24.1.0'
+    compileOnly "com.electronwill.night-config:core:${night_config_version}"
+    compileOnly "com.electronwill.night-config:toml:${night_config_version}"
+
+    // ---- Integrations ----
+    // Their APIs are the same on both loaders; the NeoForge jars carry them here because they use
+    // Mojang's names, which is what this project compiles against. Each loader puts its own
+    // build of the mod on its classpath.
+    compileOnly 'curse.maven:lootr-361276:8695784'
+    compileOnly 'mezz.jei:jei-1.21.1-common-api:19.51.0.417'
+    compileOnly 'dev.emi:emi-neoforge:1.1.24+1.21.1:api'
+    compileOnly 'curse.maven:jade-324717:8591319'
+    compileOnly 'curse.maven:architectury-api-419699:8492726'
+    compileOnly 'curse.maven:ftb-library-forge-404465:8569579'
+    compileOnly 'curse.maven:ftb-teams-forge-404468:8724782'
+    compileOnly 'curse.maven:ftb-quests-forge-289412:8730556'
+    compileOnly 'io.wispforest:accessories-neoforge:1.1.0-beta.53+1.21.1'
+    compileOnly 'maven.modrinth:spell-engine:1.10.4+1.21.1-neoforge'
+
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+    testImplementation 'org.apache.commons:commons-lang3:3.14.0'
+    testImplementation "com.electronwill.night-config:core:${night_config_version}"
+    testImplementation "com.electronwill.night-config:toml:${night_config_version}"
+}
+
+// What the loaders take from here: the source and resource folders themselves.
+configurations {
+    commonJava {
+        canBeResolved = false
+        canBeConsumed = true
+    }
+    commonResources {
+        canBeResolved = false
+        canBeConsumed = true
+    }
+}
+
+artifacts {
+    commonJava sourceSets.main.java.sourceDirectories.singleFile
+    commonResources sourceSets.main.resources.sourceDirectories.singleFile
+}

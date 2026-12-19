@@ -1,0 +1,73 @@
+plugins {
+    id 'multiloader-loader'
+    id 'net.fabricmc.fabric-loom-remap'
+}
+
+loom {
+    mixin {
+        useLegacyMixinAp = true
+        defaultRefmapName = "${mod_id}.refmap.json"
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+
+    runs {
+        configureEach {
+            // The demo addon category shows up in dev runs only.
+            property 'historystages.demoCategory', 'true'
+        }
+        client {
+            client()
+        }
+        server {
+            server()
+            runDir = 'run-server'
+        }
+        // The gametests, run headless in their own directory and world.
+        gametest {
+            server()
+            name = 'Game Test'
+            runDir = 'run-gametest'
+            vmArg '-Dfabric-api.gametest'
+            vmArg "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get().asFile}/junit-gametest.xml"
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+
+    // Required on both loaders.
+    modImplementation 'curse.maven:lootr-fabric-615106:8041235'
+    // Lootr will not load without it. Nothing in this mod reads it.
+    modLocalRuntime 'maven.modrinth:cloth-config:15.0.140+fabric'
+
+    // ---- Optional integrations ----
+    modImplementation 'maven.modrinth:jade:15.10.5+fabric'
+    modImplementation 'maven.modrinth:jei:19.27.0.340'
+    modCompileOnly 'dev.emi:emi-fabric:1.1.24+1.21.1:api'
+    modCompileOnly 'curse.maven:ftb-library-fabric-438495:7746958'
+    modCompileOnly 'curse.maven:ftb-teams-fabric-438497:7878280'
+    modCompileOnly 'curse.maven:ftb-quests-fabric-438496:7878288'
+    // Team stage sharing listens to FTB Teams' party events, and those are Architectury events.
+    modCompileOnly 'dev.architectury:architectury-fabric:13.0.8'
+    modCompileOnly 'io.wispforest:accessories-fabric:1.1.0-beta.53+1.21.1'
+    modCompileOnly 'maven.modrinth:spell-engine:1.10.7+1.21.1-fabric'
+
+    // NeoForge builds its config specs on NightConfig and ships it; Fabric does not, so the jar
+    // carries it. Same library on both sides keeps the TOML files byte-compatible.
+    implementation include("com.electronwill.night-config:core:${night_config_version}")
+    implementation include("com.electronwill.night-config:toml:${night_config_version}")
+
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+}

@@ -1,0 +1,90 @@
+plugins {
+    id 'multiloader-loader'
+    id 'net.neoforged.moddev'
+}
+
+neoForge {
+    version = neo_version
+
+    parchment {
+        minecraftVersion = parchment_minecraft_version
+        mappingsVersion = parchment_mappings_version
+    }
+
+    runs {
+        configureEach {
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+            // The demo addon category shows up in dev runs only.
+            systemProperty 'historystages.demoCategory', 'true'
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+        client {
+            client()
+        }
+        server {
+            server()
+            programArgument '--nogui'
+            // Its own directory, so a dedicated server and a client can run side by side.
+            gameDirectory = project.file('run-server')
+        }
+        // Runs every registered GameTest and exits. The other runs still have them under /test.
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = project.file('run-gametest')
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+dependencies {
+    // Required on both loaders, see neoforge.mods.toml.
+    implementation 'curse.maven:lootr-361276:8695784'
+
+    // ---- Optional integrations ----
+    compileOnly 'mezz.jei:jei-1.21.1-common-api:19.51.0.417'
+    compileOnly 'mezz.jei:jei-1.21.1-neoforge-api:19.51.0.417'
+    localRuntime 'mezz.jei:jei-1.21.1-neoforge:19.51.0.417'
+
+    compileOnly 'dev.emi:emi-neoforge:1.1.24+1.21.1:api'
+
+    compileOnly 'curse.maven:jade-324717:8591319'
+    localRuntime 'curse.maven:jade-324717:8591319'
+
+    compileOnly 'curse.maven:architectury-api-419699:8492726'
+    compileOnly 'curse.maven:ftb-library-forge-404465:8569579'
+    compileOnly 'curse.maven:ftb-teams-forge-404468:8724782'
+    compileOnly 'curse.maven:ftb-quests-forge-289412:8730556'
+    localRuntime 'curse.maven:ftb-library-forge-404465:8569579'
+    localRuntime 'curse.maven:ftb-teams-forge-404468:8724782'
+    localRuntime 'curse.maven:ftb-quests-forge-289412:8730556'
+    localRuntime 'curse.maven:architectury-api-419699:8492726'
+
+    compileOnly 'dev.latvian.mods:kubejs-neoforge:2101.7.2-build.374'
+    localRuntime 'dev.latvian.mods:kubejs-neoforge:2101.7.2-build.374'
+
+    compileOnly 'com.blamejared.crafttweaker:CraftTweaker-neoforge-1.21.1:21.0.38'
+    localRuntime 'com.blamejared.crafttweaker:CraftTweaker-neoforge-1.21.1:21.0.38'
+
+    compileOnly 'top.theillusivec4.curios:curios-neoforge:9.5.1+1.21.1'
+    compileOnly 'io.wispforest:accessories-neoforge:1.1.0-beta.53+1.21.1'
+    compileOnly 'maven.modrinth:spell-engine:1.10.4+1.21.1-neoforge'
+
+    localRuntime 'maven.modrinth:create:6.0.10+mc1.21.1'
+
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+}
+
+// neoforge.mods.toml is a template; the property expansion lives in multiloader-common.
+sourceSets.main.resources.srcDir 'src/main/templates'
