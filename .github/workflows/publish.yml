@@ -58,7 +58,7 @@ jobs:
 
           # Mod-Details. One release tag carries both loaders, so the loader goes into the
           # version so the two uploads stay apart on both platforms.
-          name: History Stages ${{ github.event.release.tag_name }} (NeoForge)
+          name: History Stages ${{ github.event.release.tag_name }} NeoForge
           version: ${{ github.event.release.tag_name }}-neoforge
           changelog: ${{ github.event.release.body }}
           game-versions: |
@@ -91,7 +91,7 @@ jobs:
 
           # Mod-Details. One release tag carries both loaders, so the loader goes into the
           # version so the two uploads stay apart on both platforms.
-          name: History Stages ${{ github.event.release.tag_name }} (Fabric)
+          name: History Stages ${{ github.event.release.tag_name }} Fabric
           version: ${{ github.event.release.tag_name }}-fabric
           changelog: ${{ github.event.release.body }}
           game-versions: |
