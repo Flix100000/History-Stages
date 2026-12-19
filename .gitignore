@@ -33,3 +33,6 @@ docs/
 .superpowers/
 .claude/
 CLAUDE.md
+
+# Local notes and TODOs, not part of the repository
+/docs/
