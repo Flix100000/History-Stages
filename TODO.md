@@ -17,6 +17,9 @@
       from source to target.
 - [ ] **Hover modes:** `ONLY_ON_HOVER` (edges hidden otherwise) and `CHAIN` (the whole
       prerequisite chain), next to today's `HIGHLIGHT` / `NOTHING` in `Look.HoverLines`.
+- [ ] **Edges under captions:** a line arriving from below runs under the caption band of its
+      target, and its arrowhead ends up hidden there. End such lines at the band, or draw the
+      band behind the lines.
 - [ ] **Stub long edges:** past a configurable length, draw only a short stub with its arrow and
       the full line on hover.
 

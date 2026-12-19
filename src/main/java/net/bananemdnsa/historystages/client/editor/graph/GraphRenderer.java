@@ -96,6 +96,8 @@ final class GraphRenderer {
     private ViewLook look;
     /** The stage under the cursor in the last drawn frame, for the screen's hover tooltip. */
     private String lastHoverKey;
+    /** Hover ramp of {@link #lastHoverKey} this frame, so the edges can follow the lifted node. */
+    private float lastHoverT;
     private StageGraphModel model;
     private java.util.Set<String> openLineTargets = java.util.Set.of();
     /** Snapshot of {@code model.nodes()} in insertion (= draw) order, cached for hit testing. */
@@ -205,6 +207,7 @@ final class GraphRenderer {
             float hover = animationsEnabled()
                     ? hoverAnim.ramp(hoverKey != null, Timing.HOVER_IN_MS, Timing.HOVER_OUT_MS)
                     : (hoverKey != null ? 1f : 0f);
+            lastHoverT = hover;
 
             // Edges first so their lines pass behind the nodes.
             Matrix4f matrix = g.pose().last().pose();
@@ -588,10 +591,11 @@ final class GraphRenderer {
         int last = xs.length - 1;
 
         // Inset the endpoints to the node boundary so the line (and its arrowhead) don't start
-        // or end underneath the node shape.
-        Point p0 = insetPoint(xs[0], ys[0], xs[1], ys[1], nodeRadius(fromStyle)
+        // or end underneath the node shape. The hovered stage is drawn lifted, up to 18 % larger,
+        // so its lines stop at the lifted outline; otherwise the grown shape covers the arrowheads.
+        Point p0 = insetPoint(xs[0], ys[0], xs[1], ys[1], nodeRadius(fromStyle) * liftScale(edge.fromKey(), hoverKey)
                 * EDGE_INSETS.inset(fromStyle.shape(), xs[1] - xs[0], ys[1] - ys[0]));
-        Point pn = insetPoint(xs[last], ys[last], xs[last - 1], ys[last - 1], nodeRadius(toStyle)
+        Point pn = insetPoint(xs[last], ys[last], xs[last - 1], ys[last - 1], nodeRadius(toStyle) * liftScale(edge.toKey(), hoverKey)
                 * EDGE_INSETS.inset(toStyle.shape(), xs[last - 1] - xs[last], ys[last - 1] - ys[last]));
         xs[0] = p0.x();
         ys[0] = p0.y();
@@ -616,6 +620,10 @@ final class GraphRenderer {
         float alpha = EdgeFocus.alpha(edge.fromKey(), edge.toKey(), hoverKey, hoverMode);
         if (alpha < 1f) color = ((Math.round((color >>> 24) * alpha)) << 24) | (color & 0x00FFFFFF);
         if (EdgeFocus.touches(edge.fromKey(), edge.toKey(), hoverKey, hoverMode)) thickness += 1.0f;
+        // The arrowhead is sized from the line itself. The shadow pass widens the line by two
+        // pixels, and sizing the head from that wider line made the dark head more than twice
+        // the coloured one, so on thin lines the arrow read as a dark triangle.
+        float lineThickness = thickness;
         if (shadow) {
             if (hidden) return;
             color = Math.round(0x90 * alpha) << 24;
@@ -646,7 +654,8 @@ final class GraphRenderer {
 
         drawPath(matrix, xs, ys, color, thickness, dashLen, gapLen);
         if (cfg.edgeArrowheads.get()) {
-            drawArrowHead(matrix, xs[last], ys[last], xs[last - 1], ys[last - 1], thickness, color);
+            drawArrowHead(matrix, xs[last], ys[last], xs[last - 1], ys[last - 1], lineThickness,
+                    shadow ? 1.0f : 0f, color);
         }
     }
 
@@ -800,9 +809,20 @@ final class GraphRenderer {
         EDGE_BATCH.rect(NodeTextures.circle(), matrix, cx - r, cy - r, cx + r, cy + r, color);
     }
 
-    /** Draws the arrowhead at (tx,ty), pointing from (fromX,fromY) toward it. */
+    /** Hover lift of the stage {@code key}: 1 unless it is the hovered one. */
+    private float liftScale(String key, String hoverKey) {
+        if (hoverKey == null || !hoverKey.equals(key)) return 1f;
+        return 1f + HOVER_LIFT * Ease.outCubic(lastHoverT);
+    }
+
+    /**
+     * Draws the arrowhead at (tx,ty), pointing from (fromX,fromY) toward it.
+     *
+     * @param pad grows the head by this many pixels on every side; the shadow pass uses it to
+     *            draw an outline around the coloured head rather than a larger copy of it
+     */
     private static void drawArrowHead(Matrix4f matrix, float tx, float ty, float fromX, float fromY,
-                                      float thickness, int color) {
+                                      float thickness, float pad, int color) {
         float dx = tx - fromX, dy = ty - fromY;
         float len = (float) Math.hypot(dx, dy);
         if (len < 1.0e-3f) return;
@@ -811,8 +831,11 @@ final class GraphRenderer {
         // a one-pixel line at low zoom, next to nodes barely ten pixels across.
         int ah = Math.max(2, Math.round(2.2f * thickness));
         // The texture's tip is on its right edge, so the head runs from 2ah behind the end to it.
-        float bx = tx - 2 * ah * cos, by = ty - 2 * ah * sin;
-        float nx = -ah * sin, ny = ah * cos;
+        float half = ah + pad;
+        tx += pad * cos;
+        ty += pad * sin;
+        float bx = tx - 2 * half * cos, by = ty - 2 * half * sin;
+        float nx = -half * sin, ny = half * cos;
         EDGE_BATCH.quad(NodeTextures.arrow(), matrix,
                 bx + nx, by + ny,
                 tx + nx, ty + ny,
