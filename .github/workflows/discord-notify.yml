@@ -31,7 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Derive loader + Minecraft version from the ref
-      # (e.g. neoforge-1.21.X -> loader "NeoForge", mc "1.21").
+      # (e.g. neoforge-1.21.X -> loader "NeoForge", mc "1.21"). A branch named only after the
+      # Minecraft version (1.21.1) builds both loaders, so it gets both.
       - name: Determine loader and Minecraft version
         id: mcver
         env:
@@ -42,6 +43,7 @@ jobs:
             neoforge*) LOADER="NeoForge" ;;
             forge*)    LOADER="Forge" ;;
             fabric*)   LOADER="Fabric" ;;
+            [0-9]*)    LOADER="NeoForge & Fabric" ;;
             *)         LOADER="" ;;
           esac
           FOOTER=$(echo "History Stages • $LOADER $MC" | sed 's/  */ /g;s/ *$//')
@@ -64,7 +66,7 @@ jobs:
           FOOTER: ${{ steps.mcver.outputs.footer }}
           FORGE_ROLE_ID: ${{ vars.DISCORD_FORGE_ROLE_ID }}
           NEOFORGE_ROLE_ID: "1557097670705811499" # 1.21.1 NeoForge
-          FABRIC_ROLE_ID: ${{ vars.DISCORD_FABRIC_ROLE_ID }}
+          FABRIC_ROLE_ID: "1557097672123359263" # 1.21.1 Fabric
         run: |
           set -euo pipefail
 
@@ -91,6 +93,7 @@ jobs:
             Forge)    LOADER_ROLE_ID="${FORGE_ROLE_ID:-}" ;;
             NeoForge) LOADER_ROLE_ID="${NEOFORGE_ROLE_ID:-}" ;;
             Fabric)   LOADER_ROLE_ID="${FABRIC_ROLE_ID:-}" ;;
+            "NeoForge & Fabric") LOADER_ROLE_ID="${NEOFORGE_ROLE_ID:-}"$'\n'"${FABRIC_ROLE_ID:-}" ;;
             *)        LOADER_ROLE_ID="" ;;
           esac
           ROLES=$(printf '%s\n' "$LOADER_ROLE_ID" | jq -R . | jq -sc 'map(select(. != ""))')
