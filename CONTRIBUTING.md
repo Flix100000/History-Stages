@@ -31,14 +31,15 @@ Useful places to look around first:
 
 ## Branches and versions
 
-History Stages keeps one branch per Minecraft version and loader. There is no shared `main` branch — each branch
-is self-contained.
+History Stages keeps one branch per Minecraft version. Newer branches build NeoForge and Fabric from one tree;
+older ones are per loader. Each branch is self-contained.
 
 | Branch            | Minecraft | Loader                                 | JDK | Status                                          |
 | ----------------- | --------- | -------------------------------------- | --- | ----------------------------------------------- |
 | `26.2`            | 26.2      | NeoForge 26.2.x and Fabric Loader 0.20 | 25  | Actively maintained, Architectury multi-project |
-| `neoforge-1.21.X` | 1.21.1    | NeoForge 21.1.x                        | 21  | Actively maintained, leading                    |
-| `fabric-1.21.X`   | 1.21.1    | Fabric Loader 0.18                     | 21  | Actively maintained                             |
+| `1.21.1`          | 1.21.1    | NeoForge 21.1.x and Fabric Loader 0.18 | 21  | Actively maintained, leading, multiloader       |
+| `neoforge-1.21.X` | 1.21.1    | NeoForge 21.1.x                        | 21  | Replaced by `1.21.1` — no further updates       |
+| `fabric-1.21.X`   | 1.21.1    | Fabric Loader 0.18                     | 21  | Replaced by `1.21.1` — no further updates       |
 | `forge-1.20.X`    | 1.20.1    | Forge 47.4.x                           | 17  | Actively maintained                             |
 | `forge-1.19.X`    | 1.19.2    | Forge 43.5.0                           | 17  | Legacy — no further updates                     |
 
@@ -62,18 +63,16 @@ an IDE. IntelliJ IDEA is recommended; the repository also carries Eclipse and VS
 ```bash
 git clone https://github.com/Flix100000/History-Stages.git
 cd History-Stages
-git checkout neoforge-1.21.X   # or the branch you're targeting
+git checkout 1.21.1   # or the branch you're targeting
 ./gradlew build
 ```
 
 Use the Gradle wrapper (`./gradlew`, `gradlew.bat` on Windows) instead of a locally installed Gradle so everyone
 builds with the same version.
 
-### The `26.2` branch
+### The multiloader branches (`1.21.1` and `26.2`)
 
-`26.2` is an [Architectury](https://docs.architectury.dev/) multi-project that builds both loaders from one tree.
-It needs **JDK 25** and Gradle 9.5.1 (the wrapper downloads Gradle; the build fetches a JDK 25 toolchain if none
-is installed).
+Both branches build NeoForge and Fabric from one tree and share the same layout:
 
 | Project     | Contains                                                                              |
 | ----------- | ------------------------------------------------------------------------------------- |
@@ -81,24 +80,36 @@ is installed).
 | `neoforge`  | NeoForge entrypoint and the pieces that only exist there                              |
 | `fabric`    | Fabric entrypoint and the pieces that only exist there                                |
 
-Architectury API and Lootr are required at runtime on both loaders, Fabric API additionally on Fabric. Put new
-code in `common` unless it touches loader API directly. Assets and lang files live in
+Put new code in `common` unless it touches loader API directly. Where `common` needs something only a loader
+has, it goes through the platform services in `net.bananemdnsa.historystages.platform`. Assets and lang files live in
 `common/src/main/resources/`, so the lang path under [Code style](#code-style) is
-`common/src/main/resources/assets/historystages/lang/en_us.json` on this branch.
+`common/src/main/resources/assets/historystages/lang/en_us.json` on these branches.
+
+**`1.21.1`** uses no Architectury: the build follows the MultiLoader template (`buildSrc` convention plugins,
+ModDevGradle for NeoForge, Loom for Fabric), the way JEI does it. It needs **JDK 21**. Lootr is required at runtime
+on both loaders, Fabric API additionally on Fabric.
+
+**`26.2`** is an [Architectury](https://docs.architectury.dev/) multi-project. It needs **JDK 25** and Gradle 9.5.1
+(the wrapper downloads Gradle; the build fetches a JDK 25 toolchain if none is installed). Architectury API and
+Lootr are required at runtime on both loaders, Fabric API additionally on Fabric.
 
 | Task                                      | What it does                                            |
 | ----------------------------------------- | ------------------------------------------------------- |
 | `./gradlew build`                         | Builds both jars and runs the `:common:test` unit tests |
 | `./gradlew :neoforge:runClient`           | Development client on NeoForge                          |
 | `./gradlew :fabric:runClient`             | Development client on Fabric                            |
+| `./gradlew :neoforge:runServer`           | Dedicated development server on NeoForge                |
+| `./gradlew :fabric:runServer`             | Dedicated development server on Fabric                  |
 | `./gradlew :neoforge:runGameTestServer`   | Runs the GameTests on NeoForge and exits                |
 | `./gradlew :fabric:runGametest`           | Runs the GameTests on Fabric and exits                  |
 
-The jars end up in `neoforge/build/libs/` and `fabric/build/libs/` (ignore the `-raw` jars, those are the
-unshaded intermediate step). Fixes and features usually land on `neoforge-1.21.X` first; `26.2` is ported from
-there, so if you are unsure where a change belongs, ask in the Contribution Offer issue.
+The jars end up in `neoforge/build/libs/` and `fabric/build/libs/` (on `26.2`, ignore the `-raw` jars, those are
+the unshaded intermediate step). Fixes and features usually land on `1.21.1` first; `26.2` is ported from there,
+so if you are unsure where a change belongs, ask in the Contribution Offer issue.
 
-Common tasks:
+### Single-loader branches
+
+Common tasks on `forge-1.20.X`, `forge-1.19.X` and the old per-loader 1.21 branches:
 
 | Task                | What it does                                             |
 | ------------------- | -------------------------------------------------------- |
