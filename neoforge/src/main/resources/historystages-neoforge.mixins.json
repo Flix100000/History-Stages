@@ -1,0 +1,26 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.bananemdnsa.historystages.neoforge.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "fastsuite.AuxRecipeManagerMixin",
+    "arsnouveau.DrygmyTileMixin",
+    "slotlock.InventoryMixin",
+    "slotlock.InvWrapperMixin",
+    "slotlock.SidedInvWrapperMixin",
+    "slotlock.SlotItemHandlerMixin",
+    "gametest.GameTestHooksMixin",
+    "gametest.GameTestRegistryMixin"
+  ],
+  "client": [
+    "jei.FluidTankRendererMixin",
+    "disguise.EntitySoundMixin",
+    "disguise.LivingEntitySoundMixin",
+    "disguise.MultiPlayerGameModeSoundMixin",
+    "disguise.LevelRendererSoundMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
