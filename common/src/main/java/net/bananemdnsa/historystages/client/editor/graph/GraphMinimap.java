@@ -19,6 +19,8 @@ final class GraphMinimap {
     private static final int BACKGROUND = 0xD0101012;
     /** Above the item icons, which renderItem draws at a raised z. */
     private static final float Z = 400f;
+    /** Long-lived like the renderer's batches: it keeps its buffer memory between frames. */
+    private static final QuadBatch DOTS = new QuadBatch();
 
     private final GraphCamera camera;
     private final GraphRenderer renderer;
@@ -104,11 +106,16 @@ final class GraphMinimap {
 
         g.enableScissor(boxX + 1, boxY + 1, boxX + w - 1, boxY + h - 1);
         int dot = Math.max(2, Math.min(5, Math.round(scale * 0.45f)));
+        // One draw for all dots: a g.fill each would be a draw call per stage.
+        g.flush(); // the background first, so the dots land on top of it
+        org.joml.Matrix4f matrix = g.pose().last().pose();
+        net.minecraft.resources.ResourceLocation solid = NodeTextures.rect();
         for (StageGraphModel.Node node : model.nodes().values()) {
             int px = Math.round(originX + (node.pos().x() - minGX) * scale) - dot / 2;
             int py = Math.round(originY + (node.pos().y() - minGY) * scale) - dot / 2;
-            g.fill(px, py, px + dot, py + dot, renderer.minimapColor(node));
+            DOTS.rect(solid, matrix, px, py, px + dot, py + dot, renderer.minimapColor(node));
         }
+        DOTS.flush();
 
         // The part of the map the canvas shows right now.
         float unit = camera.cellSize() * camera.zoom();
