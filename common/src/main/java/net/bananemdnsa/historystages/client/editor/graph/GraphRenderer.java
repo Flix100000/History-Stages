@@ -63,8 +63,6 @@ final class GraphRenderer {
     private static final int HIT_PADDING = 2;
     /** Peak scale-up applied to the hovered node, eased in via {@link Ease#outCubic}. */
     private static final float HOVER_LIFT = 0.18f;
-    /** Number of straight sub-segments a CURVED edge is sampled into. */
-    private static final int BEZIER_SEGMENTS = 16;
     /** Accent used for the focused-node highlight ring, matching the editor's gold accent. */
     private static final int FOCUS_RING_COLOR = 0xFFFFCC00;
 
@@ -562,9 +560,6 @@ final class GraphRenderer {
 
     // --- Edges ----------------------------------------------------------------------------------
 
-    /** A drawable path in screen space: {@code xs[i], ys[i]} for i in [0, xs.length). */
-    private record Path(float[] xs, float[] ys) {}
-
     private record Point(float x, float y) {}
 
     /** @param shadow draw this edge's dark underlay instead of the line itself */
@@ -585,7 +580,7 @@ final class GraphRenderer {
         float ty = camera.screenY(to.pos().y());
 
         GraphConfig.Graph cfg = GraphConfig.GRAPH;
-        Path path = buildPath(fx, fy, tx, ty, cfg.edgeRouting.get());
+        EdgePaths.Path path = buildPath(fx, fy, tx, ty, cfg.edgeRouting.get());
         float[] xs = path.xs();
         float[] ys = path.ys();
         int last = xs.length - 1;
@@ -659,38 +654,12 @@ final class GraphRenderer {
         }
     }
 
-    private Path buildPath(float fx, float fy, float tx, float ty, GraphConfig.EdgeRouting routing) {
+    private EdgePaths.Path buildPath(float fx, float fy, float tx, float ty, GraphConfig.EdgeRouting routing) {
         return switch (routing) {
-            // Two horizontal legs joined by one vertical leg at the x-midpoint — the standard
-            // "elbow" connector look, and what lets the path reach an arbitrary (tx,ty) while
-            // only ever running horizontal or vertical.
-            case ORTHOGONAL -> {
-                float midX = (fx + tx) / 2f;
-                yield new Path(new float[]{fx, midX, midX, tx}, new float[]{fy, fy, ty, ty});
-            }
-            case CURVED -> buildBezier(fx, fy, tx, ty);
-            default -> new Path(new float[]{fx, tx}, new float[]{fy, ty});
+            case ORTHOGONAL -> EdgePaths.orthogonal(fx, fy, tx, ty);
+            case CURVED -> EdgePaths.curved(fx, fy, tx, ty);
+            default -> EdgePaths.straight(fx, fy, tx, ty);
         };
-    }
-
-    /** Cubic Bezier with control points offset horizontally by half the source-target span. */
-    private Path buildBezier(float fx, float fy, float tx, float ty) {
-        float span = (tx - fx) / 2f;
-        float c1x = fx + span, c1y = fy;
-        float c2x = tx - span, c2y = ty;
-        float[] xs = new float[BEZIER_SEGMENTS + 1];
-        float[] ys = new float[BEZIER_SEGMENTS + 1];
-        for (int i = 0; i <= BEZIER_SEGMENTS; i++) {
-            float t = (float) i / BEZIER_SEGMENTS;
-            xs[i] = cubic(fx, c1x, c2x, tx, t);
-            ys[i] = cubic(fy, c1y, c2y, ty, t);
-        }
-        return new Path(xs, ys);
-    }
-
-    private static float cubic(float p0, float p1, float p2, float p3, float t) {
-        float u = 1f - t;
-        return u * u * u * p0 + 3f * u * u * t * p1 + 3f * u * t * t * p2 + t * t * t * p3;
     }
 
     private static Point insetPoint(float fromX, float fromY, float towardX, float towardY, float radius) {
@@ -896,9 +865,9 @@ final class GraphRenderer {
 
         int x1 = camera.screenX(a.pos().x()), y1 = camera.screenY(a.pos().y());
         int x2 = camera.screenX(b.pos().x()), y2 = camera.screenY(b.pos().y());
-        // CURVED routing bows out from the straight line by up to half the horizontal span, so
-        // the box cannot simply hug the endpoints or long curves would vanish while still visible.
-        float bow = Math.abs(x2 - x1) * 0.5f + cullMargin();
+        // CURVED routing bows out from the straight line, so the box cannot simply hug the
+        // endpoints or long curves would vanish while still visible.
+        float bow = EdgePaths.maxBow(x2 - x1, y2 - y1) + cullMargin();
 
         return Math.max(x1, x2) + bow < camera.viewX() || Math.min(x1, x2) - bow > camera.viewX() + camera.viewW()
                 || Math.max(y1, y2) + bow < camera.viewY() || Math.min(y1, y2) - bow > camera.viewY() + camera.viewH();
