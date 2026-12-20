@@ -30,6 +30,7 @@ public final class Look {
     public enum HoverLines { HIGHLIGHT, NOTHING, ONLY_ON_HOVER, CHAIN }
     public enum LineColors { STATE, SOURCE, GRADIENT }
     public enum Bundling { OFF, TARGETS, SOURCES, BOTH }
+    public enum MapCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
     public enum LabelSize { SMALL, NORMAL, LARGE }
     public enum LabelBackground { NONE, BAND }
     public enum TooltipContent { OFF, NAME, NAME_STATE, NAME_STATE_DESCRIPTION }

@@ -17,7 +17,7 @@ import java.util.List;
  */
 public final class GraphShortcutPanel {
 
-    private static final String[] EVERYWHERE = {"search", "fit", "zoom", "zoom_reset", "help", "esc"};
+    private static final String[] EVERYWHERE = {"search", "fit", "zoom", "zoom_reset", "minimap", "help", "esc"};
     private static final String[] EDITOR_ONLY = {"undo", "redo", "select", "remove"};
     private static final String[] EDITOR_MOUSE = {"drag", "ctrl_click", "ctrl_drag"};
 

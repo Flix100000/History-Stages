@@ -48,6 +48,7 @@ public final class GraphCanvas {
     private final GraphCamera camera;
     private final GraphRenderer renderer;
     private final GraphInteraction interaction;
+    private final GraphMinimap minimap;
 
     private StageGraphModel model;
     /** Graph key of the node the highlight ring is drawn around, set by {@link #focusOn}. */
@@ -58,6 +59,7 @@ public final class GraphCanvas {
         this.camera = new GraphCamera(x, y, width, height);
         this.renderer = new GraphRenderer(camera);
         this.interaction = new GraphInteraction(camera, renderer, editor, renderer::refreshDrawOrder);
+        this.minimap = new GraphMinimap(camera, renderer);
         renderer.setMarkEmpty(editor);
         renderer.setGhostHiddenEdges(editor);
         setModel(model);
@@ -104,6 +106,16 @@ public final class GraphCanvas {
 
     public void resetZoom() {
         camera.resetZoom(model);
+    }
+
+    /** Whether the point lies on the minimap. */
+    public boolean isOverMinimap(double mx, double my) {
+        return minimap.contains(mx, my);
+    }
+
+    /** Shows or hides the minimap until the graph is closed, whatever the look says. */
+    public void toggleMinimap() {
+        minimap.toggle(renderer.viewLook());
     }
 
     /** Null draws graph.toml's background; the player view hands in its own. */
@@ -163,13 +175,19 @@ public final class GraphCanvas {
     public void render(GuiGraphics g, Font font, int mouseX, int mouseY, float partialTick) {
         if (camera.viewW() <= 0 || camera.viewH() <= 0) return;
         ResolvedCanvasBackground bg = background != null ? background : CanvasBackgrounds.fromConfig();
-        renderer.renderMap(g, font, bg, mouseX, mouseY, focusedKey, interaction.selection(),
+        // A stage under the minimap is not pointed at.
+        boolean overMap = minimap.contains(mouseX, mouseY);
+        int mapMouseX = overMap ? Integer.MIN_VALUE / 2 : mouseX;
+        int mapMouseY = overMap ? Integer.MIN_VALUE / 2 : mouseY;
+        renderer.renderMap(g, font, bg, mapMouseX, mapMouseY, focusedKey, interaction.selection(),
                 () -> interaction.renderInMap(g, mouseX, mouseY));
+        minimap.render(g, model, renderer.viewLook());
         interaction.renderOverlay(g, font, mouseX, mouseY);
     }
 
     /** Graph key of the topmost node under the point, or null. */
     public String nodeAt(double mx, double my) {
+        if (minimap.contains(mx, my)) return null;
         return renderer.nodeAt(mx, my);
     }
 
@@ -228,14 +246,17 @@ public final class GraphCanvas {
     }
 
     public boolean mouseClicked(double mx, double my, int button) {
+        if (minimap.mouseClicked(mx, my, button, model)) return true;
         return interaction.mouseClicked(mx, my, button);
     }
 
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (minimap.mouseDragged(mx, my, model)) return true;
         return interaction.mouseDragged(mx, my, button, dx, dy);
     }
 
     public boolean mouseReleased(double mx, double my, int button) {
+        if (minimap.mouseReleased()) return true;
         return interaction.mouseReleased(mx, my, button);
     }
 

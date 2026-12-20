@@ -908,6 +908,8 @@ public class StageGraphScreen extends Screen {
      * mistake an off-canvas click for one on the map.
      */
     private boolean handleCanvasClick(double mouseX, double mouseY, int button) {
+        // A click on the minimap only moves the camera; it never opens a stage on release.
+        if (canvas.isOverMinimap(mouseX, mouseY)) return canvas.mouseClicked(mouseX, mouseY, button);
         if (!canvas.mouseClicked(mouseX, mouseY, button)) return false;
         // Opening deliberately does NOT happen here — see mouseReleased. Opening the detail
         // window on press means grabbing a node to move it throws a modal up over the very area
@@ -1025,6 +1027,7 @@ public class StageGraphScreen extends Screen {
             case ZOOM_IN -> canvas.zoomBy(1);
             case ZOOM_OUT -> canvas.zoomBy(-1);
             case ZOOM_RESET -> canvas.resetZoom();
+            case MINIMAP -> canvas.toggleMinimap();
             case HELP -> shortcutsOpen = !shortcutsOpen;
             default -> {
                 return mode == Mode.EDITOR && runEditorShortcut(action);

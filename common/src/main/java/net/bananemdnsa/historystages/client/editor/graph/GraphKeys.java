@@ -15,7 +15,7 @@ public final class GraphKeys {
 
     public enum Action {
         UNDO, REDO, SELECT_ALL, SELECT_NONE, SEARCH,
-        REMOVE, FIT, ZOOM_IN, ZOOM_OUT, ZOOM_RESET, HELP
+        REMOVE, FIT, ZOOM_IN, ZOOM_OUT, ZOOM_RESET, HELP, MINIMAP
     }
 
     static final int SPACE = 32;
@@ -64,6 +64,7 @@ public final class GraphKeys {
             case '+', '=' -> Action.ZOOM_IN;
             case '-' -> Action.ZOOM_OUT;
             case '0' -> Action.ZOOM_RESET;
+            case 'm' -> Action.MINIMAP;
             default -> null;
         };
     }

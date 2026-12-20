@@ -64,6 +64,14 @@ final class GraphCamera {
         panY = viewY + viewH / 2f - pos.y() * cellSize() * zoom;
     }
 
+    /** Centres the viewport on a point between grid cells, as the minimap asks for. */
+    void centerOnGrid(float gx, float gy, StageGraphModel model) {
+        panX = viewX + viewW / 2f - gx * cellSize() * zoom;
+        panY = viewY + viewH / 2f - gy * cellSize() * zoom;
+        clampPan(model);
+        snapCameraToPixel();
+    }
+
     /**
      * Right edge the canvas is allowed to draw up to, independent of its bounds.
      *

@@ -44,6 +44,8 @@ public final class LookResolver {
         Reader v = new Reader(values, VIEW, LookSchema.VIEW, b);
         ViewLook view = new ViewLook(
                 v.color("gridColor"), v.num("canvasDarken"), v.en("vignette", Look.Vignette.class),
+                v.num("lodCaptions"), v.num("lodIcons"),
+                v.bool("minimap"), v.en("minimapCorner", Look.MapCorner.class), v.num("minimapSize"),
                 v.en("hoverLines", Look.HoverLines.class), v.bool("lineShadow"),
                 v.en("lineColors", Look.LineColors.class), v.en("bundleLines", Look.Bundling.class),
                 v.num("bundleLength"), v.num("stubLength"),

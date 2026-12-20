@@ -43,6 +43,8 @@ public class ViewLookScreen extends LookEditorScreen {
             case "canvas.gridSize", "gridColor" -> "GRID".equals(background);
             case "barColor" -> look.view().barBackground() == Look.BarBackground.BAND;
             case "tooltipBox" -> look.view().tooltipContent() != Look.TooltipContent.OFF;
+            case "bundleLength" -> look.view().bundleLines() != Look.Bundling.OFF;
+            case "minimapCorner", "minimapSize" -> look.view().minimap();
             case "borderKind", "borderColor", "corners", "shadow" -> look.view().legendBox() == Look.LegendBox.BOX;
             default -> true;
         };

@@ -57,8 +57,6 @@ final class GraphRenderer {
 
     /** Stage node radius in screen pixels at zoom 1.0, before the style's {@code size} multiplier. */
     static final int BASE_NODE_RADIUS = 15;
-    /** Below this zoom, node captions are hidden — matches the legacy graph screen's threshold. */
-    private static final float LABEL_HIDE_ZOOM = 0.55f;
     /** Extra pixels added to a node's drawn radius when hit-testing, so an edge click still counts. */
     private static final int HIT_PADDING = 2;
     /** Peak scale-up applied to the hovered node, eased in via {@link Ease#outCubic}. */
@@ -243,9 +241,11 @@ final class GraphRenderer {
             }
             SHAPE_BATCH.flush();
             BADGE_BATCH.flush();
-            for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
-                if (nodeOffScreen(e.getValue())) continue;
-                drawNodeIcon(g, e.getValue(), e.getKey().equals(hoverKey) ? hover : 0f);
+            if (iconsShown()) {
+                for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
+                    if (nodeOffScreen(e.getValue())) continue;
+                    drawNodeIcon(g, e.getValue(), e.getKey().equals(hoverKey) ? hover : 0f);
+                }
             }
             if (labelsShown()) {
                 for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
@@ -562,9 +562,26 @@ final class GraphRenderer {
         };
     }
 
-    /** Whether captions are drawn at the current zoom. */
+    /** Whether captions are drawn at the current zoom ({@code [look.view] lodCaptions}). */
     private boolean labelsShown() {
-        return camera.zoom() >= LABEL_HIDE_ZOOM;
+        return camera.zoom() * 100f >= look().lodCaptions();
+    }
+
+    /**
+     * Whether the item icons are drawn at the current zoom ({@code [look.view] lodIcons}). Below
+     * that the map is at its lowest detail, and the lines thin out and fade with it.
+     */
+    private boolean iconsShown() {
+        return camera.zoom() * 100f >= look().lodIcons();
+    }
+
+    /** Dot colour of a stage on the minimap: its border colour, which carries its state. */
+    int minimapColor(StageGraphModel.Node node) {
+        return 0xFF000000 | style(node).border();
+    }
+
+    ViewLook viewLook() {
+        return look();
     }
 
     private void drawFocusHighlight(GuiGraphics g, StageGraphModel.Node node) {
@@ -582,6 +599,8 @@ final class GraphRenderer {
 
     /** Rounded elbows bend with this share of a grid cell as their radius. */
     private static final float CORNER_RADIUS_CELLS = 0.25f;
+    /** How strongly lines fade at the lowest level of detail. */
+    private static final float LOD_LINE_ALPHA = 0.55f;
     /** A shortened long line keeps this share of a grid cell at each end. */
     private static final float STUB_CELLS = 0.6f;
 
@@ -833,6 +852,11 @@ final class GraphRenderer {
     /** Applies the hover, the shadow pass and the dash pattern; null for a line not drawn at all. */
     private Stroke finish(GraphConfig.EdgeStyle styleEnum, boolean orGroup, int c0, int c1, float thickness,
                           float alpha, boolean lit, boolean shadow) {
+        if (!iconsShown()) {
+            // Lowest detail: the lines step back behind the stages.
+            alpha *= LOD_LINE_ALPHA;
+            thickness = 1.0f;
+        }
         if (alpha <= 0f) return null;
         if (alpha < 1f) {
             c0 = fade(c0, alpha);

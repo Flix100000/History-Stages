@@ -81,4 +81,10 @@ class GraphKeysTest {
         assertNull(GraphKeys.resolve(GraphKeys.SPACE, null, true, false));
         assertNull(GraphKeys.resolve(GraphKeys.DELETE, null, true, false));
     }
+
+    @Test
+    void mTogglesTheMinimapButCtrlMDoesNot() {
+        assertEquals(Action.MINIMAP, GraphKeys.resolve(77, "m", false, false));
+        assertEquals(null, GraphKeys.resolve(77, "m", true, false));
+    }
 }

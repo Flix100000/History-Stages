@@ -10,10 +10,14 @@ package net.bananemdnsa.historystages.data.graph.look;
  * @param labelColor   {@code -1} when the node style's own label colour should be used
  * @param bundleLength length of a bundled trunk in pixels at zoom 1
  * @param stubLength   in grid cells; a longer line is drawn as two stubs until hovered, 0 = never
+ * @param lodCaptions  zoom in percent below which the captions are hidden
+ * @param lodIcons     zoom in percent below which the item icons go too and the lines thin out
  */
 public record ViewLook(
         // canvas
-        int gridColor, int canvasDarken, Look.Vignette vignette,
+        int gridColor, int canvasDarken, Look.Vignette vignette, int lodCaptions, int lodIcons,
+        // minimap
+        boolean minimap, Look.MapCorner minimapCorner, int minimapSize,
         // lines
         Look.HoverLines hoverLines, boolean lineShadow, Look.LineColors lineColors,
         Look.Bundling bundleLines, int bundleLength, int stubLength,
