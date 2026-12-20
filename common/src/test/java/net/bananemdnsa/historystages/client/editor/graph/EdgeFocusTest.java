@@ -40,4 +40,33 @@ class EdgeFocusTest {
         long grown = (rt.totalMemory() - rt.freeMemory()) - before;
         assertTrue(grown < 1_000_000, "allocated " + grown + " bytes; sink " + sink);
     }
+
+    @Test
+    void onlyOnHoverHidesEveryLineUntilAStageIsPointedAt() {
+        assertEquals(0f, EdgeFocus.alpha("g:a", "g:b", null, Look.HoverLines.ONLY_ON_HOVER));
+        assertEquals(0f, EdgeFocus.alpha("g:a", "g:c", "g:b", Look.HoverLines.ONLY_ON_HOVER));
+        assertEquals(1f, EdgeFocus.alpha("g:a", "g:b", "g:b", Look.HoverLines.ONLY_ON_HOVER));
+    }
+
+    @Test
+    void chainKeepsEveryLineLeadingUpToTheStageBright() {
+        java.util.Map<String, java.util.List<String>> prereqs = java.util.Map.of(
+                "g:d", java.util.List.of("g:c"),
+                "g:c", java.util.List.of("g:a", "g:b"),
+                "g:x", java.util.List.of("g:a"));
+        java.util.Set<String> chain = EdgeFocus.chain("g:d", prereqs);
+        assertEquals(java.util.Set.of("g:a", "g:b", "g:c", "g:d"), chain);
+        assertEquals(1f, EdgeFocus.alpha("g:a", "g:c", "g:d", Look.HoverLines.CHAIN, chain));
+        assertTrue(EdgeFocus.touches("g:b", "g:c", "g:d", Look.HoverLines.CHAIN, chain));
+        assertEquals(EdgeFocus.FADED, EdgeFocus.alpha("g:a", "g:x", "g:d", Look.HoverLines.CHAIN, chain));
+        // Outgoing lines of the hovered stage stay bright as in HIGHLIGHT.
+        assertEquals(1f, EdgeFocus.alpha("g:d", "g:e", "g:d", Look.HoverLines.CHAIN, chain));
+    }
+
+    @Test
+    void chainSurvivesACycle() {
+        java.util.Map<String, java.util.List<String>> prereqs = java.util.Map.of(
+                "g:a", java.util.List.of("g:b"), "g:b", java.util.List.of("g:a"));
+        assertEquals(java.util.Set.of("g:a", "g:b"), EdgeFocus.chain("g:a", prereqs));
+    }
 }

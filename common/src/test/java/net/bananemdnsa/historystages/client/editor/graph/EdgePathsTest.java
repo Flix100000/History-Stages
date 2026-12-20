@@ -64,4 +64,55 @@ class EdgePathsTest {
             assertTrue(maxDistanceFromLine(p) <= EdgePaths.maxBow(c[2] - c[0], c[3] - c[1]) + 0.5f);
         }
     }
+
+    @Test
+    void roundedElbowsStayInsideTheRightAngledBox() {
+        EdgePaths.Path p = EdgePaths.orthogonalRounded(0, 0, 200, 100, 12);
+        assertTrue(p.size() > 4);
+        for (int i = 0; i < p.size(); i++) {
+            assertTrue(p.xs()[i] >= 0 && p.xs()[i] <= 200);
+            assertTrue(p.ys()[i] >= 0 && p.ys()[i] <= 100);
+        }
+        // The radius shrinks to what a short hop leaves room for.
+        EdgePaths.Path tight = EdgePaths.orthogonalRounded(0, 0, 10, 4, 50);
+        assertEquals(10f, tight.xs()[tight.size() - 1]);
+    }
+
+    @Test
+    void metroUsesOnlyHorizontalVerticalAndDiagonalLegs() {
+        for (float[] c : new float[][]{{0, 0, 300, 100}, {0, 0, 50, 200}, {300, 50, 0, 0}}) {
+            EdgePaths.Path p = EdgePaths.metro(c[0], c[1], c[2], c[3]);
+            for (int i = 0; i < p.size() - 1; i++) {
+                float dx = Math.abs(p.xs()[i + 1] - p.xs()[i]), dy = Math.abs(p.ys()[i + 1] - p.ys()[i]);
+                assertTrue(dx < 0.01f || dy < 0.01f || Math.abs(dx - dy) < 0.01f, "leg " + dx + "/" + dy);
+            }
+            assertEquals(c[2], p.xs()[p.size() - 1], 0.01f);
+            assertEquals(c[3], p.ys()[p.size() - 1], 0.01f);
+        }
+    }
+
+    @Test
+    void sliceCutsByArcLength() {
+        EdgePaths.Path p = EdgePaths.orthogonal(0, 0, 100, 100);
+        EdgePaths.Path s = EdgePaths.slice(p, 10, 70);
+        assertEquals(60f, EdgePaths.length(s), 0.01f);
+        assertEquals(10f, s.xs()[0], 0.01f);
+        assertEquals(50f, s.xs()[s.size() - 1], 0.01f);
+        assertEquals(20f, s.ys()[s.size() - 1], 0.01f);
+        assertEquals(null, EdgePaths.slice(p, 50, 50.2f));
+    }
+
+    @Test
+    void aLineArrivingThroughACaptionStopsAtIt() {
+        // Target at (0,0), its caption below it from y=20 to y=30; the line comes up from below.
+        EdgePaths.Path p = EdgePaths.straight(0, 200, 0, 15);
+        EdgePaths.Path clipped = EdgePaths.clipEnd(p, -30, 20, 30, 30);
+        assertEquals(30f, clipped.ys()[clipped.size() - 1], 0.01f);
+        // A line from the side never touches the caption and is left alone.
+        EdgePaths.Path side = EdgePaths.straight(-200, 0, -15, 0);
+        assertTrue(side == EdgePaths.clipEnd(side, -30, 20, 30, 30));
+        // The same at the start of a line leaving downwards.
+        EdgePaths.Path out = EdgePaths.clipStart(EdgePaths.straight(0, 15, 0, 200), -30, 20, 30, 30);
+        assertEquals(30f, out.ys()[0], 0.01f);
+    }
 }

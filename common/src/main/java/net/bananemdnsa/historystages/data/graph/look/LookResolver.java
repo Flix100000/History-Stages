@@ -45,6 +45,8 @@ public final class LookResolver {
         ViewLook view = new ViewLook(
                 v.color("gridColor"), v.num("canvasDarken"), v.en("vignette", Look.Vignette.class),
                 v.en("hoverLines", Look.HoverLines.class), v.bool("lineShadow"),
+                v.en("lineColors", Look.LineColors.class), v.en("bundleLines", Look.Bundling.class),
+                v.num("bundleLength"), v.num("stubLength"),
                 v.optColor("labelColor"), v.en("labelSize", Look.LabelSize.class),
                 v.bool("labelShadow"), v.en("labelBackground", Look.LabelBackground.class),
                 v.en("tooltipContent", Look.TooltipContent.class),

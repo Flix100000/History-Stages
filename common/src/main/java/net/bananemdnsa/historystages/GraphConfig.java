@@ -23,7 +23,7 @@ public class GraphConfig {
 
     public enum LabelMode { NONE, ID, DISPLAY_NAME }
 
-    public enum EdgeRouting { STRAIGHT, ORTHOGONAL, CURVED }
+    public enum EdgeRouting { STRAIGHT, ORTHOGONAL, CURVED, ORTHOGONAL_ROUNDED, METRO }
 
     public enum EdgeStyle { SOLID, DASHED }
 
@@ -252,7 +252,8 @@ public class GraphConfig {
                             "compensates by drawing OR groups with a finer dotted pattern, but the",
                             "distinction is much weaker.")
                     .defineEnum("styleOpen", EdgeStyle.SOLID);
-            edgeRouting = builder.comment("STRAIGHT, ORTHOGONAL or CURVED.")
+            edgeRouting = builder.comment("STRAIGHT, ORTHOGONAL, ORTHOGONAL_ROUNDED (right angles with rounded",
+                            "elbows), METRO (horizontal with 45 degree transitions) or CURVED.")
                     .defineEnum("routing", EdgeRouting.CURVED);
             edgeArrowheads = builder.define("arrowheads", true);
             orGroupStyle = builder

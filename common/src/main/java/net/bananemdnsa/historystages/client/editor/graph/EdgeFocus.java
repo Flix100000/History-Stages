@@ -2,6 +2,13 @@ package net.bananemdnsa.historystages.client.editor.graph;
 
 import net.bananemdnsa.historystages.data.graph.look.Look;
 
+import java.util.ArrayDeque;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 /**
  * Which lines stay bright while a stage is pointed at. Called once per edge per frame, so it
  * compares and returns primitives only.
@@ -14,13 +21,58 @@ public final class EdgeFocus {
     private EdgeFocus() {}
 
     public static float alpha(String fromKey, String toKey, String hoveredKey, Look.HoverLines mode) {
-        if (hoveredKey == null || mode != Look.HoverLines.HIGHLIGHT) return 1f;
-        return hoveredKey.equals(fromKey) || hoveredKey.equals(toKey) ? 1f : FADED;
+        return alpha(fromKey, toKey, hoveredKey, mode, Set.of());
     }
 
-    /** True for a line of the hovered stage while highlighting is on; such lines get drawn wider. */
+    /**
+     * @param chain the hovered stage and every stage it needs, directly or not; only read in
+     *              {@link Look.HoverLines#CHAIN} mode (see {@link #chain})
+     */
+    public static float alpha(String fromKey, String toKey, String hoveredKey, Look.HoverLines mode,
+                              Set<String> chain) {
+        return switch (mode) {
+            case NOTHING -> 1f;
+            case HIGHLIGHT -> hoveredKey == null || touchesHovered(fromKey, toKey, hoveredKey) ? 1f : FADED;
+            case ONLY_ON_HOVER -> hoveredKey != null && touchesHovered(fromKey, toKey, hoveredKey) ? 1f : 0f;
+            case CHAIN -> hoveredKey == null || touchesHovered(fromKey, toKey, hoveredKey)
+                    || chain.contains(toKey) ? 1f : FADED;
+        };
+    }
+
     public static boolean touches(String fromKey, String toKey, String hoveredKey, Look.HoverLines mode) {
-        return hoveredKey != null && mode == Look.HoverLines.HIGHLIGHT
-                && (hoveredKey.equals(fromKey) || hoveredKey.equals(toKey));
+        return touches(fromKey, toKey, hoveredKey, mode, Set.of());
+    }
+
+    /** True for a line that is lit up by the hover; such lines get drawn wider. */
+    public static boolean touches(String fromKey, String toKey, String hoveredKey, Look.HoverLines mode,
+                                  Set<String> chain) {
+        if (hoveredKey == null || mode == Look.HoverLines.NOTHING) return false;
+        if (touchesHovered(fromKey, toKey, hoveredKey)) return true;
+        return mode == Look.HoverLines.CHAIN && chain.contains(toKey);
+    }
+
+    private static boolean touchesHovered(String fromKey, String toKey, String hoveredKey) {
+        return hoveredKey.equals(fromKey) || hoveredKey.equals(toKey);
+    }
+
+    /**
+     * {@code key} and every stage it depends on, directly or through others. A line belongs to
+     * the chain exactly when the stage it leads into does.
+     *
+     * @param prerequisites stage key → keys of the stages it depends on
+     */
+    public static Set<String> chain(String key, Map<String, ? extends Collection<String>> prerequisites) {
+        Set<String> out = new HashSet<>();
+        if (key == null) return out;
+        ArrayDeque<String> queue = new ArrayDeque<>(List.of(key));
+        out.add(key);
+        while (!queue.isEmpty()) {
+            Collection<String> deps = prerequisites.get(queue.poll());
+            if (deps == null) continue;
+            for (String dep : deps) {
+                if (out.add(dep)) queue.add(dep);
+            }
+        }
+        return out;
     }
 }
