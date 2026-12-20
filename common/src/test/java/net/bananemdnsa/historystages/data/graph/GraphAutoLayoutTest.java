@@ -183,4 +183,24 @@ class GraphAutoLayoutTest {
         Map<String, Set<String>> g = graph("b", "a", "c", "b", "d", "a");
         assertEquals(GraphAutoLayout.compute(g), GraphAutoLayout.compute(g, Map.of()));
     }
+
+    @Test
+    void lanesFollowTheDependenciesNotTheIds() {
+        // a -> b -> c: "zstone" holds a, "bronze" holds b and c. By id bronze would be on top.
+        Map<String, Set<String>> g = graph("b", "a", "c", "b");
+        Map<String, String> groups = Map.of("a", "zstone", "b", "bronze", "c", "bronze");
+        assertEquals(java.util.List.of("zstone", "bronze"), GraphAutoLayout.laneOrder(g, groups, Map.of()));
+        Map<String, GraphPos> pos = GraphAutoLayout.compute(g, groups);
+        assertTrue(pos.get("a").y() < pos.get("b").y(), "the lane a stage builds on sits above it");
+    }
+
+    @Test
+    void lanesOrderedByHandWin() {
+        Map<String, Set<String>> g = graph("b", "a", "c", "b");
+        Map<String, String> groups = Map.of("a", "zstone", "b", "bronze", "c", "bronze");
+        Map<String, Integer> order = Map.of("bronze", 0, "zstone", 1);
+        assertEquals(java.util.List.of("bronze", "zstone"), GraphAutoLayout.laneOrder(g, groups, order));
+        Map<String, GraphPos> pos = GraphAutoLayout.compute(g, groups, order);
+        assertTrue(pos.get("b").y() < pos.get("a").y());
+    }
 }

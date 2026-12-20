@@ -181,10 +181,23 @@ public final class GraphCanvas {
                         counts.getOrDefault(e.getKey(), 0)).getString());
             }
         }
-        this.model = GroupFolding.fold(fullModel, groupOf, folded, labels);
+        GroupFolding.Result result = GroupFolding.foldLanes(fullModel, groupOf, folded, labels);
+        this.model = result.model();
         renderer.setFoldedGroups(Set.copyOf(folded));
+        renderer.setCards(result.cards());
         renderer.setModel(model);
         interaction.setModel(model);
+        interaction.setLayoutSource(fullModel, result.rowShift());
+    }
+
+    /** Whether the group is folded into one card right now. */
+    public boolean isFolded(String groupId) {
+        return folded.contains(groupId);
+    }
+
+    /** The folded group's card under the point, or null. */
+    public GroupFolding.Card cardAt(double mx, double my) {
+        return renderer.cardAt(nodeAt(mx, my));
     }
 
     /** Folds a group into one node, or unfolds it. */

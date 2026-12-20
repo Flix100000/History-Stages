@@ -173,6 +173,11 @@ public final class GraphStageData {
         public String preset;
         /** Whether the graph opens with the group folded into one node. Null = no. */
         public Boolean collapsed;
+        /**
+         * Place of the group's lane, top to bottom, when the author ordered the lanes by hand.
+         * Null leaves it to the auto layout, which follows the dependencies.
+         */
+        public Integer order;
 
         public Group copy() {
             Group out = new Group();
@@ -180,6 +185,7 @@ public final class GraphStageData {
             out.color = color;
             out.preset = preset;
             out.collapsed = collapsed;
+            out.order = order;
             return out;
         }
 
@@ -227,6 +233,38 @@ public final class GraphStageData {
                 if (other.equals(wanted)) return true;
             }
             return false;
+        }
+
+        /** Whether any group has a lane place set by hand. */
+        public boolean lanesOrderedByHand() {
+            for (Group g : groups.values()) if (g.order != null) return true;
+            return false;
+        }
+
+        /**
+         * Gives the groups their lane places in the order of {@code ids}, top first; groups not
+         * listed follow in their old order. An empty list hands the order back to the layout.
+         */
+        public Snapshot withLaneOrder(List<String> ids) {
+            Map<String, Group> copy = new LinkedHashMap<>();
+            for (Map.Entry<String, Group> e : groups.entrySet()) copy.put(e.getKey(), e.getValue().copy());
+            if (ids.isEmpty()) {
+                for (Group g : copy.values()) g.order = null;
+                return new Snapshot(global, individual, presets, copy);
+            }
+            int next = 0;
+            java.util.Set<String> placed = new java.util.HashSet<>();
+            for (String id : ids) {
+                Group g = copy.get(id);
+                if (g == null || !placed.add(id)) continue;
+                g.order = next++;
+            }
+            List<Map.Entry<String, Group>> rest = new ArrayList<>();
+            for (Map.Entry<String, Group> e : copy.entrySet()) if (!placed.contains(e.getKey())) rest.add(e);
+            rest.sort(Comparator.comparing((Map.Entry<String, Group> e) -> e.getValue().order == null
+                    ? Integer.MAX_VALUE : e.getValue().order).thenComparing(Map.Entry::getKey));
+            for (Map.Entry<String, Group> e : rest) e.getValue().order = next++;
+            return new Snapshot(global, individual, presets, copy);
         }
 
         /** How many stages, in both trees, belong to this group. */

@@ -323,13 +323,42 @@ public class StageManager {
         if (globalFrozen && individualFrozen) return;
 
         Map<String, net.bananemdnsa.historystages.data.graph.GraphPos> computed =
-                net.bananemdnsa.historystages.data.graph.GraphAutoLayout.compute(graphPrerequisites(), graphGroups());
+                net.bananemdnsa.historystages.data.graph.GraphAutoLayout.compute(graphPrerequisites(), graphGroups(),
+                        laneOrders());
 
         // Only the positions change; the frozen flags must survive, because filling an unfrozen
         // tree's positions here is exactly what must NOT make it look frozen afterwards.
         if (!globalFrozen) snap = snap.withPositions(false, splitGraphKeys(computed, "g:"));
         if (!individualFrozen) snap = snap.withPositions(true, splitGraphKeys(computed, "i:"));
         net.bananemdnsa.historystages.data.graph.GraphLayoutData.set(snap);
+    }
+
+    /** Group id to the lane place its author set, for the groups that have one. */
+    private static Map<String, Integer> laneOrders() {
+        Map<String, Integer> out = new HashMap<>();
+        for (var e : net.bananemdnsa.historystages.data.graph.GraphStageData.get().groups().entrySet()) {
+            if (e.getValue().order != null) out.put(e.getKey(), e.getValue().order);
+        }
+        return out;
+    }
+
+    /**
+     * Every group's id in the order the auto layout stacks their lanes, top first; groups without
+     * a member come last. Works on the client too, from the synced stages.
+     */
+    public static java.util.List<String> groupLaneOrder() {
+        java.util.List<String> out = new java.util.ArrayList<>(
+                net.bananemdnsa.historystages.data.graph.GraphAutoLayout.laneOrder(graphPrerequisites(), graphGroups(),
+                        laneOrders()));
+        var groups = net.bananemdnsa.historystages.data.graph.GraphStageData.get().groups();
+        out.retainAll(groups.keySet());
+        java.util.List<String> empty = new java.util.ArrayList<>();
+        for (String id : groups.keySet()) if (!out.contains(id)) empty.add(id);
+        Map<String, Integer> orders = laneOrders();
+        empty.sort(java.util.Comparator.comparingInt((String id) -> orders.getOrDefault(id, Integer.MAX_VALUE))
+                .thenComparing(id -> groups.get(id).name == null ? "" : groups.get(id).name.toLowerCase(java.util.Locale.ROOT)));
+        out.addAll(empty);
+        return out;
     }
 
     /** Graph key to group id, for every stage in a group; the auto layout gives each group its lane. */

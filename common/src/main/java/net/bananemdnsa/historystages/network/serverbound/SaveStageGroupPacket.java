@@ -89,6 +89,17 @@ public record SaveStageGroupPacket(String id, String name, String color, String 
             group.color = cleanColor(msg.color);
             group.preset = msg.preset != null && data.presets().containsKey(msg.preset) ? msg.preset : null;
             group.collapsed = msg.collapsed ? Boolean.TRUE : null;
+            // The lane place is the reorder packet's business: keep it, and put a new group last
+            // when the lanes are ordered by hand.
+            if (exists) {
+                group.order = data.groups().get(id).order;
+            } else if (data.lanesOrderedByHand()) {
+                int last = -1;
+                for (GraphStageData.Group other : data.groups().values()) {
+                    if (other.order != null) last = Math.max(last, other.order);
+                }
+                group.order = last + 1;
+            }
             GraphStageData.set(data.withGroup(id, group));
             finish(player, "editor.historystages.graph.group.toast.saved.message", name);
         });

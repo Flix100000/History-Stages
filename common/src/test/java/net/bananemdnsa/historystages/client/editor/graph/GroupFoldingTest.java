@@ -44,7 +44,7 @@ class GroupFoldingTest {
         StageGraphModel.Node group = folded.nodes().get("group:mid");
         assertEquals("Middle (2)", group.label());
         assertEquals(2, group.pos().x(), "at its leftmost member");
-        assertEquals(1, group.pos().y(), "at the average row");
+        assertEquals(0, group.pos().y(), "on its lane's top row");
         assertEquals(NodeState.REACHABLE, group.state());
 
         assertEquals(2, folded.edges().size(), "the inner line is gone, the two lines in are one");
@@ -78,5 +78,40 @@ class GroupFoldingTest {
                 node("x", 0, 0, NodeState.UNLOCKED), node("y", 0, 0, NodeState.BLOCKED))));
         assertEquals(NodeState.LOCKED, GroupFolding.state(List.of(
                 node("x", 0, 0, NodeState.UNLOCKED), node("y", 0, 0, NodeState.LOCKED))));
+    }
+
+    @Test
+    void aLaneOfItsOwnShrinksAndWhatIsBelowMovesUp() {
+        // Lane "mid" holds rows 2..4 alone; "end" sits below it on row 6.
+        Map<String, StageGraphModel.Node> nodes = new LinkedHashMap<>();
+        nodes.put("g:start", node("start", 0, 0, NodeState.UNLOCKED));
+        nodes.put("g:a", node("a", 2, 2, NodeState.UNLOCKED));
+        nodes.put("g:b", node("b", 6, 4, NodeState.LOCKED));
+        nodes.put("g:end", node("end", 8, 6, NodeState.LOCKED));
+        StageGraphModel m = StageGraphModel.of(nodes, List.of());
+
+        GroupFolding.Result r = GroupFolding.foldLanes(m, GROUPS, Set.of("mid"), Map.of());
+        assertEquals(2, r.model().nodes().get("group:mid").pos().y());
+        assertEquals(4, r.model().nodes().get("g:end").pos().y(), "two rows given back");
+        assertEquals(2, r.rowShift().get("g:end"));
+        assertEquals(0, r.model().nodes().get("g:start").pos().y());
+        GroupFolding.Card card = r.cards().get("group:mid");
+        assertEquals(2, card.minX());
+        assertEquals(6, card.maxX());
+        assertEquals(1, card.unlocked());
+        assertEquals(2, card.members().size());
+    }
+
+    @Test
+    void aLaneSharedWithOtherStagesKeepsItsHeight() {
+        Map<String, StageGraphModel.Node> nodes = new LinkedHashMap<>();
+        nodes.put("g:a", node("a", 2, 2, NodeState.UNLOCKED));
+        nodes.put("g:x", node("x", 4, 3, NodeState.LOCKED));
+        nodes.put("g:b", node("b", 6, 4, NodeState.LOCKED));
+        nodes.put("g:end", node("end", 8, 6, NodeState.LOCKED));
+        GroupFolding.Result r = GroupFolding.foldLanes(StageGraphModel.of(nodes, List.of()), GROUPS,
+                Set.of("mid"), Map.of());
+        assertEquals(6, r.model().nodes().get("g:end").pos().y());
+        assertTrue(r.rowShift().isEmpty());
     }
 }
