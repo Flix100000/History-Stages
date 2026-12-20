@@ -110,6 +110,14 @@ final class GraphRenderer {
     private Font frameFont;
     /** Caption boxes of this frame, an empty array for a stage without one. */
     private final Map<StageGraphModel.Node, float[]> frameLabelBoxes = new IdentityHashMap<>();
+    // Bundles kept between frames, relative to the pan; see bundles().
+    private EdgeBundles.Result bundleCache;
+    private StageGraphModel bundleCacheModel;
+    private Look.Bundling bundleCacheMode;
+    private float bundleCacheTrunk = Float.NaN;
+    private float bundleCacheZoom = Float.NaN;
+    private float[] bundleCacheRadii;
+    private List<StageGraphModel.Edge> bundleCacheEdges = List.of();
     /** Snapshot of {@code model.nodes()} in insertion (= draw) order, cached for hit testing. */
     private List<Map.Entry<String, StageGraphModel.Node>> drawOrder = List.of();
 
@@ -754,36 +762,77 @@ final class GraphRenderer {
         }
     }
 
-    /** Null while bundling is off. */
+    /**
+     * Null while bundling is off.
+     *
+     * <p>Working the bundles out walks every line and builds maps of them, too much to repeat
+     * every frame on a large pack. It is done relative to the camera's pan and kept: while only
+     * the pan changes (dragging, scrolling), the kept result is just moved along. It is worked
+     * out again when the lines, the zoom, the bundling settings or a stage's size change.
+     */
     private EdgeBundles.Result bundles(List<StageGraphModel.Edge> live, ViewLook l) {
-        if (l.bundleLines() == Look.Bundling.OFF || live.size() < 2) return null;
-        List<String> from = new ArrayList<>(live.size());
-        List<String> to = new ArrayList<>(live.size());
-        for (StageGraphModel.Edge edge : live) {
-            from.add(edge.fromKey());
-            to.add(edge.toKey());
+        if (l.bundleLines() == Look.Bundling.OFF || live.size() < 2) {
+            bundleCache = null;
+            bundleCacheEdges = List.of();
+            return null;
         }
         float trunk = l.bundleLength() * camera.zoom();
-        EdgeBundles.Positions pos = new EdgeBundles.Positions() {
-            @Override
-            public float x(String key) {
-                return camera.screenX(model.nodes().get(key).pos().x());
-            }
-
-            @Override
-            public float y(String key) {
-                return camera.screenY(model.nodes().get(key).pos().y());
-            }
-
-            @Override
-            public float reach(String key) {
-                return nodeRadius(style(model.nodes().get(key))) + trunk;
-            }
-        };
+        // Stage sizes come from styles that the look editor can change without a new model.
+        float[] radii = new float[live.size() * 2];
+        for (int i = 0; i < live.size(); i++) {
+            StageGraphModel.Edge edge = live.get(i);
+            radii[2 * i] = nodeRadius(style(model.nodes().get(edge.fromKey())));
+            radii[2 * i + 1] = nodeRadius(style(model.nodes().get(edge.toKey())));
+        }
         Look.Bundling mode = l.bundleLines();
-        return EdgeBundles.compute(from, to, pos,
-                mode == Look.Bundling.TARGETS || mode == Look.Bundling.BOTH,
-                mode == Look.Bundling.SOURCES || mode == Look.Bundling.BOTH);
+        boolean fresh = bundleCache != null
+                && bundleCacheModel == model
+                && bundleCacheMode == mode
+                && bundleCacheTrunk == trunk
+                && bundleCacheZoom == camera.zoom()
+                && java.util.Arrays.equals(bundleCacheRadii, radii)
+                && bundleCacheEdges.equals(live);
+        if (!fresh) {
+            List<String> from = new ArrayList<>(live.size());
+            List<String> to = new ArrayList<>(live.size());
+            for (StageGraphModel.Edge edge : live) {
+                from.add(edge.fromKey());
+                to.add(edge.toKey());
+            }
+            Map<String, Float> reach = new HashMap<>();
+            for (int i = 0; i < live.size(); i++) {
+                reach.put(live.get(i).fromKey(), radii[2 * i] + trunk);
+                reach.put(live.get(i).toKey(), radii[2 * i + 1] + trunk);
+            }
+            float unit = camera.cellSize() * camera.zoom();
+            // The same rounding as GraphCamera.screenX/Y, without the pan.
+            EdgeBundles.Positions pos = new EdgeBundles.Positions() {
+                @Override
+                public float x(String key) {
+                    return Math.round(model.nodes().get(key).pos().x() * unit);
+                }
+
+                @Override
+                public float y(String key) {
+                    return Math.round(model.nodes().get(key).pos().y() * unit);
+                }
+
+                @Override
+                public float reach(String key) {
+                    return reach.get(key);
+                }
+            };
+            bundleCache = EdgeBundles.compute(from, to, pos,
+                    mode == Look.Bundling.TARGETS || mode == Look.Bundling.BOTH,
+                    mode == Look.Bundling.SOURCES || mode == Look.Bundling.BOTH);
+            bundleCacheModel = model;
+            bundleCacheMode = mode;
+            bundleCacheTrunk = trunk;
+            bundleCacheZoom = camera.zoom();
+            bundleCacheRadii = radii;
+            bundleCacheEdges = List.copyOf(live);
+        }
+        return bundleCache.shifted((float) Math.floor(camera.panX()), (float) Math.floor(camera.panY()));
     }
 
     /**

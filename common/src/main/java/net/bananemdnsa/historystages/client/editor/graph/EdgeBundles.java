@@ -47,6 +47,26 @@ public final class EdgeBundles {
         public boolean endsAtJunction(int edge) {
             return !Float.isNaN(endX[edge]);
         }
+
+        /**
+         * The same bundles moved by ({@code dx}, {@code dy}). Bundling only depends on where the
+         * stages sit relative to each other, so a result worked out once can follow the camera
+         * while it pans instead of being worked out again every frame.
+         */
+        public Result shifted(float dx, float dy) {
+            if (dx == 0f && dy == 0f) return this;
+            List<Trunk> moved = new java.util.ArrayList<>(trunks.size());
+            for (Trunk t : trunks) {
+                moved.add(new Trunk(t.nodeKey(), t.atTarget(), t.jx() + dx, t.jy() + dy, t.members()));
+            }
+            return new Result(shift(startX, dx), shift(startY, dy), shift(endX, dx), shift(endY, dy), moved);
+        }
+
+        private static float[] shift(float[] values, float d) {
+            float[] out = new float[values.length];
+            for (int i = 0; i < values.length; i++) out[i] = values[i] + d; // NaN stays NaN
+            return out;
+        }
     }
 
     private EdgeBundles() {}

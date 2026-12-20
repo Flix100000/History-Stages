@@ -7,6 +7,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EdgeBundlesTest {
@@ -62,5 +63,26 @@ class EdgeBundlesTest {
         EdgeBundles.Result r = EdgeBundles.compute(List.of("a"), List.of("c"), P, true, true);
         assertTrue(r.trunks().isEmpty());
         assertFalse(r.endsAtJunction(0));
+    }
+
+    @Test
+    void aShiftedResultMovesEveryJunctionAndKeepsTheRest() {
+        EdgeBundles.Result r = EdgeBundles.compute(List.of("a", "b", "c"), List.of("c", "c", "d"), P, true, false);
+        EdgeBundles.Result s = r.shifted(10f, -4f);
+
+        for (int i = 0; i < 3; i++) {
+            assertEquals(r.endsAtJunction(i), s.endsAtJunction(i));
+            assertEquals(r.startsAtJunction(i), s.startsAtJunction(i));
+            if (r.endsAtJunction(i)) {
+                assertEquals(r.endX()[i] + 10f, s.endX()[i], 1e-4);
+                assertEquals(r.endY()[i] - 4f, s.endY()[i], 1e-4);
+            }
+        }
+        assertEquals(r.trunks().size(), s.trunks().size());
+        EdgeBundles.Trunk before = r.trunks().get(0), after = s.trunks().get(0);
+        assertEquals(before.jx() + 10f, after.jx(), 1e-4);
+        assertEquals(before.jy() - 4f, after.jy(), 1e-4);
+        assertEquals(before.nodeKey(), after.nodeKey());
+        assertSame(r, r.shifted(0f, 0f));
     }
 }
