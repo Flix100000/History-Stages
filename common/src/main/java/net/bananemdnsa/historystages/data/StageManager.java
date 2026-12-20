@@ -323,13 +323,29 @@ public class StageManager {
         if (globalFrozen && individualFrozen) return;
 
         Map<String, net.bananemdnsa.historystages.data.graph.GraphPos> computed =
-                net.bananemdnsa.historystages.data.graph.GraphAutoLayout.compute(graphPrerequisites());
+                net.bananemdnsa.historystages.data.graph.GraphAutoLayout.compute(graphPrerequisites(), graphGroups());
 
         // Only the positions change; the frozen flags must survive, because filling an unfrozen
         // tree's positions here is exactly what must NOT make it look frozen afterwards.
         if (!globalFrozen) snap = snap.withPositions(false, splitGraphKeys(computed, "g:"));
         if (!individualFrozen) snap = snap.withPositions(true, splitGraphKeys(computed, "i:"));
         net.bananemdnsa.historystages.data.graph.GraphLayoutData.set(snap);
+    }
+
+    /** Graph key to group id, for every stage in a group; the auto layout gives each group its lane. */
+    private static Map<String, String> graphGroups() {
+        net.bananemdnsa.historystages.data.graph.GraphStageData.Snapshot data =
+                net.bananemdnsa.historystages.data.graph.GraphStageData.get();
+        Map<String, String> out = new HashMap<>();
+        for (String id : getStages().keySet()) {
+            String group = data.groupOf(id, false);
+            if (group != null) out.put(graphKey(id, false), group);
+        }
+        for (String id : getIndividualStages().keySet()) {
+            String group = data.groupOf(id, true);
+            if (group != null) out.put(graphKey(id, true), group);
+        }
+        return out;
     }
 
     private static Map<String, net.bananemdnsa.historystages.data.graph.GraphPos> splitGraphKeys(

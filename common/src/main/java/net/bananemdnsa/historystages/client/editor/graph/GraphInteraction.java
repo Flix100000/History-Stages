@@ -92,7 +92,7 @@ final class GraphInteraction {
     }
 
     void select(Collection<String> graphKeys) {
-        selection.addAll(graphKeys);
+        for (String key : graphKeys) if (!GroupFolding.isGroupKey(key)) selection.add(key);
     }
 
     void clearSelection() {
@@ -101,7 +101,7 @@ final class GraphInteraction {
 
     /** Every stage on the map; the unplaced ones in the sidebar are not part of it. */
     void selectAll() {
-        if (model != null) selection.addAll(model.nodes().keySet());
+        if (model != null) select(model.nodes().keySet());
     }
 
     /** True while the mouse is in the middle of something — a pan, a drag or a rubber band. */
@@ -253,6 +253,8 @@ final class GraphInteraction {
         if (button != 0) return false;
 
         String hit = renderer.nodeAt(mx, my);
+        // A folded group is no stage: it cannot be picked or moved, only clicked open.
+        if (GroupFolding.isGroupKey(hit)) return true;
 
         // Ctrl never moves anything: on a node it toggles that node, on empty space it starts a
         // rubber band. Plain left-drag keeps panning, so nothing an author already does changes.
@@ -347,7 +349,9 @@ final class GraphInteraction {
         for (Map.Entry<String, StageGraphModel.Node> e : model.nodes().entrySet()) {
             int cx = camera.screenX(e.getValue().pos().x());
             int cy = camera.screenY(e.getValue().pos().y());
-            if (cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2) selection.add(e.getKey());
+            if (cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2 && !GroupFolding.isGroupKey(e.getKey())) {
+                selection.add(e.getKey());
+            }
         }
     }
 

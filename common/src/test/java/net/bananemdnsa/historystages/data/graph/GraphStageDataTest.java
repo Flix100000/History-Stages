@@ -232,4 +232,62 @@ class GraphStageDataTest {
 
         assertEquals("GRID", after.global().get("a").background.mode);
     }
+
+    @Test
+    void groupsRoundTripAndMembershipSurvivesOtherEdits() {
+        GraphStageData.Group group = new GraphStageData.Group();
+        group.name = "Metal age";
+        group.color = "#335577";
+        GraphStageData.Snapshot snap = GraphStageData.Snapshot.empty()
+                .withGroup("metal_age", group)
+                .withAssignedGroup("bronze", false, "metal_age")
+                .withDescription("bronze", false, "Shiny.")
+                .withHiddenFrom("bronze", false, java.util.List.of("g:stone"));
+
+        assertEquals("metal_age", snap.groupOf("bronze", false));
+        GraphStageData.Snapshot back = GraphStageData.fromJson(GraphStageData.toJson(snap));
+        assertEquals("metal_age", back.groupOf("bronze", false));
+        assertEquals("Metal age", back.groups().get("metal_age").name);
+        assertEquals("#335577", back.groups().get("metal_age").color);
+        assertEquals(1, back.memberCount("metal_age"));
+    }
+
+    @Test
+    void joiningAGroupHandsOutItsPresetOnlyToStagesWithoutOne() {
+        GraphStageData.Preset preset = new GraphStageData.Preset();
+        preset.name = "Boss";
+        GraphStageData.Group group = new GraphStageData.Group();
+        group.name = "Bosses";
+        group.preset = "boss";
+        GraphStageData.Snapshot snap = GraphStageData.Snapshot.empty()
+                .withPreset("boss", preset).withPreset("other", preset)
+                .withGroup("bosses", group)
+                .withAssignedPreset("dragon", false, "other")
+                .withAssignedGroup("dragon", false, "bosses")
+                .withAssignedGroup("wither", false, "bosses");
+
+        assertEquals("other", snap.global().get("dragon").preset);
+        assertEquals("boss", snap.global().get("wither").preset);
+    }
+
+    @Test
+    void deletingAGroupEmptiesItButKeepsTheStages() {
+        GraphStageData.Group group = new GraphStageData.Group();
+        group.name = "Lane";
+        GraphStageData.Snapshot snap = GraphStageData.Snapshot.empty()
+                .withGroup("lane", group)
+                .withAssignedGroup("a", false, "lane")
+                .withAssignedGroup("b", true, "lane")
+                .withDescription("a", false, "Kept.")
+                .withoutGroup("lane");
+
+        assertNull(snap.groupOf("a", false));
+        assertEquals("Kept.", snap.description("a", false));
+        assertFalse(snap.individual().containsKey("b"), "an entry left empty is dropped");
+    }
+
+    @Test
+    void aFileWithoutGroupsIsWrittenWithoutAGroupsSection() {
+        assertFalse(GraphStageData.toJson(GraphStageData.Snapshot.empty()).contains("groups"));
+    }
 }

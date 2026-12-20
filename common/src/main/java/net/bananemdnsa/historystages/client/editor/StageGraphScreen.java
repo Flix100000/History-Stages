@@ -12,12 +12,14 @@ import net.bananemdnsa.historystages.GraphConfig;
 import net.bananemdnsa.historystages.client.cache.ClientIndividualStageCache;
 import net.bananemdnsa.historystages.client.cache.ClientStageCache;
 import net.bananemdnsa.historystages.client.editor.dialog.StageInfoTextScreen;
+import net.bananemdnsa.historystages.client.editor.dialog.StageGroupPickerScreen;
 import net.bananemdnsa.historystages.client.editor.dialog.StylePresetPickerScreen;
 import net.bananemdnsa.historystages.client.editor.graph.CanvasBackgrounds;
 import net.bananemdnsa.historystages.client.editor.graph.EdgeToggleState;
 import net.bananemdnsa.historystages.client.editor.graph.GraphCanvas;
 import net.bananemdnsa.historystages.client.editor.graph.GraphDetailScreen;
 import net.bananemdnsa.historystages.client.editor.graph.GraphKeys;
+import net.bananemdnsa.historystages.client.editor.graph.GroupFolding;
 import net.bananemdnsa.historystages.client.editor.graph.GraphLayoutHistory;
 import net.bananemdnsa.historystages.client.editor.graph.GraphLayoutHistory.Step;
 import net.bananemdnsa.historystages.client.editor.graph.GraphLayoutHistory.TreeState;
@@ -43,6 +45,7 @@ import net.bananemdnsa.historystages.data.graph.GraphStageData;
 import net.bananemdnsa.historystages.client.ClientPacketHandler;
 import net.bananemdnsa.historystages.network.serverbound.RearrangeGraphPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveGraphPositionsPacket;
+import net.bananemdnsa.historystages.network.serverbound.AssignStageGroupPacket;
 import net.bananemdnsa.historystages.network.serverbound.AssignStylePresetPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphStylePacket;
 import net.minecraft.ChatFormatting;
@@ -115,6 +118,7 @@ public class StageGraphScreen extends Screen {
 
     private static final int PRESETS_BUTTON_X = REARRANGE_BUTTON_X + REARRANGE_BUTTON_W + 6;
     private static final int PRESETS_BUTTON_W = 70;
+    private static final int GROUPS_BUTTON_W = 64;
 
     /** Undo, redo and "?" sit right in the top bar, away from Re-arrange on the left. */
     private static final int ICON_BUTTON_W = 18;
@@ -351,6 +355,15 @@ public class StageGraphScreen extends Screen {
                     Component.translatable("editor.historystages.graph.preset.manage"),
                     btn -> this.minecraft.setScreen(new StylePresetsScreen(this)),
                     presetsX, BACK_BUTTON_Y, PRESETS_BUTTON_W, BACK_BUTTON_H));
+            // Beside Presets when that leaves the title clear, else in front of it on the right.
+            int groupsX = presetsX == PRESETS_BUTTON_X
+                    && PRESETS_BUTTON_X + PRESETS_BUTTON_W + 6 + GROUPS_BUTTON_W + 4 <= titleLeft
+                    ? PRESETS_BUTTON_X + PRESETS_BUTTON_W + 6
+                    : (presetsX == PRESETS_BUTTON_X ? iconX : presetsX) - ICON_BUTTON_GAP - GROUPS_BUTTON_W;
+            this.addRenderableWidget(StyledButton.of(
+                    Component.translatable("editor.historystages.graph.group.manage"),
+                    btn -> this.minecraft.setScreen(new StageGroupsScreen(this)),
+                    groupsX, BACK_BUTTON_Y, GROUPS_BUTTON_W, BACK_BUTTON_H));
         }
     }
 
@@ -759,6 +772,12 @@ public class StageGraphScreen extends Screen {
                 () -> this.minecraft.setScreen(new StylePresetPickerScreen(this, targets.size(),
                         presetId -> assignPreset(targets, presetId),
                         () -> this.minecraft.setScreen(new StylePresetsScreen(this)))));
+        contextMenu.addEntry(targets.size() == 1
+                        ? Component.translatable("editor.historystages.graph.context.assign_group").getString()
+                        : Component.translatable("editor.historystages.graph.context.assign_group.many", targets.size()).getString(),
+                () -> this.minecraft.setScreen(new StageGroupPickerScreen(this, targets.size(),
+                        groupId -> assignGroup(targets, groupId),
+                        () -> this.minecraft.setScreen(new StageGroupsScreen(this)))));
         contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.remove").getString(),
                 () -> removeFromGraph(targets));
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -902,6 +921,23 @@ public class StageGraphScreen extends Screen {
         StageGraphConfig.invalidateCache();
     }
 
+    /** Same shape as {@link #assignPreset}; the server lays the map out again and syncs it back. */
+    private void assignGroup(Set<String> graphKeys, String groupId) {
+        List<AssignStageGroupPacket.Target> targets = new ArrayList<>();
+        GraphStageData.Snapshot data = GraphStageData.get();
+        for (String key : graphKeys) {
+            StageGraphModel.Node node = model.nodes().get(key);
+            if (node == null) continue;
+            targets.add(new AssignStageGroupPacket.Target(node.stageId(), node.individual()));
+            data = data.withAssignedGroup(node.stageId(), node.individual(), groupId);
+        }
+        if (targets.isEmpty()) return;
+        ClientPacketHandler.sendToServer(new AssignStageGroupPacket(targets, groupId == null ? "" : groupId));
+        GraphStageData.set(data);
+        StageGraphConfig.invalidateCache();
+        canvas.setModel(model);
+    }
+
     /**
      * Forwards the click to {@link GraphCanvas#mouseClicked}, which arms panning on empty space.
      * Returns false untouched when the click was outside the canvas viewport, so callers never
@@ -910,6 +946,8 @@ public class StageGraphScreen extends Screen {
     private boolean handleCanvasClick(double mouseX, double mouseY, int button) {
         // A click on the minimap only moves the camera; it never opens a stage on release.
         if (canvas.isOverMinimap(mouseX, mouseY)) return canvas.mouseClicked(mouseX, mouseY, button);
+        // Same for a group's name: it folds the group at once, and the release must not undo it.
+        if (canvas.isOverGroupLabel(mouseX, mouseY)) return canvas.mouseClicked(mouseX, mouseY, button);
         if (!canvas.mouseClicked(mouseX, mouseY, button)) return false;
         // Opening deliberately does NOT happen here — see mouseReleased. Opening the detail
         // window on press means grabbing a node to move it throws a modal up over the very area
@@ -964,6 +1002,11 @@ public class StageGraphScreen extends Screen {
             double dy = mouseY - pressY;
             if (dx * dx + dy * dy <= (double) CLICK_SLOP * CLICK_SLOP) {
                 String hit = canvas.nodeAt(mouseX, mouseY);
+                if (GroupFolding.isGroupKey(hit)) {
+                    // A folded group opens up rather than showing a stage.
+                    canvas.toggleGroup(GroupFolding.groupId(hit));
+                    return true;
+                }
                 canvas.highlight(hit);
                 if (hit != null) openDetail(hit);
                 else canvas.clearSelection();

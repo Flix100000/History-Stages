@@ -101,6 +101,11 @@ final class GraphRenderer {
     /** The hovered stage {@link #chain} was worked out for. */
     private String chainFor;
     private Set<String> chain = Set.of();
+    /** Graph key to group id, for every node in a group (a folded group's own node included). */
+    private Map<String, String> groupOfKey = Map.of();
+    /** Group label hit boxes of the last frame: id, x0, y0, x1, y1. */
+    private final List<Object[]> groupLabels = new ArrayList<>();
+    private Set<String> foldedGroups = Set.of();
     /** The font of the frame being drawn; the caption boxes are measured with it. */
     private Font frameFont;
     /** Caption boxes of this frame, an empty array for a stage without one. */
@@ -170,6 +175,15 @@ final class GraphRenderer {
             prereqs.computeIfAbsent(edge.toKey(), k -> new ArrayList<>()).add(edge.fromKey());
         }
         prerequisiteKeys = prereqs;
+        net.bananemdnsa.historystages.data.graph.GraphStageData.Snapshot data =
+                net.bananemdnsa.historystages.data.graph.GraphStageData.get();
+        Map<String, String> groups = new HashMap<>();
+        for (Map.Entry<String, StageGraphModel.Node> e : model.nodes().entrySet()) {
+            String group = GroupFolding.isGroupKey(e.getKey()) ? GroupFolding.groupId(e.getKey())
+                    : data.groupOf(e.getValue().stageId(), e.getValue().individual());
+            if (group != null && data.groups().containsKey(group)) groups.put(e.getKey(), group);
+        }
+        groupOfKey = groups;
         chainFor = null;
         chain = Set.of();
         emptyStages.clear();
@@ -211,6 +225,8 @@ final class GraphRenderer {
             default -> { /* SOLID: the flat fill drawn above is the whole background */ }
         }
         drawCanvasShade(g, right);
+        groupLabels.clear();
+        if (model != null && !groupOfKey.isEmpty()) drawGroupBands(g, font, right);
 
         if (model != null) {
             frameStyles.clear();
@@ -284,7 +300,15 @@ final class GraphRenderer {
     private ResolvedStyle style(StageGraphModel.Node node) {
         ResolvedStyle style = frameStyles.get(node);
         if (style == null) {
-            style = StageGraphConfig.styleFor(node.stageId(), node.individual(), node.state());
+            String group = node.stageId().startsWith("#" + GroupFolding.PREFIX)
+                    ? node.stageId().substring(1 + GroupFolding.PREFIX.length()) : null;
+            if (group != null) {
+                // A folded group looks like its preset, or like any stage without one.
+                var g = net.bananemdnsa.historystages.data.graph.GraphStageData.get().groups().get(group);
+                style = StageGraphConfig.styleForPreset(g == null ? null : g.preset, node.state());
+            } else {
+                style = StageGraphConfig.styleFor(node.stageId(), node.individual(), node.state());
+            }
             frameStyles.put(node, style);
         }
         return style;
@@ -399,6 +423,78 @@ final class GraphRenderer {
             if (y > camera.viewY() + camera.viewH()) break;
             if (y >= camera.viewY()) g.fill(camera.viewX(), y, camera.viewX() + camera.viewW(), y + 1, gridColor);
         }
+    }
+
+    // --- Groups ---------------------------------------------------------------------------------
+
+    /** Alpha of a group's band; faint, it sits under everything. */
+    private static final int BAND_ALPHA = 0x2C;
+    private static final int GROUP_LABEL_COLOR = 0xFFDDDDDD;
+
+    void setFoldedGroups(Set<String> folded) {
+        this.foldedGroups = folded;
+    }
+
+    /**
+     * Each group's lane: a band across the whole map behind the rows its members sit in (only
+     * where the group has a colour), and its name at the left edge, which stays on screen while
+     * the map pans. The name is also the switch that folds the group.
+     */
+    private void drawGroupBands(GuiGraphics g, Font font, int right) {
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
+        Map<String, int[]> rows = new java.util.TreeMap<>();
+        for (Map.Entry<String, StageGraphModel.Node> e : model.nodes().entrySet()) {
+            int x = e.getValue().pos().x(), y = e.getValue().pos().y();
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+            String group = groupOfKey.get(e.getKey());
+            if (group == null) continue;
+            int[] r = rows.computeIfAbsent(group, k -> new int[]{Integer.MAX_VALUE, Integer.MIN_VALUE});
+            r[0] = Math.min(r[0], y);
+            r[1] = Math.max(r[1], y);
+        }
+        var groups = net.bananemdnsa.historystages.data.graph.GraphStageData.get().groups();
+        float half = camera.cellSize() * camera.zoom() / 2f;
+        int left = Math.max(camera.viewX(), Math.round(camera.screenX(minX) - half * 2));
+        int bandRight = Math.min(right, Math.round(camera.screenX(maxX) + half * 2));
+        for (Map.Entry<String, int[]> e : rows.entrySet()) {
+            var group = groups.get(e.getKey());
+            if (group == null) continue;
+            int top = Math.round(camera.screenY(e.getValue()[0]) - half);
+            int bottom = Math.round(camera.screenY(e.getValue()[1]) + half);
+            if (bottom < camera.viewY() || top > camera.viewY() + camera.viewH()) continue;
+            int color = ResolvedStyle.parseColor(group.color, -1);
+            if (group.color != null && color != -1 && bandRight > left) {
+                g.fill(left, top, bandRight, bottom, (BAND_ALPHA << 24) | (color & 0xFFFFFF));
+                g.fill(left, top, bandRight, top + 1, (0x60 << 24) | (color & 0xFFFFFF));
+            }
+            String text = (foldedGroups.contains(e.getKey()) ? "\u25B8 " : "\u25BE ") + group.name;
+            int tx = Math.max(left, camera.viewX()) + 4;
+            int ty = Math.max(top + 3, camera.viewY() + 3);
+            if (ty + 9 > bottom && bottom - top >= 12) ty = bottom - 11;
+            int tw = font.width(text);
+            g.pose().pushPose();
+            // Above the stages and their icons, like the empty marker.
+            g.pose().translate(0, 0, 250);
+            g.fill(tx - 2, ty - 2, tx + tw + 2, ty + 10, 0x90000000);
+            g.drawString(font, text, tx, ty, color == -1 ? GROUP_LABEL_COLOR : 0xFF000000 | brighten(color), false);
+            g.pose().popPose();
+            groupLabels.add(new Object[]{e.getKey(), tx - 2, ty - 2, tx + tw + 2, ty + 10});
+        }
+    }
+
+    /** Halfway to white, so a dark band colour still makes a readable label. */
+    private static int brighten(int rgb) {
+        int r = (rgb >> 16) & 0xFF, gr = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+        return ((r + 255) / 2 << 16) | ((gr + 255) / 2 << 8) | ((b + 255) / 2);
+    }
+
+    /** The group whose label is under the point in the last frame, or null. */
+    String groupLabelAt(double mx, double my) {
+        for (Object[] hit : groupLabels) {
+            if (mx >= (int) hit[1] && mx < (int) hit[3] && my >= (int) hit[2] && my < (int) hit[4]) return (String) hit[0];
+        }
+        return null;
     }
 
     // --- Nodes ----------------------------------------------------------------------------------

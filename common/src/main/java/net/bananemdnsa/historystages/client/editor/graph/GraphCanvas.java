@@ -50,7 +50,13 @@ public final class GraphCanvas {
     private final GraphInteraction interaction;
     private final GraphMinimap minimap;
 
+    /** What the canvas shows: {@link #fullModel} with the folded groups folded. */
     private StageGraphModel model;
+    private StageGraphModel fullModel;
+    /** Groups folded into one node right now; starts from each group's own setting. */
+    private final Set<String> folded = new java.util.HashSet<>();
+    /** Groups seen so far, so a group's "opens folded" applies once and not after every sync. */
+    private final Set<String> seenGroups = new java.util.HashSet<>();
     /** Graph key of the node the highlight ring is drawn around, set by {@link #focusOn}. */
     private String focusedKey;
     private ResolvedCanvasBackground background;
@@ -108,6 +114,11 @@ public final class GraphCanvas {
         camera.resetZoom(model);
     }
 
+    /** Whether the point lies on a group's name, which folds the group when clicked. */
+    public boolean isOverGroupLabel(double mx, double my) {
+        return renderer.groupLabelAt(mx, my) != null;
+    }
+
     /** Whether the point lies on the minimap. */
     public boolean isOverMinimap(double mx, double my) {
         return minimap.contains(mx, my);
@@ -137,9 +148,51 @@ public final class GraphCanvas {
     }
 
     public void setModel(StageGraphModel model) {
-        this.model = model;
+        this.fullModel = model;
+        var groups = net.bananemdnsa.historystages.data.graph.GraphStageData.get().groups();
+        for (var e : groups.entrySet()) {
+            if (seenGroups.add(e.getKey()) && e.getValue().startsCollapsed()) folded.add(e.getKey());
+        }
+        folded.retainAll(groups.keySet());
+        refold();
+    }
+
+    /** Rebuilds what is shown from the full model and the folded groups. */
+    private void refold() {
+        var data = net.bananemdnsa.historystages.data.graph.GraphStageData.get();
+        Map<String, String> groupOf = new java.util.HashMap<>();
+        Map<String, String> labels = new java.util.HashMap<>();
+        Map<String, Integer> counts = new java.util.HashMap<>();
+        if (!folded.isEmpty()) {
+            for (Map.Entry<String, StageGraphModel.Node> e : fullModel.nodes().entrySet()) {
+                String group = data.groupOf(e.getValue().stageId(), e.getValue().individual());
+                if (group == null) continue;
+                groupOf.put(e.getKey(), group);
+                counts.merge(group, 1, Integer::sum);
+            }
+            for (var e : data.groups().entrySet()) {
+                labels.put(e.getKey(), net.minecraft.network.chat.Component.translatable(
+                        "editor.historystages.graph.group.folded", e.getValue().name,
+                        counts.getOrDefault(e.getKey(), 0)).getString());
+            }
+        }
+        this.model = GroupFolding.fold(fullModel, groupOf, folded, labels);
+        renderer.setFoldedGroups(Set.copyOf(folded));
         renderer.setModel(model);
         interaction.setModel(model);
+    }
+
+    /** Folds a group into one node, or unfolds it. */
+    public void toggleGroup(String groupId) {
+        if (!folded.remove(groupId)) folded.add(groupId);
+        refold();
+    }
+
+    /** The group of a folded group's node, or of a group label, under the point; null if none. */
+    public String groupAt(double mx, double my) {
+        String label = renderer.groupLabelAt(mx, my);
+        if (label != null) return label;
+        return GroupFolding.groupId(nodeAt(mx, my));
     }
 
     public void setBounds(int x, int y, int width, int height) {
@@ -206,6 +259,13 @@ public final class GraphCanvas {
     /** Centres the viewport on {@code graphKey} at the current zoom, and highlights it. */
     public void focusOn(String graphKey) {
         if (model == null) return;
+        if (!model.nodes().containsKey(graphKey) && fullModel.nodes().containsKey(graphKey)) {
+            // Hidden in a folded group: open the group to show it.
+            StageGraphModel.Node member = fullModel.nodes().get(graphKey);
+            String group = net.bananemdnsa.historystages.data.graph.GraphStageData.get()
+                    .groupOf(member.stageId(), member.individual());
+            if (group != null && folded.remove(group)) refold();
+        }
         StageGraphModel.Node node = model.nodes().get(graphKey);
         if (node == null) return;
         focusedKey = graphKey;
@@ -247,6 +307,11 @@ public final class GraphCanvas {
 
     public boolean mouseClicked(double mx, double my, int button) {
         if (minimap.mouseClicked(mx, my, button, model)) return true;
+        String label = button == 0 ? renderer.groupLabelAt(mx, my) : null;
+        if (label != null) {
+            toggleGroup(label);
+            return true;
+        }
         return interaction.mouseClicked(mx, my, button);
     }
 

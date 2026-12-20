@@ -45,21 +45,44 @@ public final class GraphAutoLayout {
      * @return one position per key of {@code prerequisites}
      */
     public static Map<String, GraphPos> compute(Map<String, Set<String>> prerequisites) {
+        return compute(prerequisites, Map.of());
+    }
+
+    /**
+     * As {@link #compute(Map)}, with every group in a lane of its own: its members take a band of
+     * rows nobody else uses, the groups stacked in order of their ids above everything ungrouped.
+     * Columns still come from the whole graph, so no line points backwards because of a lane.
+     *
+     * @param groups node id → group id, for the nodes that belong to a group
+     */
+    public static Map<String, GraphPos> compute(Map<String, Set<String>> prerequisites, Map<String, String> groups) {
         Map<String, Set<String>> prereq = sanitize(prerequisites);
         Map<String, Set<String>> dependents = invert(prereq);
+
+        Map<String, Set<String>> lanes = new TreeMap<>();
+        for (Map.Entry<String, String> e : groups.entrySet()) {
+            if (prereq.containsKey(e.getKey()) && e.getValue() != null) {
+                lanes.computeIfAbsent(e.getValue(), k -> new TreeSet<>()).add(e.getKey());
+            }
+        }
 
         List<String> islands = new ArrayList<>();
         Set<String> connected = new TreeSet<>();
         for (String id : new TreeSet<>(prereq.keySet())) {
+            if (groups.containsKey(id) && groups.get(id) != null) continue;
             if (prereq.get(id).isEmpty() && dependents.get(id).isEmpty()) islands.add(id);
             else connected.add(id);
         }
 
-        Map<String, Integer> layer = pullSourcesForward(
-                assignLayers(connected, prereq), connected, prereq, dependents);
+        Set<String> all = new TreeSet<>(prereq.keySet());
+        Map<String, Integer> layer = pullSourcesForward(assignLayers(all, prereq), all, prereq, dependents);
 
         Map<String, GraphPos> out = new HashMap<>();
         int yCursor = 0;
+        for (Set<String> lane : lanes.values()) {
+            int height = placeComponent(lane, layer, prereq, dependents, yCursor, out);
+            yCursor += height + COMPONENT_GAP;
+        }
         for (Set<String> component : components(connected, prereq, dependents)) {
             int height = placeComponent(component, layer, prereq, dependents, yCursor, out);
             yCursor += height + COMPONENT_GAP;

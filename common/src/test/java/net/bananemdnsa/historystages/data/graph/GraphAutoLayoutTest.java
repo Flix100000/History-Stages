@@ -158,4 +158,29 @@ class GraphAutoLayoutTest {
         assertEquals(0, GraphAutoLayout.layers(g).get("copper"),
                 "the unlock-background depth must not move because of a display tweak");
     }
+
+    @Test
+    void eachGroupGetsRowsOfItsOwn() {
+        // a -> b -> c, a -> d -> e; b and d in "metal", e in "magic", c ungrouped.
+        Map<String, Set<String>> g = graph("b", "a", "c", "b", "d", "a", "e", "d");
+        Map<String, GraphPos> pos = GraphAutoLayout.compute(g, Map.of("b", "metal", "d", "metal", "e", "magic"));
+
+        Set<Integer> metalRows = Set.of(pos.get("b").y(), pos.get("d").y());
+        int magicRow = pos.get("e").y();
+        assertFalse(metalRows.contains(magicRow));
+        for (String other : new String[]{"a", "c"}) {
+            assertFalse(metalRows.contains(pos.get(other).y()), other + " shares a row with metal");
+            assertNotEquals(magicRow, pos.get(other).y(), other + " shares a row with magic");
+        }
+        // Columns still follow the whole graph: no line points backwards.
+        assertTrue(pos.get("b").x() > pos.get("a").x());
+        assertTrue(pos.get("c").x() > pos.get("b").x());
+        assertTrue(pos.get("e").x() > pos.get("d").x());
+    }
+
+    @Test
+    void noGroupsLaysOutExactlyAsBefore() {
+        Map<String, Set<String>> g = graph("b", "a", "c", "b", "d", "a");
+        assertEquals(GraphAutoLayout.compute(g), GraphAutoLayout.compute(g, Map.of()));
+    }
 }

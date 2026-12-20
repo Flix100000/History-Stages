@@ -66,9 +66,12 @@ public final class GraphStageData {
          * only, so one line has exactly one place to be switched off. May be null.
          */
         public List<String> hiddenFrom;
+        /** Id of the {@link Group} this stage belongs to. May be null. */
+        public String group;
 
         public boolean isEmpty() {
             return (description == null || description.isBlank())
+                    && group == null
                     && (hiddenFrom == null || hiddenFrom.isEmpty())
                     && preset == null
                     && (style == null || style.isEmpty())
@@ -157,16 +160,134 @@ public final class GraphStageData {
         }
     }
 
-    /** Immutable entry maps, one per stage tree, plus the presets both trees share. */
+    /**
+     * A named set of stages: a lane on the map. The auto layout keeps its members in rows of
+     * their own, the graph can draw a band behind them, and the view can fold them into one node.
+     * Stages point at a group by id, as they do at a preset, so renaming touches no stage.
+     */
+    public static class Group {
+        public String name;
+        /** Band colour behind the members, #RRGGBB; null draws no band. */
+        public String color;
+        /** Preset a stage gets when it joins the group without one of its own. May be null. */
+        public String preset;
+        /** Whether the graph opens with the group folded into one node. Null = no. */
+        public Boolean collapsed;
+
+        public Group copy() {
+            Group out = new Group();
+            out.name = name;
+            out.color = color;
+            out.preset = preset;
+            out.collapsed = collapsed;
+            return out;
+        }
+
+        public boolean startsCollapsed() {
+            return Boolean.TRUE.equals(collapsed);
+        }
+    }
+
+    /** Immutable entry maps, one per stage tree, plus the presets and groups both trees share. */
     public record Snapshot(Map<String, Entry> global, Map<String, Entry> individual,
-                           Map<String, Preset> presets) {
+                           Map<String, Preset> presets, Map<String, Group> groups) {
+
+        public Snapshot(Map<String, Entry> global, Map<String, Entry> individual, Map<String, Preset> presets) {
+            this(global, individual, presets, Map.of());
+        }
 
         public static Snapshot empty() {
-            return new Snapshot(Map.of(), Map.of(), Map.of());
+            return new Snapshot(Map.of(), Map.of(), Map.of(), Map.of());
         }
 
         private Snapshot withTree(boolean individual, Map<String, Entry> tree) {
-            return individual ? new Snapshot(global, tree, presets) : new Snapshot(tree, this.individual, presets);
+            return individual ? new Snapshot(global, tree, presets, groups) : new Snapshot(tree, this.individual, presets, groups);
+        }
+
+        /** Id of the group a stage belongs to, or null. */
+        public String groupOf(String stageId, boolean individual) {
+            Entry entry = tree(individual).get(stageId);
+            return entry == null || entry.group == null || !groups.containsKey(entry.group) ? null : entry.group;
+        }
+
+        /** Groups ordered by name, case-insensitively — the order every list shows them in. */
+        public List<Map.Entry<String, Group>> groupsByName() {
+            List<Map.Entry<String, Group>> out = new ArrayList<>(groups.entrySet());
+            out.sort(Comparator.comparing(e -> e.getValue().name == null
+                    ? "" : e.getValue().name.toLowerCase(Locale.ROOT)));
+            return out;
+        }
+
+        /** True when another group already has this name, ignoring case and outer spaces. */
+        public boolean groupNameTaken(String name, String exceptId) {
+            String wanted = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+            for (Map.Entry<String, Group> e : groups.entrySet()) {
+                if (e.getKey().equals(exceptId)) continue;
+                String other = e.getValue().name == null ? "" : e.getValue().name.trim().toLowerCase(Locale.ROOT);
+                if (other.equals(wanted)) return true;
+            }
+            return false;
+        }
+
+        /** How many stages, in both trees, belong to this group. */
+        public int memberCount(String groupId) {
+            int count = 0;
+            for (Entry entry : global.values()) if (groupId.equals(entry.group)) count++;
+            for (Entry entry : individual.values()) if (groupId.equals(entry.group)) count++;
+            return count;
+        }
+
+        /** Adds or replaces one group; its members are untouched. */
+        public Snapshot withGroup(String groupId, Group group) {
+            Map<String, Group> copy = new LinkedHashMap<>(groups);
+            copy.put(groupId, group.copy());
+            return new Snapshot(global, individual, presets, copy);
+        }
+
+        /** Drops a group and every membership in it; the stages keep everything else. */
+        public Snapshot withoutGroup(String groupId) {
+            Map<String, Group> copy = new LinkedHashMap<>(groups);
+            copy.remove(groupId);
+            return new Snapshot(leave(global, groupId), leave(individual, groupId), presets, copy);
+        }
+
+        private static Map<String, Entry> leave(Map<String, Entry> tree, String groupId) {
+            Map<String, Entry> out = new LinkedHashMap<>();
+            for (Map.Entry<String, Entry> e : tree.entrySet()) {
+                Entry entry = e.getValue();
+                if (groupId.equals(entry.group)) {
+                    Entry updated = withGroupId(entry, null);
+                    if (!updated.isEmpty()) out.put(e.getKey(), updated);
+                } else {
+                    out.put(e.getKey(), entry);
+                }
+            }
+            return out;
+        }
+
+        /**
+         * Puts one stage into a group, or into none with {@code groupId == null}. A stage joining
+         * a group with a preset, and having no preset of its own yet, gets the group's.
+         */
+        public Snapshot withAssignedGroup(String stageId, boolean individual, String groupId) {
+            Map<String, Entry> copy = new LinkedHashMap<>(tree(individual));
+            Entry existing = copy.get(stageId);
+            Entry updated = withGroupId(existing == null ? new Entry() : existing, groupId);
+            Group group = groupId == null ? null : groups.get(groupId);
+            if (group != null && updated.preset == null && group.preset != null && presets.containsKey(group.preset)) {
+                updated.preset = group.preset;
+            }
+            if (updated.isEmpty()) copy.remove(stageId);
+            else copy.put(stageId, updated);
+            return withTree(individual, copy);
+        }
+
+        private static Entry withGroupId(Entry entry, String groupId) {
+            Entry out = entry.copyStyles();
+            out.description = entry.description;
+            out.hiddenFrom = entry.hiddenFrom;
+            out.group = groupId;
+            return out;
         }
 
         public Map<String, Entry> tree(boolean individual) {
@@ -244,7 +365,7 @@ public final class GraphStageData {
         public Snapshot withPreset(String presetId, Preset preset) {
             Map<String, Preset> copy = new LinkedHashMap<>(presets);
             copy.put(presetId, preset.copy());
-            return new Snapshot(global, individual, copy);
+            return new Snapshot(global, individual, copy, groups);
         }
 
         /**
@@ -254,7 +375,16 @@ public final class GraphStageData {
         public Snapshot withoutPreset(String presetId) {
             Map<String, Preset> copy = new LinkedHashMap<>(presets);
             copy.remove(presetId);
-            return new Snapshot(unlink(global, presetId), unlink(individual, presetId), copy);
+            Map<String, Group> groupCopy = new LinkedHashMap<>();
+            for (Map.Entry<String, Group> e : groups.entrySet()) {
+                Group g = e.getValue();
+                if (presetId.equals(g.preset)) {
+                    g = g.copy();
+                    g.preset = null;
+                }
+                groupCopy.put(e.getKey(), g);
+            }
+            return new Snapshot(unlink(global, presetId), unlink(individual, presetId), copy, groupCopy);
         }
 
         private static Map<String, Entry> unlink(Map<String, Entry> tree, String presetId) {
@@ -285,6 +415,7 @@ public final class GraphStageData {
             Entry out = entry.copyStyles();
             out.description = entry.description;
             out.hiddenFrom = entry.hiddenFrom;
+            out.group = entry.group;
             out.preset = presetId;
             return out;
         }
@@ -306,6 +437,7 @@ public final class GraphStageData {
             updated.background = existing == null ? null : existing.background;
             updated.preset = existing == null ? null : existing.preset;
             updated.hiddenFrom = existing == null ? null : existing.hiddenFrom;
+            updated.group = existing == null ? null : existing.group;
 
             if (updated.isEmpty()) {
                 copy.remove(stageId);
@@ -335,6 +467,7 @@ public final class GraphStageData {
                     || source.background.isEmpty() ? null : source.background.copy();
             updated.preset = source == null ? null : source.preset;
             updated.hiddenFrom = existing == null ? null : existing.hiddenFrom;
+            updated.group = existing == null ? null : existing.group;
 
             if (updated.isEmpty()) {
                 copy.remove(stageId);
@@ -351,6 +484,7 @@ public final class GraphStageData {
             Entry existing = copy.get(stageId);
             Entry updated = existing == null ? new Entry() : existing.copyStyles();
             updated.description = existing == null ? null : existing.description;
+            updated.group = existing == null ? null : existing.group;
             List<String> clean = sanitizeHiddenFrom(keys);
             updated.hiddenFrom = clean.isEmpty() ? null : clean;
 
@@ -381,7 +515,7 @@ public final class GraphStageData {
             JsonElement root = JsonParser.parseString(json);
             if (root == null || !root.isJsonObject()) return Snapshot.empty();
             JsonObject obj = root.getAsJsonObject();
-            return new Snapshot(section(obj, "global"), section(obj, "individual"), presets(obj));
+            return new Snapshot(section(obj, "global"), section(obj, "individual"), presets(obj), groups(obj));
         } catch (Exception e) {
             // A hand-edited file with a typo must not take the graph down; the author sees no
             // descriptions/styles for now and can fix the file.
@@ -426,6 +560,23 @@ public final class GraphStageData {
         return out;
     }
 
+    private static Map<String, Group> groups(JsonObject root) {
+        Map<String, Group> out = new LinkedHashMap<>();
+        if (!root.has("groups") || !root.get("groups").isJsonObject()) return out;
+        for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("groups").entrySet()) {
+            try {
+                Group group = GSON.fromJson(e.getValue(), Group.class);
+                if (group == null) continue;
+                if (group.name == null || group.name.isBlank()) group.name = e.getKey();
+                if (group.color != null && group.color.isBlank()) group.color = null;
+                out.put(e.getKey(), group);
+            } catch (Exception ex) {
+                // Skip one malformed group; the rest of the file must still load.
+            }
+        }
+        return out;
+    }
+
     /** One stage's complete new list of hidden incoming lines. */
     public record HiddenEdges(String stageId, boolean individual, List<String> keys) {}
 
@@ -455,9 +606,18 @@ public final class GraphStageData {
      * numbered on a collision. Never changes afterwards, so renaming touches no stage.
      */
     public static String newPresetId(String name, Collection<String> taken) {
+        return newId(name, "preset", taken);
+    }
+
+    /** A new group's id, made from its name the same way as a preset's. */
+    public static String newGroupId(String name, Collection<String> taken) {
+        return newId(name, "group", taken);
+    }
+
+    private static String newId(String name, String fallback, Collection<String> taken) {
         String base = (name == null ? "" : name).trim().toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", "_").replaceAll("^_+|_+$", "");
-        if (base.isEmpty()) base = "preset";
+        if (base.isEmpty()) base = fallback;
         if (!taken.contains(base)) return base;
         int n = 2;
         while (taken.contains(base + "_" + n)) n++;
@@ -472,6 +632,11 @@ public final class GraphStageData {
             presets.add(e.getKey(), GSON.toJsonTree(e.getValue()));
         }
         root.add("presets", presets);
+        JsonObject groups = new JsonObject();
+        for (Map.Entry<String, Group> e : new TreeMap<>(snapshot.groups()).entrySet()) {
+            groups.add(e.getKey(), GSON.toJsonTree(e.getValue()));
+        }
+        if (!snapshot.groups().isEmpty()) root.add("groups", groups);
         root.add("global", writeSection(snapshot.global()));
         root.add("individual", writeSection(snapshot.individual()));
         return GSON.toJson(root);
@@ -491,6 +656,7 @@ public final class GraphStageData {
             // The wire form carries styles only. A description arriving here would be a client
             // writing a field this packet has no permission story for.
             entry.description = null;
+            entry.group = null;
             return entry;
         } catch (Exception e) {
             DebugLogger.error("Stage Graph", "Could not parse a style override: " + e.getMessage());
