@@ -476,6 +476,7 @@ public class StageGraphScreen extends Screen {
             placeRegions(sidebar.advanceWidth());
         }
 
+        canvas.avoidForMinimap(legend != null ? legend.lastBox() : null);
         canvas.render(g, this.font, mouseX, mouseY, partialTick);
         if (sidebar != null) {
             sidebar.setDraggingFromTray(canvas.draggedUnplaced());

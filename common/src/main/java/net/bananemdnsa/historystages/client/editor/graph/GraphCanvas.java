@@ -119,6 +119,11 @@ public final class GraphCanvas {
         return renderer.groupLabelAt(mx, my) != null;
     }
 
+    /** The legend's box as last drawn ({x, y, w, h}), or null; the minimap keeps clear of it. */
+    public void avoidForMinimap(int[] box) {
+        minimap.avoid(box);
+    }
+
     /** Whether the point lies on the minimap. */
     public boolean isOverMinimap(double mx, double my) {
         return minimap.contains(mx, my);
@@ -234,7 +239,7 @@ public final class GraphCanvas {
         int mapMouseY = overMap ? Integer.MIN_VALUE / 2 : mouseY;
         renderer.renderMap(g, font, bg, mapMouseX, mapMouseY, focusedKey, interaction.selection(),
                 () -> interaction.renderInMap(g, mouseX, mouseY));
-        minimap.render(g, model, renderer.viewLook());
+        minimap.render(g, font, model, renderer.viewLook(), mouseX, mouseY);
         interaction.renderOverlay(g, font, mouseX, mouseY);
     }
 

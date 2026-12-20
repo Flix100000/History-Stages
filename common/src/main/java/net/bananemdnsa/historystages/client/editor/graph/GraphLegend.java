@@ -289,6 +289,17 @@ public final class GraphLegend {
         return PAD * 2 + SUB_H * 2 + ROW_H * (nodeRows + edgeRows) + 4;
     }
 
+    /** Screen box ({x, y, w, h}) of the legend as last drawn, header and open body; null before the first frame. */
+    public int[] lastBox() {
+        if (boundsWidth <= 0 || boundsHeight <= 0 || lastCurW <= 0) return null;
+        float s = scale();
+        int body = expanded ? lastBodyH : 0;
+        int top = atTop() ? lastHy : lastHy - body;
+        int x0 = screenX(lastLx, anchorX(), s), x1 = screenX(lastLx + lastCurW, anchorX(), s);
+        int y0 = screenY(top, anchorY(), s), y1 = screenY(top + HEADER_H + body, anchorY(), s);
+        return new int[]{x0, y0, x1 - x0, y1 - y0};
+    }
+
     /** True over the legend as last drawn, header and open body. */
     public boolean containsPoint(double mx, double my) {
         if (boundsWidth <= 0 || boundsHeight <= 0) return false;

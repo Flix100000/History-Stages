@@ -76,7 +76,7 @@ public final class LookSchema {
             num("canvas", "lodIcons", 0, 0, 400),
             bool("minimap", "minimap", false),
             en("minimap", "minimapCorner", Look.MapCorner.TOP_RIGHT),
-            num("minimap", "minimapSize", 110, 60, 240),
+            num("minimap", "minimapSize", 140, 60, 240),
             en("lines", "hoverLines", Look.HoverLines.HIGHLIGHT),
             bool("lines", "lineShadow", false),
             en("lines", "lineColors", Look.LineColors.STATE),

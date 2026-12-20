@@ -680,6 +680,11 @@ final class GraphRenderer {
     }
 
     /** Dot colour of a stage on the minimap: its border colour, which carries its state. */
+    /** The group the stage at {@code graphKey} belongs to, or null. */
+    String groupOf(String graphKey) {
+        return groupOfKey.get(graphKey);
+    }
+
     int minimapColor(StageGraphModel.Node node) {
         return 0xFF000000 | style(node).border();
     }
