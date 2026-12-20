@@ -523,15 +523,29 @@ public class StageStyleScreen extends Screen {
         syncRowsIntoBuffer();
 
         switchRects.clear();
-        int total = Math.min(SWITCH_BAR_MAX_W, this.width - 40);
+        // Each tab as wide as its label plus padding, the room left over shared out evenly; a
+        // German "Freigeschaltet" does not fit an equal sixth of the bar.
         List<String> tabs = tabs();
         int gap = presetMode() ? 0 : BACKGROUND_TAB_GAP;
-        int each = (total - SWITCH_GAP * (tabs.size() - 1) - gap) / tabs.size();
-        int x = this.width / 2 - total / 2;
-        for (String option : tabs) {
-            if (TAB_BACKGROUND.equals(option)) x += BACKGROUND_TAB_GAP;
-            switchRects.put(option, new int[]{x, tabY(), each});
-            x += each + SWITCH_GAP;
+        int gaps = SWITCH_GAP * (tabs.size() - 1) + gap;
+        int[] widths = new int[tabs.size()];
+        int natural = 0;
+        for (int i = 0; i < tabs.size(); i++) {
+            widths[i] = this.font.width(tabLabel(tabs.get(i))) + 12;
+            natural += widths[i];
+        }
+        int total = Math.min(this.width - 40, Math.max(SWITCH_BAR_MAX_W, natural + gaps));
+        int extra = total - gaps - natural;
+        for (int i = 0; i < widths.length; i++) {
+            widths[i] += extra >= 0 ? extra / widths.length : Math.round(extra * widths[i] / (float) natural);
+        }
+        int used = gaps;
+        for (int w : widths) used += w;
+        int x = this.width / 2 - used / 2;
+        for (int i = 0; i < tabs.size(); i++) {
+            if (TAB_BACKGROUND.equals(tabs.get(i))) x += BACKGROUND_TAB_GAP;
+            switchRects.put(tabs.get(i), new int[]{x, tabY(), widths[i]});
+            x += widths[i] + SWITCH_GAP;
         }
 
         rows.setLabelColumnWidth(LABEL_COLUMN_W);
@@ -588,8 +602,11 @@ public class StageStyleScreen extends Screen {
                     refreshPresetButtons();
                 });
 
-        int editW = 90;
-        int saveAsW = 110;
+        // Wide enough for their labels: "Als Vorlage speichern" ran over its neighbour at 110.
+        int editW = Math.max(90, this.font.width(
+                Component.translatable("editor.historystages.graph.preset.edit")) + 14);
+        int saveAsW = Math.max(110, this.font.width(
+                Component.translatable("editor.historystages.graph.preset.save_as")) + 14);
         int total = labelW + 6 + presetDropdown.getWidth() + 4 + editW + 4 + saveAsW;
         int x = this.width / 2 - total / 2;
         presetLabelX = x;
@@ -834,6 +851,12 @@ public class StageStyleScreen extends Screen {
                 mouseX, mouseY, this.width, this.height);
     }
 
+    private String tabLabel(String option) {
+        return Component.translatable(TAB_ALL.equals(option) || TAB_BACKGROUND.equals(option)
+                ? "editor.historystages.graph.style.tab." + option
+                : "editor.historystages.config.graph.style.state." + option).getString();
+    }
+
     private void renderTabs(GuiGraphics g, int mouseX, int mouseY) {
         for (String option : tabs()) {
             int[] r = switchRects.get(option);
@@ -849,9 +872,10 @@ public class StageStyleScreen extends Screen {
             if (active) {
                 g.fill(r[0], r[1] + SWITCH_H - 2, r[0] + r[2], r[1] + SWITCH_H, 0xFFFFCC00);
             }
-            String label = Component.translatable(TAB_ALL.equals(option) || TAB_BACKGROUND.equals(option)
-                    ? "editor.historystages.graph.style.tab." + option
-                    : "editor.historystages.config.graph.style.state." + option).getString();
+            String label = tabLabel(option);
+            if (this.font.width(label) > r[2] - 4) {
+                label = this.font.plainSubstrByWidth(label, r[2] - 4 - this.font.width("…")) + "…";
+            }
             g.drawCenteredString(this.font, label, r[0] + r[2] / 2, r[1] + 4,
                     active ? 0xFFFFFF : Fade.mix(0xFF999999, 0xFFDDDDDD, hp));
         }
