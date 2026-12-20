@@ -27,6 +27,7 @@ public final class LookKeys {
         MOVED.put("canvas.animations", "canvas");
         MOVED.put("canvas.pulseReachable", "canvas");
         MOVED.put("edges.colorMet", "lines");
+        MOVED.put("edges.colorNext", "lines");
         MOVED.put("edges.colorOpen", "lines");
         MOVED.put("edges.width", "lines");
         MOVED.put("edges.styleMet", "lines");

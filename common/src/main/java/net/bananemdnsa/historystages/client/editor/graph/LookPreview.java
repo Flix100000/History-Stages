@@ -25,6 +25,10 @@ public final class LookPreview {
     private static final int SAMPLE_BUTTON_W = 46;
 
     private final StageGraphModel model = sampleModel();
+    private final StageGraphModel linesModel = linesModel();
+    private GraphCanvas linesCanvas;
+    private int linesFitW = -1;
+    private int linesFitH = -1;
     private GraphCanvas canvas;
     private GraphSidebar sidebar;
     private GraphLegend legend;
@@ -47,6 +51,63 @@ public final class LookPreview {
                 new StageGraphModel.Edge("look_sample:c", "look_sample:d", false, false),
                 new StageGraphModel.Edge("look_sample:c", "look_sample:e", false, true));
         return StageGraphModel.of(nodes, edges);
+    }
+
+    /**
+     * For the lines tab: something done, the next steps, lines further ahead, two lines that
+     * meet (bundling), an OR pair (dashed) and one long line (shortening).
+     */
+    private static StageGraphModel linesModel() {
+        Map<String, StageGraphModel.Node> nodes = new LinkedHashMap<>();
+        String k = "editor.historystages.look.sample.lines.";
+        node(nodes, "fire", 0, 0, NodeState.UNLOCKED, k + "fire");
+        node(nodes, "hunt", 1, 0, NodeState.UNLOCKED, k + "hunt");
+        node(nodes, "tools", 1, 1, NodeState.UNLOCKED, k + "tools");
+        node(nodes, "copper", 2, 1, NodeState.UNLOCKED, k + "copper");
+        node(nodes, "wheel", 3, 1, NodeState.REACHABLE, k + "wheel");
+        node(nodes, "tin", 3, 2, NodeState.REACHABLE, k + "tin");
+        node(nodes, "bronze", 4, 1, NodeState.LOCKED, k + "bronze");
+        node(nodes, "trade", 4, 2, NodeState.LOCKED, k + "trade");
+        node(nodes, "castle", 5, 0, NodeState.LOCKED, k + "castle");
+        List<StageGraphModel.Edge> edges = List.of(
+                edge("fire", "hunt", true, false),
+                edge("fire", "tools", true, false),
+                edge("tools", "copper", true, false),
+                edge("copper", "wheel", true, false),
+                edge("copper", "tin", true, false),
+                edge("wheel", "bronze", false, false),
+                edge("tin", "bronze", false, false),
+                edge("wheel", "trade", false, true),
+                edge("tin", "trade", false, true),
+                edge("hunt", "castle", true, false));
+        return StageGraphModel.of(nodes, edges);
+    }
+
+    private static StageGraphModel.Edge edge(String from, String to, boolean met, boolean or) {
+        return new StageGraphModel.Edge("look_sample:" + from, "look_sample:" + to, met, or);
+    }
+
+    /**
+     * The lines tab's own preview: only the map, as large as the panel, drawn with the line
+     * settings being edited. No minimap, sidebar or legend to cover the lines.
+     */
+    public void renderLines(GuiGraphics g, Font font, ViewLook look, EdgeSettings edges,
+                            int x, int y, int w, int h, int mouseX, int mouseY, float partialTick) {
+        if (linesCanvas == null) {
+            linesCanvas = new GraphCanvas(linesModel, x, y, w, h, false);
+            linesCanvas.hideMinimap();
+        }
+        linesCanvas.setLook(look);
+        linesCanvas.setEdgeOverride(edges);
+        linesCanvas.setBounds(x, y, w, h);
+        if (w != linesFitW || h != linesFitH) {
+            linesCanvas.fitToContent();
+            linesFitW = w;
+            linesFitH = h;
+        }
+        g.enableScissor(x, y, x + w, y + h);
+        linesCanvas.render(g, font, mouseX, mouseY, partialTick);
+        g.disableScissor();
     }
 
     private static void node(Map<String, StageGraphModel.Node> nodes, String id, int x, int y,

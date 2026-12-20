@@ -58,9 +58,22 @@ class EdgeFocusTest {
         assertEquals(java.util.Set.of("g:a", "g:b", "g:c", "g:d"), chain);
         assertEquals(1f, EdgeFocus.alpha("g:a", "g:c", "g:d", Look.HoverLines.CHAIN, chain));
         assertTrue(EdgeFocus.touches("g:b", "g:c", "g:d", Look.HoverLines.CHAIN, chain));
-        assertEquals(EdgeFocus.FADED, EdgeFocus.alpha("g:a", "g:x", "g:d", Look.HoverLines.CHAIN, chain));
+        assertEquals(EdgeFocus.CHAIN_FADED, EdgeFocus.alpha("g:a", "g:x", "g:d", Look.HoverLines.CHAIN, chain));
         // Outgoing lines of the hovered stage stay bright as in HIGHLIGHT.
         assertEquals(1f, EdgeFocus.alpha("g:d", "g:e", "g:d", Look.HoverLines.CHAIN, chain));
+    }
+
+    @Test
+    void chainAlsoKeepsEverythingThatNeedsTheStageBright() {
+        java.util.Map<String, java.util.List<String>> dependents = java.util.Map.of(
+                "g:d", java.util.List.of("g:e"),
+                "g:e", java.util.List.of("g:f"));
+        java.util.Set<String> down = EdgeFocus.dependents("g:d", dependents);
+        assertEquals(java.util.Set.of("g:d", "g:e", "g:f"), down);
+        java.util.Set<String> up = java.util.Set.of("g:d");
+        assertEquals(1f, EdgeFocus.alpha("g:e", "g:f", "g:d", Look.HoverLines.CHAIN, up, down));
+        assertTrue(EdgeFocus.touches("g:e", "g:f", "g:d", Look.HoverLines.CHAIN, up, down));
+        assertEquals(EdgeFocus.CHAIN_FADED, EdgeFocus.alpha("g:x", "g:f", "g:d", Look.HoverLines.CHAIN, up, down));
     }
 
     @Test

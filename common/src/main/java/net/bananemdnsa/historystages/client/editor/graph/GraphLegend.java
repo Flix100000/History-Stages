@@ -42,7 +42,6 @@ public final class GraphLegend {
     private static final int HEADER_BG = 0x18FFFFFF;
     private static final int HEADER_BG_HOVER = 0x28FFFFFF;
     private static final int SEPARATOR_COLOR = 0x30FFFFFF;
-    private static final int EDGE_FALLBACK_COLOR = 0x999999;
 
     /**
      * Stage id used only to resolve the "no per-stage override" base style — not a real stage,
@@ -202,8 +201,25 @@ public final class GraphLegend {
         y += SUB_H;
         int esx = lx + EDGE_SAMPLE_DX;
         int etx = lx + EDGE_LABEL_DX;
-        y = edgeRow(g, font, esx, etx, y, false);
-        edgeRow(g, font, esx, etx, y, true);
+        for (String kind : edgeKinds()) y = edgeRow(g, font, esx, etx, y, kind);
+    }
+
+    /**
+     * The line kinds this graph draws, in legend order: by state when the lines are coloured by
+     * state, otherwise only AND and OR; the junction only while lines are bundled.
+     */
+    private java.util.List<String> edgeKinds() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (look().lineColors() == Look.LineColors.STATE) {
+            out.add("met");
+            out.add("next");
+            out.add("open");
+        } else {
+            out.add("and");
+        }
+        out.add("or");
+        if (look().bundleLines() != Look.Bundling.OFF) out.add("junction");
+        return out;
     }
 
     /**
@@ -244,19 +260,32 @@ public final class GraphLegend {
      * whether it belongs to an OR group changes which style value applies (see
      * {@code GraphCanvas.drawEdge}).
      */
-    private int edgeRow(GuiGraphics g, Font font, int sx, int tx, int y, boolean orGroup) {
-        GraphConfig.Graph cfg = GraphConfig.GRAPH;
-        GraphConfig.EdgeStyle styleEnum = orGroup ? cfg.orGroupStyle.get() : cfg.edgeStyleMet.get();
-        int color = 0xFF000000 | ResolvedStyle.parseColor(cfg.edgeColorMet.get(), EDGE_FALLBACK_COLOR);
-
-        if (styleEnum == GraphConfig.EdgeStyle.DASHED) {
+    private int edgeRow(GuiGraphics g, Font font, int sx, int tx, int y, String kind) {
+        EdgeSettings cfg = EdgeSettings.fromConfig();
+        int color = switch (kind) {
+            case "next" -> cfg.colorNext();
+            case "open" -> cfg.colorOpen();
+            case "junction" -> cfg.colorMet();
+            default -> cfg.colorMet();
+        };
+        GraphConfig.EdgeStyle styleEnum = switch (kind) {
+            case "or" -> cfg.orGroupStyle();
+            case "open" -> cfg.styleOpen();
+            default -> cfg.styleMet();
+        };
+        if (kind.equals("junction")) {
+            g.fill(sx - 6, y + 5, sx + 7, y + 7, color);
+            g.fill(sx - 2, y + 3, sx + 3, y + 9, color);
+        } else if (styleEnum == GraphConfig.EdgeStyle.DASHED) {
             for (int dx = -6; dx < 7; dx += 4) {
                 g.fill(sx + dx, y + 5, sx + dx + 2, y + 7, color);
             }
         } else {
-            g.fill(sx - 6, y + 5, sx + 7, y + 7, color);
+            // The next step is drawn heavier on the map, and so here.
+            int top = kind.equals("next") ? y + 4 : y + 5;
+            g.fill(sx - 6, top, sx + 7, y + 7, color);
         }
-        g.drawString(font, tr(orGroup ? "or" : "and"), tx, y + 1, 0xFF000000 | look().textColor(), look().legendBox() == Look.LegendBox.FREE);
+        g.drawString(font, tr(kind), tx, y + 1, 0xFF000000 | look().textColor(), look().legendBox() == Look.LegendBox.FREE);
         return y + ROW_H;
     }
 
@@ -275,7 +304,8 @@ public final class GraphLegend {
         int nodeLabelW = Math.max(font.width(stateLabel(NodeState.UNLOCKED)),
                 Math.max(font.width(stateLabel(NodeState.REACHABLE)),
                         Math.max(font.width(stateLabel(NodeState.LOCKED)), font.width(stateLabel(NodeState.BLOCKED)))));
-        int edgeLabelW = Math.max(font.width(tr("and")), font.width(tr("or")));
+        int edgeLabelW = 0;
+        for (String kind : edgeKinds()) edgeLabelW = Math.max(edgeLabelW, font.width(tr(kind)));
         int nodeRowW = LABEL_DX + nodeLabelW + PAD;
         int edgeRowW = EDGE_LABEL_DX + edgeLabelW + PAD;
         return Math.max(headerWidth(font), Math.max(nodeRowW, edgeRowW));
@@ -285,7 +315,7 @@ public final class GraphLegend {
         // Counted from what renderBody draws: when the blocked row came in, the old fixed count
         // of three stayed and the last edge row was cut off.
         int nodeRows = NodeState.values().length;
-        int edgeRows = 2;
+        int edgeRows = edgeKinds().size();
         return PAD * 2 + SUB_H * 2 + ROW_H * (nodeRows + edgeRows) + 4;
     }
 

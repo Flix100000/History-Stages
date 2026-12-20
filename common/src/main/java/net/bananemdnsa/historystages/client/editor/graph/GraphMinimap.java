@@ -80,6 +80,11 @@ final class GraphMinimap {
         override = !shown(look);
     }
 
+    /** Off whatever the look says, for a canvas too small to share with it. */
+    void hide() {
+        override = false;
+    }
+
     boolean shown(ViewLook look) {
         return override != null ? override : look.minimap();
     }

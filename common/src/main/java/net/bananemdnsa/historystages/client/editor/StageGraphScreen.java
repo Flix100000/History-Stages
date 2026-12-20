@@ -615,6 +615,7 @@ public class StageGraphScreen extends Screen {
             lines.add(Component.translatable("editor.historystages.graph.state." + node.state().name().toLowerCase(java.util.Locale.ROOT))
                     .withStyle(ChatFormatting.GRAY).getVisualOrderText());
         }
+        if (l.tooltipContent() != Look.TooltipContent.NAME) lines.addAll(prerequisiteLines(key));
         if (l.tooltipContent() == Look.TooltipContent.NAME_STATE_DESCRIPTION && !node.anonymous()) {
             String raw = GraphStageData.get().description(node.stageId(), node.individual());
             if (raw != null && !raw.isBlank()) {
@@ -627,8 +628,18 @@ public class StageGraphScreen extends Screen {
         for (var line : lines) w = Math.max(w, this.font.width(line));
         w += 8;
         int h = lines.size() * 10 + 6;
-        int x = Math.max(4, Math.min(mouseX + 12, this.width - w - 4));
-        int y = Math.max(4, Math.min(mouseY + 12, this.height - h - 4));
+        // Under the stage and its caption, so neither it nor its lines are covered; above it
+        // where there is no room below.
+        int[] anchor = canvas.tooltipAnchor(key);
+        int x, y;
+        if (anchor != null) {
+            x = Math.max(4, Math.min(anchor[0] - w / 2, this.width - w - 4));
+            y = anchor[2] + h <= this.height - 4 ? anchor[2] : anchor[1] - h;
+            y = Math.max(4, Math.min(y, this.height - h - 4));
+        } else {
+            x = Math.max(4, Math.min(mouseX + 12, this.width - w - 4));
+            y = Math.max(4, Math.min(mouseY + 12, this.height - h - 4));
+        }
 
         g.pose().pushPose();
         g.pose().translate(0, 0, 450);
@@ -647,6 +658,56 @@ public class StageGraphScreen extends Screen {
         }
         g.pose().popPose();
         return true;
+    }
+
+    /** Most prerequisites a stage's tooltip lists before it sums up the rest. */
+    private static final int TOOLTIP_PREREQS = 4;
+
+    /**
+     * What the stage needs, one line each: ✔ held, ✘ still open. The alternatives of an OR
+     * group share a line, held as soon as one of them is.
+     */
+    private List<net.minecraft.util.FormattedCharSequence> prerequisiteLines(String key) {
+        List<String> and = new ArrayList<>();
+        List<Boolean> andMet = new ArrayList<>();
+        List<String> or = new ArrayList<>();
+        boolean orMet = false;
+        for (StageGraphModel.Edge edge : model.edges()) {
+            if (!edge.toKey().equals(key)) continue;
+            StageGraphModel.Node from = model.nodes().get(edge.fromKey());
+            if (from == null) continue;
+            String name = from.label() == null || from.label().isEmpty() ? from.stageId() : from.label();
+            if (edge.orGroup()) {
+                or.add(name);
+                orMet |= edge.satisfied();
+            } else {
+                and.add(name);
+                andMet.add(edge.satisfied());
+            }
+        }
+        List<String> texts = new ArrayList<>();
+        List<Boolean> met = new ArrayList<>();
+        for (int i = 0; i < and.size(); i++) {
+            texts.add(and.get(i));
+            met.add(andMet.get(i));
+        }
+        if (!or.isEmpty()) {
+            texts.add(String.join(" " + Component.translatable("editor.historystages.graph.tooltip.or").getString() + " ", or));
+            met.add(orMet);
+        }
+        List<net.minecraft.util.FormattedCharSequence> out = new ArrayList<>();
+        for (int i = 0; i < Math.min(texts.size(), TOOLTIP_PREREQS); i++) {
+            boolean ok = met.get(i);
+            Component line = Component.literal(ok ? "\u2714 " : "\u2718 ").withStyle(ok ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY)
+                    .append(Component.literal(texts.get(i)).withStyle(ok ? ChatFormatting.GRAY : ChatFormatting.DARK_GRAY));
+            List<net.minecraft.util.FormattedCharSequence> split = this.font.split(line, NODE_TOOLTIP_W);
+            out.add(split.get(0));
+        }
+        if (texts.size() > TOOLTIP_PREREQS) {
+            out.add(Component.translatable("editor.historystages.graph.tooltip.more", texts.size() - TOOLTIP_PREREQS)
+                    .withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
+        }
+        return out;
     }
 
     /**
@@ -687,6 +748,12 @@ public class StageGraphScreen extends Screen {
             if (node != null && canvas.isEmptyStage(node)) {
                 key = "empty:" + node;
                 text = "§7\u2205 " + Component.translatable("editor.historystages.graph.empty_stage").getString();
+                // Under the stage rather than beside the cursor, so it does not cover the stage.
+                int[] anchor = canvas.tooltipAnchor(node);
+                if (anchor != null) {
+                    tooltip.render(g, this.font, key, text, anchor[0] - 30, anchor[2] + 6, this.width, this.height);
+                    return;
+                }
             }
         }
         tooltip.render(g, this.font, key, text, mouseX, mouseY, this.width, this.height);

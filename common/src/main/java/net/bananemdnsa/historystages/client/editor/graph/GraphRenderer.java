@@ -70,6 +70,8 @@ final class GraphRenderer {
      * ever on screen, and each layer is flushed before the next starts.
      */
     private static final QuadBatch EDGE_BATCH = new QuadBatch();
+    /** The cuts in lane header strips; flushed before the lines so they lie underneath. */
+    private static final QuadBatch GAP_BATCH = new QuadBatch();
     private static final QuadBatch SHAPE_BATCH = new QuadBatch();
     /** Its own batch: QuadBatch groups by texture, which would put a circle's shadow over a diamond. */
     private static final QuadBatch SHADOW_BATCH = new QuadBatch();
@@ -98,9 +100,25 @@ final class GraphRenderer {
     private java.util.Set<String> openLineTargets = java.util.Set.of();
     /** Stage key to the keys of the stages it depends on, for the CHAIN hover mode. */
     private Map<String, List<String>> prerequisiteKeys = Map.of();
+    /** Stage key → keys of the stages that depend on it. */
+    private Map<String, List<String>> dependentKeys = Map.of();
     /** The hovered stage {@link #chain} was worked out for. */
     private String chainFor;
     private Set<String> chain = Set.of();
+    /** Everything that needs the hovered stage, for the chain hover mode. */
+    private Set<String> chainDown = Set.of();
+
+    /** Edge settings for this frame; see {@link #setEdgeOverride}. */
+    private EdgeSettings frameEdges;
+    private EdgeSettings edgeOverride;
+    /** Name chips at the ends of shortened lines, as last drawn. */
+    private final List<StubChip> stubChips = new ArrayList<>();
+    /** Gaps cut into lane header strips where a line crosses them, collected while drawing lines. */
+    private final List<float[]> headerGaps = new ArrayList<>();
+    /** The stage whose chip is under the cursor: it is ringed so the player sees where the line goes. */
+    private String chipTargetKey;
+    /** The canvas colour, which a cut in a header strip shows. */
+    private int headerGapColor;
     /** Graph key to group id, for every node in a group (a folded group's own node included). */
     private Map<String, String> groupOfKey = Map.of();
     /** Group label hit boxes of the last frame: id, x0, y0, x1, y1. */
@@ -185,6 +203,11 @@ final class GraphRenderer {
             prereqs.computeIfAbsent(edge.toKey(), k -> new ArrayList<>()).add(edge.fromKey());
         }
         prerequisiteKeys = prereqs;
+        Map<String, List<String>> dependents = new HashMap<>();
+        for (StageGraphModel.Edge edge : model.edges()) {
+            dependents.computeIfAbsent(edge.fromKey(), k -> new ArrayList<>()).add(edge.toKey());
+        }
+        dependentKeys = dependents;
         net.bananemdnsa.historystages.data.graph.GraphStageData.Snapshot data =
                 net.bananemdnsa.historystages.data.graph.GraphStageData.get();
         Map<String, String> groups = new HashMap<>();
@@ -196,6 +219,7 @@ final class GraphRenderer {
         groupOfKey = groups;
         chainFor = null;
         chain = Set.of();
+        chainDown = Set.of();
         emptyStages.clear();
         frameStyles.clear();
         refreshDrawOrder();
@@ -217,6 +241,7 @@ final class GraphRenderer {
         if (right <= camera.viewX()) return;
         g.enableScissor(camera.viewX(), camera.viewY(), right, camera.viewY() + camera.viewH());
         g.fill(camera.viewX(), camera.viewY(), right, camera.viewY() + camera.viewH(), 0xFF000000 | bg.rgb());
+        headerGapColor = bg.rgb();
 
         // Everything in graph space shares one integer pixel grid (see screenX/screenY) and then
         // gets the camera's sub-pixel remainder applied once, here. Letting each node round its
@@ -251,6 +276,7 @@ final class GraphRenderer {
             frameFont = font;
             frameLabelBoxes.clear();
             drawEdges(g.pose().last().pose(), hoverKey);
+            drawStubChips(g, font, mouseX, mouseY);
 
             // Shapes and badges are batched; the item icons cannot be (renderItem draws on its
             // own), so they get a pass of their own. They sit at a higher z anyway, so drawing
@@ -293,9 +319,15 @@ final class GraphRenderer {
                     drawEmptyMarker(g, font, e.getValue());
                 }
             }
+            if (hoverKey != null && look().hoverLines() == Look.HoverLines.CHAIN) dimOutsideChain(g, hover);
             if (focusedKey != null && !cards.containsKey(focusedKey)) {
                 StageGraphModel.Node focused = model.nodes().get(focusedKey);
                 if (focused != null) drawFocusHighlight(g, focused);
+            }
+            if (chipTargetKey != null && !chipTargetKey.equals(focusedKey) && !cards.containsKey(chipTargetKey)) {
+                // Where the chip under the cursor leads.
+                StageGraphModel.Node target = model.nodes().get(chipTargetKey);
+                if (target != null && !nodeOffScreen(target)) drawFocusHighlight(g, target);
             }
             for (String key : selected) {
                 if (key.equals(focusedKey) || cards.containsKey(key)) continue;
@@ -875,6 +907,37 @@ final class GraphRenderer {
         return look();
     }
 
+    /** Share of a stage outside the hovered chain that the canvas colour covers. */
+    private static final float CHAIN_VEIL = 0.6f;
+
+    /**
+     * In the chain hover mode, veils every stage that is neither needed by the hovered one nor
+     * needs it, the same way its lines are faded.
+     */
+    private void dimOutsideChain(GuiGraphics g, float hoverT) {
+        int veil = (Math.round(255 * CHAIN_VEIL * hoverT) << 24) | (headerGapColor & 0xFFFFFF);
+        if ((veil >>> 24) == 0) return;
+        g.pose().pushPose();
+        // Above the item icons, which renderItem draws at a raised z.
+        g.pose().translate(0, 0, 300);
+        for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
+            String key = e.getKey();
+            if (chain.contains(key) || chainDown.contains(key) || cards.containsKey(key)) continue;
+            StageGraphModel.Node node = e.getValue();
+            if (nodeOffScreen(node)) continue;
+            ResolvedStyle style = style(node);
+            int cx = camera.screenX(node.pos().x());
+            int cy = camera.screenY(node.pos().y());
+            NodeShapes.draw(g, NodeShapeGeometry.standInShape(style.shape()), cx, cy, nodeRadius(style) + 1,
+                    veil, veil, 0);
+            float[] box = labelBox(node);
+            if (box != null) {
+                g.fill(Math.round(box[0]), Math.round(box[1]), Math.round(box[2]), Math.round(box[3]), veil);
+            }
+        }
+        g.pose().popPose();
+    }
+
     private void drawFocusHighlight(GuiGraphics g, StageGraphModel.Node node) {
         ResolvedStyle style = style(node);
         int cx = camera.screenX(node.pos().x());
@@ -894,6 +957,10 @@ final class GraphRenderer {
     private static final float LOD_LINE_ALPHA = 0.55f;
     /** A shortened long line keeps this share of a grid cell at each end. */
     private static final float STUB_CELLS = 0.6f;
+    /** Longest stage name a shortened line's chip shows before it is cut. */
+    private static final int STUB_NAME_MAX = 14;
+    /** Lines of the hovered stage's chain, in the chain hover mode. */
+    private static final int CHAIN_COLOR = 0xFFF2C230;
 
     /**
      * How one line, or one bundled trunk, is drawn this frame.
@@ -910,8 +977,12 @@ final class GraphRenderer {
      */
     private void drawEdges(Matrix4f matrix, String hoverKey) {
         ViewLook l = look();
+        frameEdges = edgeOverride != null ? edgeOverride : EdgeSettings.fromConfig();
+        stubChips.clear();
+        headerGaps.clear();
         if (l.hoverLines() == Look.HoverLines.CHAIN && !java.util.Objects.equals(chainFor, hoverKey)) {
             chain = EdgeFocus.chain(hoverKey, prerequisiteKeys);
+            chainDown = EdgeFocus.dependents(hoverKey, dependentKeys);
             chainFor = hoverKey;
         }
         net.bananemdnsa.historystages.data.graph.GraphStageData.Snapshot data =
@@ -944,6 +1015,13 @@ final class GraphRenderer {
             }
             if (bundles != null) {
                 for (EdgeBundles.Trunk trunk : bundles.trunks()) drawTrunk(matrix, trunk, live, hoverKey, shadow);
+            }
+            if (!headerGaps.isEmpty()) {
+                // Under the lines: the strip is cut where a line crosses it, the line runs through.
+                int gap = 0xFF000000 | (headerGapColor & 0xFFFFFF);
+                for (float[] r : headerGaps) GAP_BATCH.rect(NodeTextures.rect(), matrix, r[0], r[1], r[2], r[3], gap);
+                headerGaps.clear();
+                GAP_BATCH.flush();
             }
             EDGE_BATCH.flush();
         }
@@ -1060,12 +1138,17 @@ final class GraphRenderer {
         float tx = endJ ? bundles.endX()[index] : ctx;
         float ty = endJ ? bundles.endY()[index] : cty;
 
-        EdgePaths.Path path = buildPath(fx, fy, tx, ty, GraphConfig.GRAPH.edgeRouting.get());
+        GraphConfig.EdgeRouting routing = frameEdges.routing();
+        boolean crossesLanes = !java.util.Objects.equals(groupOfKey.get(edge.fromKey()), groupOfKey.get(edge.toKey()));
+        // Metro's diagonals stay inside a lane; between lanes the line drops straight down the
+        // gap between two columns, as the rounded routing does.
+        if (routing == GraphConfig.EdgeRouting.METRO && crossesLanes) routing = GraphConfig.EdgeRouting.ORTHOGONAL_ROUNDED;
+        EdgePaths.Path path = buildPath(fx, fy, tx, ty, routing);
         path = trimAtNodes(path, startJ || fromCard != null ? null : from, edge.fromKey(),
                 endJ || toCard != null ? null : to, edge.toKey(), hoverKey);
         if (path == null) return;
 
-        boolean arrow = !endJ && GraphConfig.GRAPH.edgeArrowheads.get();
+        boolean arrow = !endJ && frameEdges.arrowheads();
         int stubCells = look().stubLength();
         if (stubCells > 0 && !hidden && !stroke.lit()) {
             float unit = camera.cellSize() * camera.zoom();
@@ -1073,13 +1156,147 @@ final class GraphRenderer {
                 float stub = Math.max(6f, STUB_CELLS * unit);
                 float len = EdgePaths.length(path);
                 if (len > 2 * stub + 1f) {
-                    strokePath(matrix, EdgePaths.slice(path, 0f, stub), stroke, 0f, stub / len, false);
-                    strokePath(matrix, EdgePaths.slice(path, len - stub, len), stroke, 1f - stub / len, 1f, arrow);
+                    EdgePaths.Path head = EdgePaths.slice(path, 0f, stub);
+                    EdgePaths.Path tail = EdgePaths.slice(path, len - stub, len);
+                    strokePath(matrix, head, stroke, 0f, stub / len, false);
+                    strokePath(matrix, tail, stroke, 1f - stub / len, 1f, arrow);
+                    if (!shadow) {
+                        if (head != null) addStubChip(head, true, edge.toKey(), to, stroke);
+                        if (tail != null) addStubChip(tail, false, edge.fromKey(), from, stroke);
+                    }
                     return;
                 }
             }
         }
+        if (crossesLanes && !shadow && !hidden) cutHeaders(path, stroke.thickness());
         strokePath(matrix, path, stroke, 0f, 1f, arrow);
+    }
+
+    /**
+     * Lane header strips a path's vertical stretches cross, cut open a little wider than the
+     * line, so the line reads as passing between two lanes rather than over a heading.
+     */
+    private void cutHeaders(EdgePaths.Path path, float thickness) {
+        if (groupLabels.isEmpty()) return;
+        float[] xs = path.xs(), ys = path.ys();
+        float half = thickness / 2f + 2f;
+        for (int i = 0; i < xs.length - 1; i++) {
+            float x0 = xs[i], y0 = ys[i], x1 = xs[i + 1], y1 = ys[i + 1];
+            if (Math.abs(x1 - x0) > 0.5f) continue;
+            float top = Math.min(y0, y1), bottom = Math.max(y0, y1);
+            for (Object[] lane : groupLabels) {
+                int hTop = (int) lane[2], hBottom = (int) lane[4];
+                if (bottom <= hTop || top >= hBottom) continue;
+                if (x0 < (int) lane[1] || x0 > (int) lane[3]) continue;
+                headerGaps.add(new float[]{x0 - half, hTop, x0 + half, hBottom});
+            }
+        }
+    }
+
+    /**
+     * A shortened line's end, labelled with the stage at its other end.
+     *
+     * @param atStart the stub leaving the source; its chip names the target and points on
+     */
+    private void addStubChip(EdgePaths.Path stub, boolean atStart, String otherKey,
+                             StageGraphModel.Node other, Stroke stroke) {
+        if (frameFont == null || !labelsShown() || other == null) return;
+        String name = other.label();
+        if (name == null || name.isEmpty()) return;
+        if (name.length() > STUB_NAME_MAX) name = name.substring(0, STUB_NAME_MAX - 1) + "\u2026";
+        String text = atStart ? "\u2192 " + name : name + " \u2192";
+        float[] xs = stub.xs(), ys = stub.ys();
+        int last = xs.length - 1;
+        // The chip sits at the stub's loose end: past the end of the source's stub, before the
+        // start of the target's.
+        float ax = atStart ? xs[last] : xs[0], ay = atStart ? ys[last] : ys[0];
+        float bx = atStart ? xs[Math.max(0, last - 1)] : xs[Math.min(last, 1)];
+        float by = atStart ? ys[Math.max(0, last - 1)] : ys[Math.min(last, 1)];
+        float scale = chipScale();
+        float w = (frameFont.width(text) + 6) * scale, h = 11 * scale;
+        // Pushed off the loose end along the line's direction, so it continues the line.
+        float dx = ax - bx, dy = ay - by;
+        float x0, y0;
+        // Away from the rest of the stub: (dx, dy) points from the stub towards the loose end.
+        if (Math.abs(dx) >= Math.abs(dy)) {
+            x0 = dx >= 0 ? ax + 1 : ax - w - 1;
+            y0 = ay - h / 2f;
+        } else {
+            x0 = ax - w / 2f;
+            y0 = dy >= 0 ? ay + 1 : ay - h - 1;
+        }
+        // Where that lands on a stage or another chip, beside the end instead; with no free
+        // place the line keeps its plain end.
+        float[][] places = {{x0, y0}, {ax - w / 2f, ay + 3}, {ax - w / 2f, ay - h - 3},
+                {ax - w - 2, ay + 3}, {ax + 2, ay + 3}, {ax - w - 2, ay - h - 3}, {ax + 2, ay - h - 3}};
+        for (float[] p : places) {
+            if (chipFree(p[0], p[1], w, h)) {
+                stubChips.add(new StubChip(p[0], p[1], w, h, text, otherKey, stroke.c0() | 0xFF000000, scale));
+                return;
+            }
+        }
+    }
+
+    /** No stage and no chip already placed covers this box. */
+    private boolean chipFree(float x, float y, float w, float h) {
+        for (StubChip c : stubChips) {
+            if (x < c.x() + c.w() && x + w > c.x() && y < c.y() + c.h() && y + h > c.y()) return false;
+        }
+        for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
+            StageGraphModel.Node node = e.getValue();
+            if (nodeOffScreen(node)) continue;
+            float cx = camera.screenX(node.pos().x()), cy = camera.screenY(node.pos().y());
+            float r = nodeRadius(style(node)) + 2f;
+            if (x < cx + r && x + w > cx - r && y < cy + r && y + h > cy - r) return false;
+            float[] label = labelBox(node);
+            if (label != null && x < label[2] && x + w > label[0] && y < label[3] && y + h > label[1]) return false;
+        }
+        return true;
+    }
+
+    private float chipScale() {
+        return Math.max(0.5f, Math.min(1f, camera.zoom() * labelScale()));
+    }
+
+    /** One name chip; see {@link #addStubChip}. */
+    private record StubChip(float x, float y, float w, float h, String text, String targetKey, int color, float scale) {}
+
+    /** Draws the chips collected with the lines, above the lines and below the stages. */
+    private void drawStubChips(GuiGraphics g, Font font, double mouseX, double mouseY) {
+        chipTargetKey = null;
+        if (stubChips.isEmpty()) return;
+        for (StubChip c : stubChips) {
+            boolean over = mouseX >= c.x() && mouseX < c.x() + c.w() && mouseY >= c.y() && mouseY < c.y() + c.h();
+            if (over) chipTargetKey = c.targetKey();
+            g.pose().pushPose();
+            g.pose().translate(c.x(), c.y(), 0);
+            g.pose().scale(c.scale(), c.scale(), 1f);
+            int w = Math.round(c.w() / c.scale()), h = 11;
+            int frame = over ? 0xFFF2C230 : 0xFF5A5A5A;
+            g.fill(0, 0, w, h, frame);
+            g.fill(1, 1, w - 1, h - 1, 0xF0202020);
+            g.drawString(font, c.text(), 3, 2, over ? 0xFFFFFFFF : 0xFFB8B8B8, false);
+            g.pose().popPose();
+        }
+        // The stage shapes draw straight to the screen; without this the chips would land on top.
+        g.flush();
+    }
+
+    /** The stage a shortened line's chip under the cursor leads to, or null. */
+    String stubChipTarget(double mx, double my) {
+        for (int i = stubChips.size() - 1; i >= 0; i--) {
+            StubChip c = stubChips.get(i);
+            if (mx >= c.x() && mx < c.x() + c.w() && my >= c.y() && my < c.y() + c.h()) return c.targetKey();
+        }
+        return null;
+    }
+
+    /**
+     * Draws with these edge settings instead of the config's, until set back to null. The look
+     * editor's preview uses it to show values that are not saved yet.
+     */
+    void setEdgeOverride(EdgeSettings settings) {
+        this.edgeOverride = settings;
     }
 
     /**
@@ -1106,7 +1323,13 @@ final class GraphRenderer {
                 ? trimAtNodes(EdgePaths.straight(trunk.jx(), trunk.jy(), nx, ny), null, null, node, trunk.nodeKey(), hoverKey)
                 : trimAtNodes(EdgePaths.straight(nx, ny, trunk.jx(), trunk.jy()), node, trunk.nodeKey(), null, null, hoverKey);
         if (path == null) return;
-        strokePath(matrix, path, stroke, 0f, 1f, trunk.atTarget() && GraphConfig.GRAPH.edgeArrowheads.get());
+        strokePath(matrix, path, stroke, 0f, 1f, trunk.atTarget() && frameEdges.arrowheads());
+        if (!shadow) {
+            // The point where the bundled lines meet, so a bundle reads as one.
+            float r = Math.max(2f, stroke.lineThickness() + 1.5f);
+            EDGE_BATCH.rect(NodeTextures.circle(), matrix, trunk.jx() - r, trunk.jy() - r,
+                    trunk.jx() + r, trunk.jy() + r, stroke.c0());
+        }
     }
 
     /**
@@ -1147,31 +1370,54 @@ final class GraphRenderer {
 
     private Stroke edgeStroke(StageGraphModel.Edge edge, StageGraphModel.Node from, StageGraphModel.Node to,
                               boolean hidden, String hoverKey, boolean shadow) {
-        GraphConfig.Graph cfg = GraphConfig.GRAPH;
+        EdgeSettings cfg = frameEdges;
         // An OR-group edge always uses orGroupStyle, regardless of state, to read as "one of
         // several alternatives" — the met/open colour still communicates its actual state.
-        GraphConfig.EdgeStyle styleEnum = edge.orGroup() ? cfg.orGroupStyle.get()
-                : (edge.satisfied() ? cfg.edgeStyleMet.get() : cfg.edgeStyleOpen.get());
+        GraphConfig.EdgeStyle styleEnum = edge.orGroup() ? cfg.orGroupStyle()
+                : (edge.satisfied() ? cfg.styleMet() : cfg.styleOpen());
+        LineTier tier = tier(edge.satisfied(), to);
         int c0, c1;
+        float thickness = baseThickness();
         switch (look().lineColors()) {
             case SOURCE -> c0 = c1 = 0xFF000000 | style(from).border();
             case GRADIENT -> {
                 c0 = 0xFF000000 | style(from).border();
                 c1 = 0xFF000000 | style(to).border();
             }
-            default -> c0 = c1 = stateColor(edge.satisfied());
+            default -> {
+                c0 = c1 = tierColor(tier);
+                // The next step is the line to follow, so it is drawn a little heavier.
+                if (tier == LineTier.NEXT) thickness += 1.0f;
+            }
         }
-        float thickness = baseThickness();
         if (hidden) {
             styleEnum = GraphConfig.EdgeStyle.DASHED;
-            c0 = c1 = (stateColor(edge.satisfied()) & 0x00FFFFFF) | 0x60000000;
+            c0 = c1 = (tierColor(tier) & 0x00FFFFFF) | 0x60000000;
             thickness = 1.0f;
             if (shadow) return null;
         }
         Look.HoverLines mode = look().hoverLines();
-        float alpha = EdgeFocus.alpha(edge.fromKey(), edge.toKey(), hoverKey, mode, chain);
-        boolean lit = EdgeFocus.touches(edge.fromKey(), edge.toKey(), hoverKey, mode, chain);
+        float alpha = EdgeFocus.alpha(edge.fromKey(), edge.toKey(), hoverKey, mode, chain, chainDown);
+        boolean lit = EdgeFocus.touches(edge.fromKey(), edge.toKey(), hoverKey, mode, chain, chainDown);
+        if (lit && mode == Look.HoverLines.CHAIN && !hidden) c0 = c1 = CHAIN_COLOR;
         return finish(styleEnum, edge.orGroup(), c0, c1, thickness, alpha, lit, shadow);
+    }
+
+    /** What a line means for the player: done, the next step, or further ahead. */
+    private enum LineTier { MET, NEXT, OPEN }
+
+    private static LineTier tier(boolean satisfied, StageGraphModel.Node to) {
+        if (!satisfied) return LineTier.OPEN;
+        return to != null && to.state() == net.bananemdnsa.historystages.data.graph.NodeState.REACHABLE
+                ? LineTier.NEXT : LineTier.MET;
+    }
+
+    private int tierColor(LineTier tier) {
+        return switch (tier) {
+            case MET -> frameEdges.colorMet();
+            case NEXT -> frameEdges.colorNext();
+            case OPEN -> frameEdges.colorOpen();
+        };
     }
 
     /**
@@ -1180,7 +1426,7 @@ final class GraphRenderer {
      */
     private Stroke trunkStroke(EdgeBundles.Trunk trunk, StageGraphModel.Node node,
                                List<StageGraphModel.Edge> live, String hoverKey, boolean shadow) {
-        GraphConfig.Graph cfg = GraphConfig.GRAPH;
+        EdgeSettings cfg = frameEdges;
         Look.HoverLines mode = look().hoverLines();
         boolean allMet = true, allDashed = true, anyOr = false, lit = false;
         float alpha = 0f;
@@ -1190,23 +1436,30 @@ final class GraphRenderer {
             StageGraphModel.Edge edge = live.get(trunk.members()[k]);
             allMet &= edge.satisfied();
             anyOr |= edge.orGroup();
-            GraphConfig.EdgeStyle s = edge.orGroup() ? cfg.orGroupStyle.get()
-                    : (edge.satisfied() ? cfg.edgeStyleMet.get() : cfg.edgeStyleOpen.get());
+            GraphConfig.EdgeStyle s = edge.orGroup() ? cfg.orGroupStyle()
+                    : (edge.satisfied() ? cfg.styleMet() : cfg.styleOpen());
             allDashed &= s == GraphConfig.EdgeStyle.DASHED;
-            alpha = Math.max(alpha, EdgeFocus.alpha(edge.fromKey(), edge.toKey(), hoverKey, mode, chain));
-            lit |= EdgeFocus.touches(edge.fromKey(), edge.toKey(), hoverKey, mode, chain);
+            alpha = Math.max(alpha, EdgeFocus.alpha(edge.fromKey(), edge.toKey(), hoverKey, mode, chain, chainDown));
+            lit |= EdgeFocus.touches(edge.fromKey(), edge.toKey(), hoverKey, mode, chain, chainDown);
             int c = style(model.nodes().get(edge.fromKey())).border();
             if (k == 0) sourceColor = c;
             else sameSource &= c == sourceColor;
         }
-        int color = stateColor(allMet);
+        // A trunk into a stage is the next step exactly when its lines are; out of a stage its
+        // lines lead to different stages, so it only says whether the stage itself is done.
+        LineTier tier = trunk.atTarget() ? tier(allMet, node) : (allMet ? LineTier.MET : LineTier.OPEN);
+        int color = tierColor(tier);
+        float thickness = baseThickness();
         Look.LineColors colors = look().lineColors();
         if (colors != Look.LineColors.STATE) {
             if (!trunk.atTarget() || colors == Look.LineColors.GRADIENT) color = 0xFF000000 | style(node).border();
             else if (sameSource) color = 0xFF000000 | sourceColor;
+        } else if (tier == LineTier.NEXT) {
+            thickness += 1.0f;
         }
+        if (lit && mode == Look.HoverLines.CHAIN) color = CHAIN_COLOR;
         GraphConfig.EdgeStyle styleEnum = allDashed ? GraphConfig.EdgeStyle.DASHED : GraphConfig.EdgeStyle.SOLID;
-        return finish(styleEnum, anyOr && allDashed, color, color, baseThickness(), alpha, lit, shadow);
+        return finish(styleEnum, anyOr && allDashed, color, color, thickness, alpha, lit, shadow);
     }
 
     /** Applies the hover, the shadow pass and the dash pattern; null for a line not drawn at all. */
@@ -1241,7 +1494,7 @@ final class GraphRenderer {
         // OR edge would look the same. Rather than let them collide, OR falls back to a distinctly
         // finer dotted pattern in that case only; at default settings it gets the ordinary dash,
         // which is far easier to read than dots.
-        boolean needsFinerPattern = orGroup && GraphConfig.GRAPH.edgeStyleOpen.get() == GraphConfig.EdgeStyle.DASHED;
+        boolean needsFinerPattern = orGroup && frameEdges.styleOpen() == GraphConfig.EdgeStyle.DASHED;
         float dashLen = 0f, gapLen = 0f;
         if (styleEnum == GraphConfig.EdgeStyle.DASHED) {
             if (needsFinerPattern) {
@@ -1257,12 +1510,7 @@ final class GraphRenderer {
 
     /** Floor of one pixel, not 1.5 — anything higher stops the line shrinking with the canvas. */
     private float baseThickness() {
-        return Math.max(1.0f, GraphConfig.GRAPH.edgeWidth.get() * camera.zoom());
-    }
-
-    private static int stateColor(boolean satisfied) {
-        GraphConfig.Graph cfg = GraphConfig.GRAPH;
-        return 0xFF000000 | ResolvedStyle.parseColor(satisfied ? cfg.edgeColorMet.get() : cfg.edgeColorOpen.get(), 0x999999);
+        return Math.max(1.0f, frameEdges.width() * camera.zoom());
     }
 
     private static int fade(int color, float alpha) {
@@ -1469,7 +1717,7 @@ final class GraphRenderer {
         float cos = dx / len, sin = dy / len;
         // Tied to the line it terminates. The old floor of four pixels left an eight-pixel head on
         // a one-pixel line at low zoom, next to nodes barely ten pixels across.
-        int ah = Math.max(2, Math.round(2.2f * thickness));
+        int ah = Math.max(3, Math.round(2.2f * thickness));
         // The texture's tip is on its right edge, so the head runs from 2ah behind the end to it.
         float half = ah + pad;
         tx += pad * cos;

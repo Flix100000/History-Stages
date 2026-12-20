@@ -214,6 +214,181 @@ public abstract class LookEditorScreen extends Screen {
         return out;
     }
 
+    // --- Sections, segments and tiles ---------------------------------------------------------
+
+    private static final int SECTION_H = 16;
+    private static final int TILE_ROW_H = 52;
+    private static final int TILE_H = 32;
+    private static final int INDENT = 12;
+    private static final int SEGMENT_H = 16;
+
+    /**
+     * Lays a tab out in sections: each list is a heading's lang key, then the leaves under it
+     * in order. Null keeps the tab one plain list. Rows of the tab no section names go last.
+     */
+    protected List<List<String>> sections(String tab) {
+        return null;
+    }
+
+    /**
+     * A setting that only matters through the one above it: drawn indented under it, and left
+     * out entirely while it does not apply.
+     */
+    protected boolean dependent(String leaf) {
+        return false;
+    }
+
+    /** An enum drawn as a row of tiles, each with a picture of its choice. */
+    protected boolean tiles(String leaf) {
+        return false;
+    }
+
+    /** An enum drawn as a row of segments, where they fit beside the label. */
+    protected boolean segmented(String leaf) {
+        return false;
+    }
+
+    /** The picture on a tile of {@link #tiles} rows, inside {@code x, y, w, h}. */
+    protected void drawTileIcon(GuiGraphics g, String leaf, String constant, int x, int y, int w, int h, int color) {
+    }
+
+    /** The tab on show. */
+    protected String currentTab() {
+        return tab;
+    }
+
+    /** One line of the list: a section heading (no row) or a setting. {@code top} counts from the list's top. */
+    private record Item(String heading, Row row, int top, int height, int indent) {}
+
+    private List<Item> items() {
+        List<Item> out = new ArrayList<>();
+        List<Row> here = current();
+        List<List<String>> secs = sections(tab);
+        int y = 0;
+        if (secs == null) {
+            for (Row r : here) {
+                out.add(new Item(null, r, y, rowHeight(r), 0));
+                y += rowHeight(r);
+            }
+            return out;
+        }
+        List<Row> placed = new ArrayList<>();
+        for (List<String> sec : secs) {
+            boolean headed = false;
+            for (String leaf : sec.subList(1, sec.size())) {
+                Row r = null;
+                for (Row c : here) if (c.leaf.equals(leaf)) r = c;
+                if (r == null) continue;
+                placed.add(r);
+                boolean dep = dependent(leaf);
+                if (dep && !applies(leaf)) continue;
+                if (!headed) {
+                    if (!out.isEmpty()) y += 4;
+                    out.add(new Item(sec.get(0), null, y, SECTION_H, 0));
+                    y += SECTION_H;
+                    headed = true;
+                }
+                out.add(new Item(null, r, y, rowHeight(r), dep ? INDENT : 0));
+                y += rowHeight(r);
+            }
+        }
+        for (Row r : here) {
+            if (placed.contains(r)) continue;
+            out.add(new Item(null, r, y, rowHeight(r), 0));
+            y += rowHeight(r);
+        }
+        return out;
+    }
+
+    private int rowHeight(Row r) {
+        return tiles(r.leaf) ? TILE_ROW_H : ConfigRowList.ENTRY_HEIGHT;
+    }
+
+    /** The segments' boxes ({x, y, w, h} each), or null where they do not fit beside the label. */
+    private int[][] segmentRects(Row r, int left, int y) {
+        if (!segmented(r.leaf) || r.shown.enumConstants == null) return null;
+        String[] constants = r.shown.enumConstants.toArray(new String[0]);
+        int[] widths = new int[constants.length];
+        int total = -2;
+        for (int i = 0; i < constants.length; i++) {
+            widths[i] = this.font.width(ConfigRowList.enumLabel(r.shown, constants[i])) + 10;
+            total += widths[i] + 2;
+        }
+        // Right-aligned, so they may reach back as far as the label: the value column alone is
+        // too narrow for most of them.
+        int labelEnd = left + 8 + this.font.width(Component.translatable(r.shown.labelKey)) + 10;
+        int x = Math.min(rowList.controlX(r.shown, left), contentRight() - 5 - total);
+        if (x < labelEnd) return null;
+        int[][] out = new int[constants.length][];
+        for (int i = 0; i < constants.length; i++) {
+            out[i] = new int[]{x, y + (ConfigRowList.ENTRY_HEIGHT - SEGMENT_H) / 2, widths[i], SEGMENT_H};
+            x += widths[i] + 2;
+        }
+        return out;
+    }
+
+    /** The tiles' boxes ({x, y, w, h} each) under the label, sharing the row's width. */
+    private int[][] tileRects(Row r, int left, int y) {
+        String[] constants = r.shown.enumConstants.toArray(new String[0]);
+        int x0 = left + 6, x1 = contentRight() - 4, gap = 3;
+        int w = (x1 - x0 - gap * (constants.length - 1)) / constants.length;
+        int[][] out = new int[constants.length][];
+        for (int i = 0; i < constants.length; i++) {
+            out[i] = new int[]{x0 + i * (w + gap), y + 16, w, TILE_H};
+        }
+        return out;
+    }
+
+    private static boolean inside(int[] b, int mx, int my) {
+        return mx >= b[0] && mx < b[0] + b[2] && my >= b[1] && my < b[1] + b[3];
+    }
+
+    /** Hover wash and label of a row whose control this screen draws itself. */
+    private void renderOwnRow(GuiGraphics g, Row r, int left, int y, int h, int mx, int my) {
+        boolean hovered = mx >= left && mx <= contentRight() && my >= y && my < y + h;
+        if (hovered) {
+            g.fill(left, y, contentRight(), y + h, 0x15FFFFFF);
+            g.fill(left, y, left + 1, y + h, 0xCCFFCC00);
+        }
+        g.drawString(this.font, Component.translatable(r.shown.labelKey), left + 8, h > ConfigRowList.ENTRY_HEIGHT ? y + 5 : y + 8,
+                hovered ? 0xFFFFFFFF : 0xFFCCCCCC, false);
+    }
+
+    private void renderSegments(GuiGraphics g, Row r, int[][] rects, int mx, int my) {
+        String[] constants = r.shown.enumConstants.toArray(new String[0]);
+        for (int i = 0; i < constants.length; i++) {
+            int[] b = rects[i];
+            boolean active = constants[i].equals(r.shown.value);
+            boolean over = inside(b, mx, my);
+            g.fill(b[0], b[1], b[0] + b[2], b[1] + b[3], active ? 0x40FFCC00 : over ? 0x30FFFFFF : 0x18FFFFFF);
+            if (active) g.fill(b[0], b[1] + b[3] - 2, b[0] + b[2], b[1] + b[3], 0xFFFFCC00);
+            g.drawCenteredString(this.font, ConfigRowList.enumLabel(r.shown, constants[i]), b[0] + b[2] / 2, b[1] + 4,
+                    active ? 0xFFFFFFFF : over ? 0xFFDDDDDD : 0xFF999999);
+        }
+    }
+
+    private void renderTiles(GuiGraphics g, Row r, int[][] rects, int mx, int my) {
+        String[] constants = r.shown.enumConstants.toArray(new String[0]);
+        for (int i = 0; i < constants.length; i++) {
+            int[] b = rects[i];
+            boolean active = constants[i].equals(r.shown.value);
+            boolean over = inside(b, mx, my);
+            int frame = active ? 0xFFFFCC00 : over ? 0xFF6A6A6A : 0xFF3A3A3A;
+            g.fill(b[0], b[1], b[0] + b[2], b[1] + b[3], frame);
+            g.fill(b[0] + 1, b[1] + 1, b[0] + b[2] - 1, b[1] + b[3] - 1, active ? 0xFF2E2A1A : 0xFF1C1C1C);
+            int ink = active ? 0xFFFFFFFF : over ? 0xFFDDDDDD : 0xFFAAAAAA;
+            drawTileIcon(g, r.leaf, constants[i], b[0] + 4, b[1] + 3, b[2] - 8, 16, ink);
+            String label = ConfigRowList.enumLabel(r.shown, constants[i]).getString();
+            float scale = Math.min(1f, (b[2] - 4) / (float) Math.max(1, this.font.width(label)));
+            scale = Math.min(scale, 0.75f);
+            g.pose().pushPose();
+            g.pose().translate(b[0] + b[2] / 2f, b[1] + b[3] - 9, 0);
+            g.pose().scale(scale, scale, 1f);
+            g.drawString(this.font, label, -this.font.width(label) / 2, 0, ink, false);
+            g.pose().popPose();
+        }
+    }
+
     // --- Layout --------------------------------------------------------------------------------
 
     @Override
@@ -257,7 +432,8 @@ public abstract class LookEditorScreen extends Screen {
     }
 
     private void updateMaxScroll() {
-        int contentHeight = current().size() * ConfigRowList.ENTRY_HEIGHT;
+        List<Item> all = items();
+        int contentHeight = all.isEmpty() ? 0 : all.get(all.size() - 1).top() + all.get(all.size() - 1).height();
         maxScroll = Math.max(0, contentHeight - (rowsBottom - rowsTop));
         scrollOffset = Math.min(scrollOffset, maxScroll);
     }
@@ -270,8 +446,8 @@ public abstract class LookEditorScreen extends Screen {
         return Math.max(220, this.width / 2 + 10);
     }
 
-    private int rowTop(int index) {
-        return rowsTop - Math.round(smoothScroll.value()) + index * ConfigRowList.ENTRY_HEIGHT;
+    private int itemTop(Item item) {
+        return rowsTop - Math.round(smoothScroll.value()) + item.top();
     }
 
     private static Component tabLabel(String tab) {
@@ -300,14 +476,35 @@ public abstract class LookEditorScreen extends Screen {
 
         String tipKey = null;
         String tipText = null;
+        updateMaxScroll();
         g.enableScissor(contentLeft() - 6, rowsTop, contentRight() + 6, rowsBottom);
-        int y = rowTop(0);
-        for (Row r : current()) {
-            rowList.renderRow(g, r.shown, contentLeft(), y, contentRight(), mx, my);
+        for (Item item : items()) {
+            int y = itemTop(item);
+            if (item.heading() != null) {
+                String text = Component.translatable(item.heading()).getString().toUpperCase(java.util.Locale.ROOT);
+                g.drawString(this.font, text, contentLeft() + 2, y + 6, 0xFFE0B040, false);
+                int tx = contentLeft() + 2 + this.font.width(text) + 6;
+                if (tx < contentRight()) g.fill(tx, y + 10, contentRight(), y + 11, 0x30FFFFFF);
+                continue;
+            }
+            Row r = item.row();
+            int left = contentLeft() + item.indent();
+            int h = item.height();
+            if (item.indent() > 0) g.fill(contentLeft() + 4, y, contentLeft() + 5, y + h, 0x30FFFFFF);
+            int[][] segs = segmentRects(r, left, y);
+            if (tiles(r.leaf) && r.shown.enumConstants != null) {
+                renderOwnRow(g, r, left, y, h, mx, my);
+                renderTiles(g, r, tileRects(r, left, y), mx, my);
+            } else if (segs != null) {
+                renderOwnRow(g, r, left, y, h, mx, my);
+                renderSegments(g, r, segs, mx, my);
+            } else {
+                rowList.renderRow(g, r.shown, left, y, contentRight(), mx, my);
+            }
             boolean live = applies(r.leaf);
-            if (!live) g.fill(contentLeft() - 4, y, contentRight() + 4, y + ConfigRowList.ENTRY_HEIGHT, DIM_OVERLAY);
+            if (!live) g.fill(contentLeft() - 4, y, contentRight() + 4, y + h, DIM_OVERLAY);
             boolean hovered = mx >= contentLeft() && mx <= contentRight()
-                    && my >= Math.max(y, rowsTop) && my < Math.min(y + ConfigRowList.ENTRY_HEIGHT, rowsBottom);
+                    && my >= Math.max(y, rowsTop) && my < Math.min(y + h, rowsBottom);
             if (hovered) {
                 if (!live) {
                     tipKey = "na:" + r.path;
@@ -320,7 +517,6 @@ public abstract class LookEditorScreen extends Screen {
                     tipText = Component.translatable(r.shown.descKey).getString();
                 }
             }
-            y += ConfigRowList.ENTRY_HEIGHT;
         }
         g.disableScissor();
 
@@ -446,28 +642,43 @@ public abstract class LookEditorScreen extends Screen {
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
         if (mouseY < rowsTop || mouseY >= rowsBottom) return false;
 
-        int y = rowTop(0);
-        for (Row r : current()) {
-            if (mouseY >= y && mouseY < y + ConfigRowList.ENTRY_HEIGHT && !applies(r.leaf)) return true;
-            if (r.follows && rowList.hitTestClear(r.shown, contentLeft(), y, mouseX, mouseY)) {
+        for (Item item : items()) {
+            if (item.row() == null) continue;
+            Row r = item.row();
+            int y = itemTop(item);
+            int left = contentLeft() + item.indent();
+            if (mouseY >= y && mouseY < y + item.height() && !applies(r.leaf)) return true;
+            int[][] own = tiles(r.leaf) && r.shown.enumConstants != null ? tileRects(r, left, y) : segmentRects(r, left, y);
+            if (own != null) {
+                for (int i = 0; i < own.length; i++) {
+                    if (!inside(own[i], (int) mouseX, (int) mouseY)) continue;
+                    r.owner.value = r.shown.enumConstants.get(i);
+                    changes++;
+                    sync();
+                    updateMaxScroll();
+                    click();
+                    return true;
+                }
+                continue;
+            }
+            if (r.follows && rowList.hitTestClear(r.shown, left, y, mouseX, mouseY)) {
                 r.owner.value = LookEntryBinding.store(r.shown.value, true, r.isEnum);
                 changes++;
                 sync();
                 click();
                 return true;
             }
-            if (rowList.hitTest(r.shown, contentLeft(), contentRight(), y, mouseX, mouseY)) {
+            if (rowList.hitTest(r.shown, left, contentRight(), y, mouseX, mouseY)) {
                 click();
-                clickRow(r, y, rowList.toggleValueAt(r.shown, contentLeft(), mouseX));
+                clickRow(r, y, left, rowList.toggleValueAt(r.shown, left, mouseX));
                 return true;
             }
-            y += ConfigRowList.ENTRY_HEIGHT;
         }
         return false;
     }
 
     /** Each dialog returns here and edits the row copy; {@link #sync} carries the result over. */
-    private void clickRow(Row r, int rowY, Boolean pickedHalf) {
+    private void clickRow(Row r, int rowY, int left, Boolean pickedHalf) {
         ConfigEditorScreen.ConfigEntry entry = r.shown;
         switch (entry.type) {
             case BOOLEAN -> {
@@ -484,7 +695,7 @@ public abstract class LookEditorScreen extends Screen {
                             changes++;
                             sync();
                         });
-                dropdown.setPosition(rowList.controlX(entry, contentLeft()), rowY + ConfigRowList.DROPDOWN_INSET_Y);
+                dropdown.setPosition(rowList.controlX(entry, left), rowY + ConfigRowList.DROPDOWN_INSET_Y);
                 dropdown.expand();
                 openDropdown = dropdown;
             }

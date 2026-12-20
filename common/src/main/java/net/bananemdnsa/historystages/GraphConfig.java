@@ -117,6 +117,7 @@ public class GraphConfig {
         // [edges]
         public final ModConfigSpec.ConfigValue<String> edgeColorMet;
         public final ModConfigSpec.ConfigValue<String> edgeColorOpen;
+        public final ModConfigSpec.ConfigValue<String> edgeColorNext;
         public final ModConfigSpec.IntValue edgeWidth;
         public final ModConfigSpec.EnumValue<EdgeStyle> edgeStyleMet;
         public final ModConfigSpec.EnumValue<EdgeStyle> edgeStyleOpen;
@@ -238,8 +239,12 @@ public class GraphConfig {
             builder.comment("Dependency lines.").push("edges");
             edgeColorMet = builder.comment("Colour of a satisfied dependency, #RRGGBB.")
                     .define("colorMet", "#88BB88");
-            edgeColorOpen = builder.comment("Colour of an open dependency, #RRGGBB.")
-                    .define("colorOpen", "#999999");
+            edgeColorOpen = builder.comment("Colour of an open dependency, #RRGGBB. Kept dim, so the lines",
+                            "that matter right now stand out from everything further ahead.")
+                    .define("colorOpen", "#666666");
+            edgeColorNext = builder.comment("Colour of a met dependency that leads to a stage the player can",
+                            "research now: the next step. Drawn one pixel wider. #RRGGBB.")
+                    .define("colorNext", "#ECECEC");
             edgeWidth = builder.defineInRange("width", 2, 1, 6);
             edgeStyleMet = builder
                     .comment("Line style for a satisfied AND dependency.")
@@ -254,7 +259,7 @@ public class GraphConfig {
                     .defineEnum("styleOpen", EdgeStyle.SOLID);
             edgeRouting = builder.comment("STRAIGHT, ORTHOGONAL, ORTHOGONAL_ROUNDED (right angles with rounded",
                             "elbows), METRO (horizontal with 45 degree transitions) or CURVED.")
-                    .defineEnum("routing", EdgeRouting.CURVED);
+                    .defineEnum("routing", EdgeRouting.ORTHOGONAL_ROUNDED);
             edgeArrowheads = builder.define("arrowheads", true);
             orGroupStyle = builder
                     .comment("Line style for dependencies inside an OR group.",

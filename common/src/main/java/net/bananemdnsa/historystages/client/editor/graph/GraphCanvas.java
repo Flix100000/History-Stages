@@ -134,6 +134,16 @@ public final class GraphCanvas {
         minimap.toggle(renderer.viewLook());
     }
 
+    /** No minimap on this canvas, whatever the look says. */
+    public void hideMinimap() {
+        minimap.hide();
+    }
+
+    /** Draws the lines with these settings instead of the config's; null goes back to the config. */
+    public void setEdgeOverride(EdgeSettings settings) {
+        renderer.setEdgeOverride(settings);
+    }
+
     /** Null draws graph.toml's background; the player view hands in its own. */
     public void setLook(net.bananemdnsa.historystages.data.graph.look.ViewLook look) {
         renderer.setLook(look);
@@ -142,6 +152,21 @@ public final class GraphCanvas {
     /** The stage under the cursor in the last frame, or null. */
     public String hoveredKey() {
         return renderer.hoveredKey();
+    }
+
+    /**
+     * Where a tooltip about {@code key} may go without covering it: {x, top, bottom} on screen,
+     * the stage's centre column and the space just below its caption and just above its shape.
+     * Null when the stage is not on the map.
+     */
+    public int[] tooltipAnchor(String key) {
+        StageGraphModel.Node node = model == null ? null : model.nodes().get(key);
+        if (node == null) return null;
+        int cx = camera.screenX(node.pos().x());
+        int cy = camera.screenY(node.pos().y());
+        int r = Math.round(renderer.nodeRadiusFor(node) * 1.2f);
+        int caption = Math.round(12 * camera.zoom());
+        return new int[]{cx, cy - r - 3, cy + r + caption + 3};
     }
 
     public StageGraphModel model() {
@@ -328,6 +353,12 @@ public final class GraphCanvas {
         String label = button == 0 ? renderer.groupLabelAt(mx, my) : null;
         if (label != null) {
             toggleGroup(label);
+            return true;
+        }
+        // A shortened line's name chip jumps to the stage it names.
+        String chip = button == 0 && camera.within(mx, my) ? renderer.stubChipTarget(mx, my) : null;
+        if (chip != null) {
+            focusOn(chip);
             return true;
         }
         return interaction.mouseClicked(mx, my, button);
