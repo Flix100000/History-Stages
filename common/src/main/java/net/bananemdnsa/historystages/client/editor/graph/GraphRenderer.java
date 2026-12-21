@@ -226,6 +226,8 @@ final class GraphRenderer {
         g.enableScissor(camera.viewX(), camera.viewY(), right, camera.viewY() + camera.viewH());
         g.fill(camera.viewX(), camera.viewY(), right, camera.viewY() + camera.viewH(), 0xFF000000 | bg.rgb());
         canvasColor = bg.rgb();
+        // Before the pan pose: the picture is a backdrop, it stays put while the map moves.
+        if ("IMAGE".equals(bg.mode())) drawBackgroundImage(g, bg.picture(), right);
 
         // Everything in graph space shares one integer pixel grid (see screenX/screenY) and then
         // gets the camera's sub-pixel remainder applied once, here. Letting each node round its
@@ -241,6 +243,10 @@ final class GraphRenderer {
         switch (bg.mode()) {
             case "GRID" -> drawGrid(g);
             case "TEXTURE" -> drawBackgroundTexture(g, bg.texture());
+            // The picture itself was drawn above, before the pan; the grid moves with the map.
+            case "IMAGE" -> {
+                if (GraphConfig.GRAPH.imageGrid.get()) drawGrid(g);
+            }
             default -> { /* SOLID: the flat fill drawn above is the whole background */ }
         }
         drawCanvasShade(g, right);
@@ -371,7 +377,8 @@ final class GraphRenderer {
         ResourceLocation tex = ResourceLocation.tryParse(texture);
         if (tex == null) return;
 
-        float tile = camera.cellSize() * camera.zoom();
+        float tile = net.bananemdnsa.historystages.data.graph.BackgroundFit.tile(
+                camera.cellSize(), GraphConfig.GRAPH.backgroundTileSize.get(), camera.zoom());
         if (tile < 1.0f) return; // below a pixel per tile there is nothing left to see
 
         // Floored like screenX/screenY: the fractional part of the pan is supplied by the pose
@@ -383,6 +390,16 @@ final class GraphRenderer {
         float v1 = (camera.viewY() - originY) / tile;
         NodeTextures.repeatingQuad(g, tex, camera.viewX(), camera.viewY(), camera.viewX() + camera.viewW(), camera.viewY() + camera.viewH(),
                 u1, v1, u1 + camera.viewW() / tile, v1 + camera.viewH() / tile);
+    }
+
+    /** One picture over the visible canvas, stretched or cropped to keep its proportions. */
+    private void drawBackgroundImage(GuiGraphics g, String texture, int right) {
+        TextureSizes.Size size = TextureSizes.get(texture);
+        if (size == null) return; // the colour fill stays, never the missing-texture checkerboard
+        float x0 = camera.viewX(), y0 = camera.viewY(), x1 = right, y1 = camera.viewY() + camera.viewH();
+        float[] uv = net.bananemdnsa.historystages.data.graph.BackgroundFit.uv(x1 - x0, y1 - y0,
+                size.width(), size.height(), GraphConfig.GRAPH.backgroundFit.get() == GraphConfig.BackgroundFit.COVER);
+        NodeTextures.repeatingQuad(g, size.tex(), x0, y0, x1, y1, uv[0], uv[1], uv[2], uv[3]);
     }
 
     /**

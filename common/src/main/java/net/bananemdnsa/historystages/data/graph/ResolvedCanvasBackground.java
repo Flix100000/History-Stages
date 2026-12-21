@@ -13,7 +13,18 @@ import java.util.Locale;
 public record ResolvedCanvasBackground(String mode, String texture, int rgb) {
 
     public static final int DEFAULT_RGB = 0x17171A;
-    public static final List<String> MODES = List.of("GRID", "SOLID", "TEXTURE");
+    /** graph.toml's stock backgroundTexture: a 16-pixel block made for tiling. */
+    public static final String DEFAULT_TEXTURE = "minecraft:textures/block/polished_andesite.png";
+    public static final List<String> MODES = List.of("GRID", "SOLID", "TEXTURE", "IMAGE");
+
+    /**
+     * The texture to show as one still picture, or "" for none. The stock tile texture counts as
+     * none: blown up to the whole canvas it is one blurred block, and it is only there because
+     * nobody picked a picture yet.
+     */
+    public String picture() {
+        return DEFAULT_TEXTURE.equals(texture) ? "" : texture;
+    }
 
     public static ResolvedCanvasBackground resolve(String baseMode, String baseTexture,
                                                    String baseColor, CanvasBackgroundStyle override) {

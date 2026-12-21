@@ -23,6 +23,9 @@ public final class LookKeys {
         MOVED.put("canvas.background", "canvas");
         MOVED.put("canvas.backgroundColor", "canvas");
         MOVED.put("canvas.backgroundTexture", "canvas");
+        MOVED.put("canvas.backgroundFit", "canvas");
+        MOVED.put("canvas.backgroundTileSize", "canvas");
+        MOVED.put("canvas.imageGrid", "canvas");
         MOVED.put("canvas.gridSize", "canvas");
         MOVED.put("canvas.animations", "canvas");
         MOVED.put("canvas.pulseReachable", "canvas");

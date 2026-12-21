@@ -984,8 +984,20 @@ public class StageStyleScreen extends Screen {
             case "TEXTURE" -> {
                 ResourceLocation tex = ResourceLocation.tryParse(bg.texture());
                 if (tex != null) {
-                    NodeTextures.repeatingQuad(g, tex, x, y, x + w, y + h,
-                            0f, 0f, (float) w / PREVIEW_CELL, (float) h / PREVIEW_CELL);
+                    // The preview's cell stands for a graph cell, so an own tile size scales with it.
+                    var cfg = net.bananemdnsa.historystages.GraphConfig.GRAPH;
+                    float tile = net.bananemdnsa.historystages.data.graph.BackgroundFit.tile(cfg.gridSize.get(),
+                            cfg.backgroundTileSize.get(), (float) PREVIEW_CELL / cfg.gridSize.get());
+                    NodeTextures.repeatingQuad(g, tex, x, y, x + w, y + h, 0f, 0f, w / tile, h / tile);
+                }
+            }
+            case "IMAGE" -> {
+                var size = net.bananemdnsa.historystages.client.editor.graph.TextureSizes.get(bg.picture());
+                if (size != null) {
+                    float[] uv = net.bananemdnsa.historystages.data.graph.BackgroundFit.uv(w, h, size.width(), size.height(),
+                            net.bananemdnsa.historystages.GraphConfig.GRAPH.backgroundFit.get()
+                                    == net.bananemdnsa.historystages.GraphConfig.BackgroundFit.COVER);
+                    NodeTextures.repeatingQuad(g, size.tex(), x, y, x + w, y + h, uv[0], uv[1], uv[2], uv[3]);
                 }
             }
             default -> { }

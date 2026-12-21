@@ -27,7 +27,8 @@ public class GraphConfig {
 
     public enum EdgeStyle { SOLID, DASHED }
 
-    public enum CanvasBackground { GRID, SOLID, TEXTURE }
+    public enum CanvasBackground { GRID, SOLID, TEXTURE, IMAGE }
+    public enum BackgroundFit { STRETCH, COVER }
 
     /** What the player view reveals. Carried over unchanged from the old {@code [graph]} block. */
     public enum GraphVisibility { ALL, PROGRESSIVE, PROGRESSIVE_STRICT, UNLOCKED_ONLY }
@@ -121,6 +122,9 @@ public class GraphConfig {
         public final ModConfigSpec.EnumValue<CanvasBackground> background;
         public final ModConfigSpec.ConfigValue<String> backgroundTexture;
         public final ModConfigSpec.ConfigValue<String> backgroundColor;
+        public final ModConfigSpec.EnumValue<BackgroundFit> backgroundFit;
+        public final ModConfigSpec.IntValue backgroundTileSize;
+        public final ModConfigSpec.BooleanValue imageGrid;
         public final ModConfigSpec.IntValue gridSize;
         public final ModConfigSpec.DoubleValue startZoom;
         public final ModConfigSpec.DoubleValue minZoom;
@@ -199,18 +203,27 @@ public class GraphConfig {
             builder.pop();
 
             builder.comment("Canvas behaviour and background.").push("canvas");
-            background = builder.comment("GRID, SOLID or TEXTURE.")
+            background = builder.comment("GRID, SOLID, TEXTURE (tiled, moves with the map) or IMAGE (one picture, stays still).")
                     .defineEnum("background", CanvasBackground.GRID);
             backgroundTexture = builder
                     .comment("Texture tiled behind the graph when background = TEXTURE.",
                             "A full texture path, e.g. minecraft:textures/block/polished_andesite.png.",
                             "Blank, unparseable or missing falls back to the plain colour, so a typo",
                             "leaves a readable canvas rather than a missing-texture chequerboard.")
-                    .define("backgroundTexture", "minecraft:textures/block/polished_andesite.png");
+                    .define("backgroundTexture", net.bananemdnsa.historystages.data.graph.ResolvedCanvasBackground.DEFAULT_TEXTURE);
             backgroundColor = builder
                     .comment("Base colour of the canvas, #RRGGBB. Shows under the grid, on its own",
                             "for SOLID, and wherever a texture is missing. [Default: #17171A]")
                     .define("backgroundColor", "#17171A");
+            backgroundFit = builder
+                    .comment("How an IMAGE background fills the canvas: STRETCH to the whole area, or COVER",
+                            "it keeping the picture's proportions and cropping the overhang. [Default: COVER]")
+                    .defineEnum("backgroundFit", BackgroundFit.COVER);
+            backgroundTileSize = builder
+                    .comment("Size of one TEXTURE tile in pixels at zoom 1.0; 0 = the grid cell size. [Default: 0]")
+                    .defineInRange("backgroundTileSize", 0, 0, 512);
+            imageGrid = builder.comment("Draw the grid over an IMAGE background? [Default: false]")
+                    .define("imageGrid", false);
             gridSize = builder.comment("Pixels per grid cell at zoom 1.0.")
                     .defineInRange("gridSize", 48, 16, 160);
             startZoom = builder.defineInRange("startZoom", 1.0, 0.1, 4.0);

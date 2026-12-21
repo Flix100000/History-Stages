@@ -50,4 +50,22 @@ class ResolvedCanvasBackgroundTest {
         assertEquals("", r.texture());
         assertEquals(ResolvedCanvasBackground.DEFAULT_RGB, r.rgb());
     }
+
+    @Test
+    void imageModeIsKeptAndUpperCased() {
+        assertEquals("IMAGE", ResolvedCanvasBackground.resolve("image", "", "#000000", null).mode());
+        CanvasBackgroundStyle stage = new CanvasBackgroundStyle();
+        stage.mode = "IMAGE";
+        assertEquals("IMAGE", ResolvedCanvasBackground.resolve("GRID", "", "#000000", stage).mode());
+    }
+
+    @Test
+    void theShippedTileTextureIsNoPicture() {
+        ResolvedCanvasBackground image = ResolvedCanvasBackground.resolve("IMAGE",
+                ResolvedCanvasBackground.DEFAULT_TEXTURE, "#000000", null);
+        assertEquals("", image.picture());
+        ResolvedCanvasBackground own = ResolvedCanvasBackground.resolve("IMAGE",
+                "mypack:textures/gui/backdrop.png", "#000000", null);
+        assertEquals("mypack:textures/gui/backdrop.png", own.picture());
+    }
 }

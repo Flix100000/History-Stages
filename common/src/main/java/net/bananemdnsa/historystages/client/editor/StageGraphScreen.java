@@ -230,6 +230,7 @@ public class StageGraphScreen extends Screen {
     protected void init() {
         // A resource pack may have changed the aura textures since the last visit.
         net.bananemdnsa.historystages.client.editor.graph.AuraTextures.clear();
+        net.bananemdnsa.historystages.client.editor.graph.TextureSizes.clear();
         boolean editorView = mode == Mode.EDITOR;
         model = buildModel();
         appliedLook = LookConfig.get();

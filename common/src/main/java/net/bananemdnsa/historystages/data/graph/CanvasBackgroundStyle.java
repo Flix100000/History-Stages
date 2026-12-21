@@ -6,7 +6,7 @@ package net.bananemdnsa.historystages.data.graph;
  */
 public class CanvasBackgroundStyle {
 
-    /** GRID, SOLID or TEXTURE; null = inherit. */
+    /** GRID, SOLID, TEXTURE or IMAGE; null = inherit. */
     public String mode;
     /** Full texture path; null = inherit. */
     public String texture;

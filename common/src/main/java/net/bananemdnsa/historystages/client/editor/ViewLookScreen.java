@@ -41,8 +41,12 @@ public class ViewLookScreen extends LookEditorScreen {
         String background = value("canvas.background");
         return switch (leaf) {
             case "canvas.backgroundColor" -> "SOLID".equals(background);
-            case "canvas.backgroundTexture" -> "TEXTURE".equals(background);
-            case "canvas.gridSize", "gridColor" -> "GRID".equals(background);
+            case "canvas.backgroundTexture" -> "TEXTURE".equals(background) || "IMAGE".equals(background);
+            case "canvas.backgroundFit" -> "IMAGE".equals(background);
+            case "canvas.backgroundTileSize" -> "TEXTURE".equals(background);
+            case "canvas.gridSize", "gridColor" -> "GRID".equals(background)
+                    || ("IMAGE".equals(background) && "true".equals(value("canvas.imageGrid")));
+            case "canvas.imageGrid" -> "IMAGE".equals(background);
             case "barColor" -> look.view().barBackground() == Look.BarBackground.BAND;
             case "tooltipBox" -> look.view().tooltipContent() != Look.TooltipContent.OFF;
             case "bundleLength" -> look.view().bundleLines() != Look.Bundling.OFF;
