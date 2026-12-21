@@ -1,6 +1,7 @@
 package net.bananemdnsa.historystages.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import net.bananemdnsa.historystages.GraphConfig;
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.client.editor.StageGraphScreen;
@@ -36,7 +37,27 @@ public final class ClientScreenCommand {
                 .then(ClientCommandManager.literal("editor")
                         .executes(ctx -> openEditor(ctx.getSource())))
                 .then(ClientCommandManager.literal("graph")
-                        .executes(ctx -> openGraph(ctx.getSource()))));
+                        .executes(ctx -> openGraph(ctx.getSource())))
+                // Everything else under /history belongs to the server. Fabric hands a command to
+                // the server only when the client dispatcher does not know its first word at all;
+                // "history" it knows, so "/history global unlock ..." would end here as an unknown
+                // argument. Literals win over this argument, so editor, graph and debug still
+                // run on the client.
+                .then(ClientCommandManager.argument("args", StringArgumentType.greedyString())
+                        .executes(ctx -> forwardToServer("history " + StringArgumentType.getString(ctx, "args")))));
+    }
+
+    /**
+     * Sends the command to the server as typed. Straight as a packet: going through
+     * {@code sendCommand} would land back in Fabric's client dispatcher, and in this method.
+     * None of the server's /history commands takes a signed chat argument, so the unsigned
+     * packet is the one vanilla would send too.
+     */
+    private static int forwardToServer(String command) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null) return 0;
+        connection.send(new net.minecraft.network.protocol.game.ServerboundChatCommandPacket(command));
+        return 1;
     }
 
     private static int openEditor(FabricClientCommandSource source) {
