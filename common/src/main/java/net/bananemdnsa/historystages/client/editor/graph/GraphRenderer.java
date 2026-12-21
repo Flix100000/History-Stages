@@ -1606,25 +1606,42 @@ final class GraphRenderer {
             drawDashedPolyline(matrix, xs, ys, c0, c1, total, h, dashLen, gapLen);
             return;
         }
-        // Joins only once the line is thick enough for the notch at a bend to be worth patching.
-        // A curve is sampled into many short segments, so each bend turns by a couple of degrees
-        // and the notch is well under a pixel on a thin line — while the dot covering it is a
-        // circle texture squeezed into a few pixels, more conspicuous than the seam.
-        int joinRadius = h >= 3f ? Math.round(h / 2f) : 0;
+        // At a sharp bend the two segments are lengthened into each other, which fills the notch
+        // with line, edge and all. A round dot there used to do it, but the dot's hard edge stood
+        // out from the line's soft one, so every bend of a thick line showed a blob. A sampled
+        // curve or a rounded elbow turns by a few degrees per step and needs nothing.
+        int n = xs.length - 1;
         float walked = 0f;
-        for (int i = 0; i < xs.length - 1; i++) {
+        for (int i = 0; i < n; i++) {
             float x1 = xs[i], y1 = ys[i];
             float dx = xs[i + 1] - x1, dy = ys[i + 1] - y1;
             float len = (float) Math.hypot(dx, dy);
             int color = total > 0f ? lerpColor(c0, c1, (walked + len / 2f) / total) : c0;
-            if (len >= 0.5f) segmentQuad(matrix, x1, y1, dx / len, dy / len, 0f, len, h, color);
-            if (i > 0 && joinRadius > 0) dot(matrix, xs[i], ys[i], joinRadius, color);
+            if (len >= 0.5f) {
+                float from = i > 0 ? -joinOverlap(xs, ys, i, h) : 0f;
+                float to = i < n - 1 ? len + joinOverlap(xs, ys, i + 1, h) : len;
+                segmentQuad(matrix, x1, y1, dx / len, dy / len, from, to, h, color);
+            }
             walked += len;
         }
-        if (joinRadius > 0) {
-            dot(matrix, xs[0], ys[0], joinRadius, c0);
-            dot(matrix, xs[xs.length - 1], ys[xs.length - 1], joinRadius, c1);
-        }
+    }
+
+    /** Turns gentler than this at a path point are left as they are. */
+    private static final double JOIN_MIN_TURN = Math.toRadians(25);
+
+    /**
+     * How far the segments on either side of point {@code k} reach past it: enough to close the
+     * outer corner of the bend, at most half the line's height.
+     */
+    private static float joinOverlap(float[] xs, float[] ys, int k, float h) {
+        float ax = xs[k] - xs[k - 1], ay = ys[k] - ys[k - 1];
+        float bx = xs[k + 1] - xs[k], by = ys[k + 1] - ys[k];
+        double la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+        if (la < 1e-3 || lb < 1e-3) return 0f;
+        double cos = Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)));
+        double turn = Math.acos(cos);
+        if (turn < JOIN_MIN_TURN) return 0f;
+        return (float) Math.min(h / 2f, h / 2f * Math.tan(Math.min(turn, Math.toRadians(89)) / 2));
     }
 
     /**
@@ -1690,11 +1707,6 @@ final class GraphRenderer {
                 ex - nx, ey - ny,
                 sx - nx, sy - ny,
                 color);
-    }
-
-    private static void dot(Matrix4f matrix, float x, float y, int r, int color) {
-        int cx = Math.round(x), cy = Math.round(y);
-        EDGE_BATCH.rect(NodeTextures.circle(), matrix, cx - r, cy - r, cx + r, cy + r, color);
     }
 
     /** Hover lift of the stage {@code key}: 1 unless it is the hovered one. */
