@@ -153,9 +153,15 @@ public final class GraphCanvas {
         if (node == null) return null;
         int cx = camera.screenX(node.pos().x());
         int cy = camera.screenY(node.pos().y());
-        int r = Math.round(renderer.nodeRadiusFor(node) * 1.2f);
+        int r = Math.round(renderer.captionRadiusFor(node) * 1.2f);
         int caption = Math.round(12 * camera.zoom());
         return new int[]{cx, cy - r - 3, cy + r + caption + 3};
+    }
+
+    /** The hovered stage's resolved style, for the tooltip's frame colour. */
+    public net.bananemdnsa.historystages.data.graph.ResolvedStyle styleFor(String key) {
+        StageGraphModel.Node node = model == null ? null : model.nodes().get(key);
+        return node == null ? null : renderer.styleOf(node);
     }
 
     public StageGraphModel model() {

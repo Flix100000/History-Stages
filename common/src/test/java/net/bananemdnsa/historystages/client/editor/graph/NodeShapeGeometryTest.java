@@ -119,4 +119,28 @@ class NodeShapeGeometryTest {
         assertTrue(NodeShapeGeometry.insideStar(0, -0.9));
         assertFalse(NodeShapeGeometry.insideStar(0.35, -0.5));
     }
+
+    private static net.bananemdnsa.historystages.data.graph.ResolvedStyle.Extras extras(double iconSize, String aura, double auraSize) {
+        var d = net.bananemdnsa.historystages.data.graph.ResolvedStyle.Extras.DEFAULT;
+        return new net.bananemdnsa.historystages.data.graph.ResolvedStyle.Extras(iconSize, aura, auraSize, d.auraOpacity(),
+                d.auraSpin(), d.auraPulse(), d.tooltipBorder(), d.entityYaw(), d.entityPitch(), d.entityZoom(), d.entityAlive());
+    }
+
+    @Test
+    void iconSideDefaultIsTheOldOneAndAQuarter() {
+        assertEquals(20.0f, NodeShapeGeometry.iconSide(16, 1.0), 1e-6);
+    }
+
+    @Test
+    void iconSideScalesWithIconSize() {
+        assertEquals(50.0f, NodeShapeGeometry.iconSide(16, 2.5), 1e-6);
+    }
+
+    @Test
+    void visualRadiusTakesTheLargestOfShapeIconAndAura() {
+        assertEquals(16, NodeShapeGeometry.visualRadius(16, extras(1.0, "", 2.0)), "default: the shape");
+        assertEquals(30, NodeShapeGeometry.visualRadius(16, extras(3.0, "", 2.0)), "a big icon outgrows the shape");
+        assertEquals(32, NodeShapeGeometry.visualRadius(16, extras(3.0, "x", 2.0)), "an aura outgrows both");
+        assertEquals(30, NodeShapeGeometry.visualRadius(16, extras(3.0, "", 5.0)), "auraSize without an aura counts for nothing");
+    }
 }

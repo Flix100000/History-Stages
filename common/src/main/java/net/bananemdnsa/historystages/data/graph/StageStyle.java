@@ -28,10 +28,33 @@ public class StageStyle {
     public String labelColor;
     public Boolean checkmark;
 
+    /** Icon (item or creature) scale, independent of {@link #size}; null = inherit. */
+    public Double iconSize;
+    /** Texture drawn behind the node; empty = none, null = inherit. */
+    public String aura;
+    /** Aura width as a multiple of the node diameter; null = inherit. */
+    public Double auraSize;
+    /** 0.0-1.0; null = inherit. */
+    public Double auraOpacity;
+    public Boolean auraSpin;
+    public Boolean auraPulse;
+    /** Frame colour of the player tooltip, {@code #RRGGBB}; empty = house style, null = inherit. */
+    public String tooltipBorder;
+    /** Creature icon turn and tilt in degrees; null = inherit. */
+    public Double entityYaw;
+    public Double entityPitch;
+    /** Creature icon scale on top of the fitted size; null = inherit. */
+    public Double entityZoom;
+    /** Whether the creature plays its idle animation; null = inherit. */
+    public Boolean entityAlive;
+
     public boolean isEmpty() {
         return shape == null && size == null && cornerRadius == null && border == null
                 && borderWidth == null && fill == null && fillOpacity == null
-                && label == null && labelColor == null && checkmark == null;
+                && label == null && labelColor == null && checkmark == null
+                && iconSize == null && aura == null && auraSize == null && auraOpacity == null
+                && auraSpin == null && auraPulse == null && tooltipBorder == null
+                && entityYaw == null && entityPitch == null && entityZoom == null && entityAlive == null;
     }
 
     /** A field-for-field duplicate, so an edit buffer cannot write back into loaded data. */
@@ -47,6 +70,17 @@ public class StageStyle {
         out.label = label;
         out.labelColor = labelColor;
         out.checkmark = checkmark;
+        out.iconSize = iconSize;
+        out.aura = aura;
+        out.auraSize = auraSize;
+        out.auraOpacity = auraOpacity;
+        out.auraSpin = auraSpin;
+        out.auraPulse = auraPulse;
+        out.tooltipBorder = tooltipBorder;
+        out.entityYaw = entityYaw;
+        out.entityPitch = entityPitch;
+        out.entityZoom = entityZoom;
+        out.entityAlive = entityAlive;
         return out;
     }
 
@@ -71,6 +105,17 @@ public class StageStyle {
         if (upper.label != null) out.label = upper.label;
         if (upper.labelColor != null) out.labelColor = upper.labelColor;
         if (upper.checkmark != null) out.checkmark = upper.checkmark;
+        if (upper.iconSize != null) out.iconSize = upper.iconSize;
+        if (upper.aura != null) out.aura = upper.aura;
+        if (upper.auraSize != null) out.auraSize = upper.auraSize;
+        if (upper.auraOpacity != null) out.auraOpacity = upper.auraOpacity;
+        if (upper.auraSpin != null) out.auraSpin = upper.auraSpin;
+        if (upper.auraPulse != null) out.auraPulse = upper.auraPulse;
+        if (upper.tooltipBorder != null) out.tooltipBorder = upper.tooltipBorder;
+        if (upper.entityYaw != null) out.entityYaw = upper.entityYaw;
+        if (upper.entityPitch != null) out.entityPitch = upper.entityPitch;
+        if (upper.entityZoom != null) out.entityZoom = upper.entityZoom;
+        if (upper.entityAlive != null) out.entityAlive = upper.entityAlive;
         return out;
     }
 }

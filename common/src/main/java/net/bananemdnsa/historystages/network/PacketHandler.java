@@ -49,6 +49,7 @@ import net.bananemdnsa.historystages.network.serverbound.SaveConfigPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveGraphConfigPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveGraphPositionsPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphInfoPacket;
+import net.bananemdnsa.historystages.network.serverbound.SaveStageShowcasePacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveDisguisePacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphStylePacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStagePacket;
@@ -146,6 +147,7 @@ public class PacketHandler {
             new Serverbound<>(SaveGraphPositionsPacket.TYPE, SaveGraphPositionsPacket.STREAM_CODEC, SaveGraphPositionsPacket::handle),
             new Serverbound<>(RearrangeGraphPacket.TYPE, RearrangeGraphPacket.STREAM_CODEC, RearrangeGraphPacket::handle),
             new Serverbound<>(SaveStageGraphInfoPacket.TYPE, SaveStageGraphInfoPacket.STREAM_CODEC, SaveStageGraphInfoPacket::handle),
+            new Serverbound<>(SaveStageShowcasePacket.TYPE, SaveStageShowcasePacket.STREAM_CODEC, SaveStageShowcasePacket::handle),
             new Serverbound<>(SaveStageGraphStylePacket.TYPE, SaveStageGraphStylePacket.STREAM_CODEC, SaveStageGraphStylePacket::handle),
             new Serverbound<>(SaveGraphHiddenEdgesPacket.TYPE, SaveGraphHiddenEdgesPacket.STREAM_CODEC, SaveGraphHiddenEdgesPacket::handle),
             new Serverbound<>(SaveDisguisePacket.TYPE, SaveDisguisePacket.STREAM_CODEC, SaveDisguisePacket::handle),

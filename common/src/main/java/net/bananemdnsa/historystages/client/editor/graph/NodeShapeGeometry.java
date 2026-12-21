@@ -59,6 +59,21 @@ public final class NodeShapeGeometry {
     }
 
     /** Radius of a corner badge on a node of {@code nodeRadius}; 0 = do not draw one. */
+    /** Side of the item or creature icon: 1.25× the radius fits a diamond, iconSize scales it from there. */
+    public static float iconSide(int radius, double iconSize) {
+        return radius * 1.25f * (float) iconSize;
+    }
+
+    /**
+     * How far from the centre the node visibly reaches: shape, icon or aura, whichever is
+     * largest. For culling; clicks still go by the shape alone.
+     */
+    public static int visualRadius(int radius, net.bananemdnsa.historystages.data.graph.ResolvedStyle.Extras e) {
+        int out = Math.max(radius, Math.round(iconSide(radius, e.iconSize()) / 2f));
+        if (!e.aura().isEmpty()) out = Math.max(out, (int) Math.round(radius * e.auraSize()));
+        return out;
+    }
+
     public static int badgeRadius(int nodeRadius) {
         if (nodeRadius < MIN_BADGE_NODE_RADIUS) return 0;
         return Math.max(4, Math.round(nodeRadius * 0.45f));

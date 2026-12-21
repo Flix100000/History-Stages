@@ -30,7 +30,7 @@ public final class GraphConfigEntries {
 
     /** Colour keys. String-typed, so nothing in the spec distinguishes them from text. */
     private static final Set<String> COLOR_PATHS = Set.of("edges.colorMet", "edges.colorNext", "edges.colorOpen", "canvas.backgroundColor");
-    private static final Set<String> COLOR_LEAVES = Set.of("border", "fill", "labelColor");
+    private static final Set<String> COLOR_LEAVES = Set.of("border", "fill", "labelColor", "tooltipBorder");
 
     /** Keys holding a texture path, likewise indistinguishable from plain text in the spec. */
     private static final Set<String> TEXTURE_PATHS = Set.of("canvas.backgroundTexture");
@@ -155,6 +155,7 @@ public final class GraphConfigEntries {
 
         if (isColorPath(path)) return GraphKey.Kind.COLOR;
         if (TEXTURE_PATHS.contains(path)) return GraphKey.Kind.TEXTURE;
+        if (path.startsWith(STYLE + ".") && path.endsWith(".aura")) return GraphKey.Kind.TEXTURE;
         LookSchema.Key look = LookKeys.schemaKey(path);
         if (look != null && look.kind() == LookSchema.Kind.TEXTURE) return GraphKey.Kind.TEXTURE;
         if (RICH_TEXT_PATHS.contains(path)) return GraphKey.Kind.RICH_TEXT;

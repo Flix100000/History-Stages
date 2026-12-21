@@ -309,7 +309,8 @@ public class GraphStyleScreen extends Screen {
                 number("fillOpacity", 0.35),
                 value("label", "DISPLAY_NAME"),
                 GraphColors.parse(value("labelColor", "#DDDDDD"), 0xDDDDDD),
-                Boolean.parseBoolean(value("checkmark", "false")));
+                Boolean.parseBoolean(value("checkmark", "false")),
+                ResolvedStyle.Extras.parse(leaf -> value(leaf, null)));
 
         int cx = x + w / 2;
         int cy = y + h / 2 - 10;

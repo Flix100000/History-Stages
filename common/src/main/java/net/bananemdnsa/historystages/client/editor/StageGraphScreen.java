@@ -12,6 +12,7 @@ import net.bananemdnsa.historystages.GraphConfig;
 import net.bananemdnsa.historystages.client.cache.ClientIndividualStageCache;
 import net.bananemdnsa.historystages.client.cache.ClientStageCache;
 import net.bananemdnsa.historystages.client.editor.dialog.StageInfoTextScreen;
+import net.bananemdnsa.historystages.network.serverbound.SaveStageShowcasePacket;
 import net.bananemdnsa.historystages.client.editor.dialog.StylePresetPickerScreen;
 import net.bananemdnsa.historystages.client.editor.graph.CanvasBackgrounds;
 import net.bananemdnsa.historystages.client.editor.graph.EdgeToggleState;
@@ -144,6 +145,13 @@ public class StageGraphScreen extends Screen {
 
     private final GraphLayoutHistory history = GraphLayoutHistory.CLIENT;
     private final EditorTooltip tooltip = new EditorTooltip();
+    /** Perf readout for pack makers and us; F9 toggles it, never persisted. */
+    private final net.bananemdnsa.historystages.client.editor.graph.GraphFrameTimer frameTimer =
+            new net.bananemdnsa.historystages.client.editor.graph.GraphFrameTimer();
+    private boolean showFrameTime;
+    /** "Choose creature" overlay; built on first use, aimed at {@link #creatureTargets}. */
+    private net.bananemdnsa.historystages.client.editor.widget.list.SearchableEntityList creaturePicker;
+    private Set<String> creatureTargets = Set.of();
     private final GraphShortcutPanel shortcutPanel = new GraphShortcutPanel();
     private boolean shortcutsOpen;
     /** Editor mode only; null in the player view. */
@@ -208,12 +216,20 @@ public class StageGraphScreen extends Screen {
      */
     private static Component resolveTitle() {
         String raw = GraphConfig.GRAPH.title.get();
-        return I18n.exists(raw) ? Component.translatable(raw)
-                : Component.literal(raw.replace('&', '§'));
+        return net.bananemdnsa.historystages.client.editor.graph.GraphText.packText(raw);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        net.bananemdnsa.historystages.client.editor.graph.EntityIcons.tickVisible(
+                net.bananemdnsa.historystages.GraphConfig.GRAPH.animations.get());
     }
 
     @Override
     protected void init() {
+        // A resource pack may have changed the aura textures since the last visit.
+        net.bananemdnsa.historystages.client.editor.graph.AuraTextures.clear();
         boolean editorView = mode == Mode.EDITOR;
         model = buildModel();
         appliedLook = LookConfig.get();
@@ -443,6 +459,8 @@ public class StageGraphScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Before anything is drawn: taking a still picture switches the framebuffer.
+        net.bananemdnsa.historystages.client.editor.graph.EntitySnapshots.bakePending();
         g.fill(0, 0, this.width, this.height, BACKGROUND_COLOR);
 
         // Saved from a look editor, or synced from the server: rebuild with the new look.
@@ -464,7 +482,9 @@ public class StageGraphScreen extends Screen {
         }
 
         canvas.avoidForMinimap(legend != null ? legend.lastBox() : null);
+        frameTimer.begin();
         canvas.render(g, this.font, mouseX, mouseY, partialTick);
+        frameTimer.end();
         if (sidebar != null) {
             sidebar.setDraggingFromTray(canvas.draggedUnplaced());
             if (mode == Mode.EDITOR) {
@@ -484,6 +504,13 @@ public class StageGraphScreen extends Screen {
         }
 
         renderTitleBar(g, mouseX, mouseY);
+        if (showFrameTime) renderFrameTime(g);
+        if (creaturePickerOpen()) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 600);
+            creaturePicker.render(g, this.font, mouseX, mouseY);
+            g.pose().popPose();
+        }
 
         if (undoButton != null) undoButton.active = history.canUndo();
         if (redoButton != null) redoButton.active = history.canRedo();
@@ -599,6 +626,13 @@ public class StageGraphScreen extends Screen {
         // Wrapped like the description, so a very long name cannot push the box off screen.
         lines.addAll(this.font.split(Component.literal(name), NODE_TOOLTIP_W));
         int nameLines = lines.size();
+        // A teaser stage keeps its subtitle to itself, like its description.
+        String subtitleRaw = node.anonymous() ? null : GraphStageData.get().subtitle(node.stageId(), node.individual());
+        if (subtitleRaw != null) {
+            Component sub = net.bananemdnsa.historystages.client.editor.graph.GraphText.packText(subtitleRaw).copy()
+                    .withStyle(ChatFormatting.ITALIC);
+            lines.add(this.font.split(sub, NODE_TOOLTIP_W).get(0));
+        }
         if (l.tooltipContent() != Look.TooltipContent.NAME) {
             lines.add(Component.translatable("editor.historystages.graph.state." + node.state().name().toLowerCase(java.util.Locale.ROOT))
                     .withStyle(ChatFormatting.GRAY).getVisualOrderText());
@@ -607,7 +641,7 @@ public class StageGraphScreen extends Screen {
         if (l.tooltipContent() == Look.TooltipContent.NAME_STATE_DESCRIPTION && !node.anonymous()) {
             String raw = GraphStageData.get().description(node.stageId(), node.individual());
             if (raw != null && !raw.isBlank()) {
-                Component text = I18n.exists(raw) ? Component.translatable(raw) : Component.literal(raw.replace('&', '§'));
+                Component text = net.bananemdnsa.historystages.client.editor.graph.GraphText.packText(raw);
                 List<net.minecraft.util.FormattedCharSequence> desc = this.font.split(text, NODE_TOOLTIP_W);
                 lines.addAll(desc.subList(0, Math.min(3, desc.size())));
             }
@@ -632,12 +666,24 @@ public class StageGraphScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(0, 0, 450);
         BaseLook base = appliedLook.base();
+        var hoveredStyle = canvas.styleFor(key);
+        int frame = hoveredStyle == null ? -1 : hoveredStyle.extras().tooltipBorder();
         int textColor;
         if (l.tooltipBox() == Look.TooltipBox.VANILLA) {
             net.minecraft.client.gui.screens.inventory.tooltip.TooltipRenderUtil.renderTooltipBackground(g, x, y, w, h, 0);
+            if (frame >= 0) {
+                // Over vanilla's purple gradient frame, on the same one-pixel ring.
+                int c = 0xFF000000 | frame;
+                g.fill(x - 3, y - 2, x + w + 3, y - 1, c);
+                g.fill(x - 3, y + h + 1, x + w + 3, y + h + 2, c);
+                g.fill(x - 3, y - 2, x - 2, y + h + 2, c);
+                g.fill(x + w + 2, y - 2, x + w + 3, y + h + 2, c);
+            }
             textColor = 0xFFFFFFFF;
         } else {
-            LookPainter.box(g, x, y, w, h, 0xF0000000 | base.box(), base.borderKind(), base.border(), 1,
+            // A stage frame colour needs a line to show on, even where the house box has none.
+            Look.BorderKind kind = frame >= 0 ? Look.BorderKind.LINE : base.borderKind();
+            LookPainter.box(g, x, y, w, h, 0xF0000000 | base.box(), kind, frame >= 0 ? frame : base.border(), 1,
                     base.corners(), Look.ShadowKind.NONE);
             textColor = 0xFF000000 | base.text();
         }
@@ -778,6 +824,7 @@ public class StageGraphScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (creaturePickerOpen()) return creaturePicker.mouseClicked(mouseX, mouseY);
         if (edgesPopup.isVisible()) return edgesPopup.mouseClicked(mouseX, mouseY, button);
         if (contextMenu != null && contextMenu.isVisible()) {
             contextMenu.mouseClicked(mouseX, mouseY, button);
@@ -803,6 +850,23 @@ public class StageGraphScreen extends Screen {
                 () -> openStageEditor(node));
         contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.edit_info").getString(),
                 () -> this.minecraft.setScreen(new StageInfoTextScreen(this, node.stageId(), node.individual())));
+        // On a selected node the menu speaks for the whole selection, as a drag does.
+        Set<String> selected = canvas.selection();
+        Set<String> targets = selected.contains(hit) ? Set.copyOf(selected) : Set.of(hit);
+        contextMenu.addEntry(Component.translatable(targets.size() == 1
+                        ? "editor.historystages.graph.context.edit_subtitle"
+                        : "editor.historystages.graph.context.edit_subtitle.many", targets.size()).getString(),
+                () -> this.minecraft.setScreen(new net.bananemdnsa.historystages.client.editor.dialog.StageSubtitleTextScreen(
+                        this, node.stageId(), node.individual(), targets.size(),
+                        text -> saveShowcase(targets, SaveStageShowcasePacket.Field.SUBTITLE, text))));
+        contextMenu.addEntry(Component.translatable(targets.size() == 1
+                        ? "editor.historystages.graph.context.choose_creature"
+                        : "editor.historystages.graph.context.choose_creature.many", targets.size()).getString(),
+                () -> openCreaturePicker(targets));
+        if (anyHasCreature(targets)) {
+            contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.remove_creature").getString(),
+                    () -> saveShowcase(targets, SaveStageShowcasePacket.Field.ENTITY_ICON, ""));
+        }
         contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.edit_style").getString(),
                 () -> this.minecraft.setScreen(new StageStyleScreen(this, node.stageId(), node.individual())));
         if (hasEdges(hit)) {
@@ -818,9 +882,6 @@ public class StageGraphScreen extends Screen {
         contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.select_branch").getString(),
                 () -> canvas.select(GraphBranch.withDependents(hit, StageManager.graphPrerequisites(),
                         key -> model.nodes().containsKey(key))));
-        // On a selected node the menu speaks for the whole selection, as a drag does.
-        Set<String> selected = canvas.selection();
-        Set<String> targets = selected.contains(hit) ? Set.copyOf(selected) : Set.of(hit);
         contextMenu.addEntry(targets.size() == 1
                         ? Component.translatable("editor.historystages.graph.context.assign_preset").getString()
                         : Component.translatable("editor.historystages.graph.context.assign_preset.many", targets.size()).getString(),
@@ -956,6 +1017,53 @@ public class StageGraphScreen extends Screen {
      * Points every target at a preset, or at none. One packet for the lot; the same change is
      * made locally right away, so the nodes behind the picker do not wait for the broadcast.
      */
+    private boolean creaturePickerOpen() {
+        return creaturePicker != null && creaturePicker.isVisible();
+    }
+
+    private void openCreaturePicker(Set<String> graphKeys) {
+        creatureTargets = graphKeys;
+        if (creaturePicker == null) {
+            creaturePicker = new net.bananemdnsa.historystages.client.editor.widget.list.SearchableEntityList(id -> {
+                saveShowcase(creatureTargets, SaveStageShowcasePacket.Field.ENTITY_ICON, id);
+                creaturePicker.hide();
+            });
+        }
+        creaturePicker.show(this.width / 2, this.height / 2, this.width);
+    }
+
+    private boolean anyHasCreature(Set<String> graphKeys) {
+        GraphStageData.Snapshot data = GraphStageData.get();
+        for (String key : graphKeys) {
+            StageGraphModel.Node node = model.nodes().get(key);
+            if (node != null && data.entityIcon(node.stageId(), node.individual()) != null) return true;
+        }
+        return false;
+    }
+
+    /** Subtitle or creature for every target: one packet, and the same change applied locally. */
+    private void saveShowcase(Set<String> graphKeys, SaveStageShowcasePacket.Field field, String value) {
+        // The server refuses it with a toast; keep the local copy from showing what never saved.
+        if (field == SaveStageShowcasePacket.Field.SUBTITLE
+                && net.bananemdnsa.historystages.data.graph.ShowcaseFieldValidator.subtitle(value) == null) {
+            ClientPacketHandler.sendToServer(new SaveStageShowcasePacket(field, value, List.of()));
+            return;
+        }
+        List<AssignStylePresetPacket.Target> targets = new ArrayList<>();
+        GraphStageData.Snapshot data = GraphStageData.get();
+        for (String key : graphKeys) {
+            StageGraphModel.Node node = model.nodes().get(key);
+            if (node == null) continue;
+            targets.add(new AssignStylePresetPacket.Target(node.stageId(), node.individual()));
+            data = field == SaveStageShowcasePacket.Field.SUBTITLE
+                    ? data.withSubtitle(node.stageId(), node.individual(), value)
+                    : data.withEntityIcon(node.stageId(), node.individual(), value);
+        }
+        if (targets.isEmpty()) return;
+        ClientPacketHandler.sendToServer(new SaveStageShowcasePacket(field, value == null ? "" : value, targets));
+        GraphStageData.set(data);
+    }
+
     private void assignPreset(Set<String> graphKeys, String presetId) {
         List<AssignStylePresetPacket.Target> targets = new ArrayList<>();
         GraphStageData.Snapshot data = GraphStageData.get();
@@ -1012,6 +1120,7 @@ public class StageGraphScreen extends Screen {
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         // Before the canvas: a scrollbar drag starts inside the sidebar but travels well past
         // its edges, and must not turn into a pan the moment the cursor leaves the strip.
+        if (creaturePickerOpen()) return creaturePicker.mouseDragged(mouseX, mouseY);
         if (edgesPopup.isVisible()) return edgesPopup.mouseDragged(mouseX, mouseY);
         if (sidebar != null && sidebar.mouseDragged(mouseY)) return true;
         if (canvas.mouseDragged(mouseX, mouseY, button, dragX, dragY)) return true;
@@ -1020,6 +1129,7 @@ public class StageGraphScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (creaturePickerOpen() && creaturePicker.mouseReleased()) return true;
         if (edgesPopup.mouseReleased()) return true;
         if (sidebar != null) sidebar.mouseReleased();
         boolean handled = canvas.mouseReleased(mouseX, mouseY, button);
@@ -1045,6 +1155,7 @@ public class StageGraphScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (creaturePickerOpen()) return creaturePicker.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         if (edgesPopup.isVisible()) return edgesPopup.mouseScrolled(mouseX, mouseY, scrollY);
         if (shortcutsOpen && shortcutPanel.contains(mouseX, mouseY)) return true;
         if (sidebar != null && sidebar.mouseScrolled(mouseX, mouseY, scrollY)) return true;
@@ -1054,8 +1165,23 @@ public class StageGraphScreen extends Screen {
 
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
+        if (creaturePickerOpen()) return creaturePicker.charTyped(codePoint);
         if (sidebar != null && sidebar.charTyped(codePoint)) return true;
         return super.charTyped(codePoint, modifiers);
+    }
+
+    /** Canvas CPU time, bottom left above everything else. */
+    private void renderFrameTime(GuiGraphics g) {
+        String text = Component.translatable("editor.historystages.graph.frame_time",
+                String.format(java.util.Locale.ROOT, "%.2f", frameTimer.averageMs()),
+                String.format(java.util.Locale.ROOT, "%.2f", frameTimer.worstMs())).getString();
+        int w = this.font.width(text) + 6;
+        int y = this.height - 14;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 500);
+        g.fill(2, y - 2, 2 + w, y + 10, 0xC0000000);
+        g.drawString(this.font, text, 5, y, 0xFFFFFF55, false);
+        g.pose().popPose();
     }
 
     @Override
@@ -1066,7 +1192,12 @@ public class StageGraphScreen extends Screen {
             contextMenu.hide();
             return true;
         }
+        if (creaturePickerOpen()) return creaturePicker.keyPressed(keyCode);
         if (edgesPopup.isVisible()) return edgesPopup.keyPressed(keyCode);
+        if (keyCode == GLFW.GLFW_KEY_F9) {
+            showFrameTime = !showFrameTime;
+            return true;
+        }
         if (sidebar != null && sidebar.keyPressed(keyCode)) return true;
         boolean typing = sidebar != null && sidebar.isSearchFocused();
         // Esc peels off one layer at a time: the overview, then the selection, then the graph.

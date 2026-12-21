@@ -14,11 +14,11 @@ class GraphStylePresetsTest {
                 "boss": {
                   "name": "Boss",
                   "style": { "shape": "HEXAGON", "size": 1.6, "fill": "#AA3232" },
-                  "styles": { "locked": { "fill": "#552222", "border": "#FF0000" } }
+                  "styles": { "locked": { "fill": "#552222", "border": "#FF0000", "aura": "historystages:textures/graph/aura/fire.png" } }
                 }
               },
               "global": {
-                "iron_age": { "preset": "boss", "style": { "border": "#4A7DFF" } },
+                "iron_age": { "preset": "boss", "style": { "border": "#4A7DFF", "aura": "historystages:textures/graph/aura/void.png" } },
                 "stone_age": { "preset": "boss" },
                 "plain": { "style": { "shape": "CIRCLE" } }
               },
@@ -219,6 +219,17 @@ class GraphStylePresetsTest {
         }
         assertEquals("Blue boss", flat.name);
         assertEquals("#4A7DFF", flat.style.border, "the stage's value lands in the all-states block");
+    }
+
+    @Test
+    void flatteningKeepsTheStagesAllStatesAuraOverThePresetsStateAura() {
+        GraphStageData.Snapshot snap = GraphStageData.fromJson(FILE);
+        GraphStageData.Entry stage = snap.tree(false).get("iron_age");
+
+        GraphStageData.Preset flat = GraphStageData.Preset.flatten("Blue boss",
+                snap.presets().get(stage.preset), stage.style, stage.styles);
+
+        assertEquals("historystages:textures/graph/aura/void.png", flat.style(NodeState.LOCKED).aura);
     }
 
     @Test

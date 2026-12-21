@@ -131,6 +131,11 @@ public class StageStyleScreen extends Screen {
 
     /** Rebuilt on every tab change; the rows are a view onto {@link #buffer}, not a second copy. */
     private List<ConfigEditorScreen.ConfigEntry> currentRows = new ArrayList<>();
+    /** Offset of each row from the top of the list, headers included; parallel to currentRows. */
+    private final List<Integer> rowOffsets = new ArrayList<>();
+    /** Section headings of the node tabs: offset from the top of the list and section key. */
+    private final List<Map.Entry<Integer, String>> headers = new ArrayList<>();
+    private int contentHeight;
 
     private final Map<String, Anim> switchHover = new HashMap<>();
     private final Map<String, int[]> switchRects = new HashMap<>();
@@ -387,9 +392,21 @@ public class StageStyleScreen extends Screen {
      */
     private void rebuildRows() {
         currentRows = new ArrayList<>();
+        rowOffsets.clear();
+        headers.clear();
+        contentHeight = 0;
         boolean background = onBackgroundTab();
 
-        for (GraphKey key : tabKeys()) {
+        String section = null;
+        for (GraphKey key : orderedTabKeys(background)) {
+            if (!background) {
+                String own = net.bananemdnsa.historystages.data.graph.StyleSections.of(key.leaf());
+                if (!own.equals(section)) {
+                    section = own;
+                    headers.add(Map.entry(contentHeight, own));
+                    contentHeight += ConfigRowList.SECTION_HEADER_HEIGHT;
+                }
+            }
             String leaf = key.leaf();
             String own = ownValue(leaf);
             String inherited = inheritedValue(leaf);
@@ -413,19 +430,46 @@ public class StageStyleScreen extends Screen {
             entry.varies = own == null && inherited == null;
             entry.inheritTag = own == null ? presetTag(leaf) : null;
             currentRows.add(entry);
+            rowOffsets.add(contentHeight);
+            contentHeight += ConfigRowList.ENTRY_HEIGHT;
         }
         updateMaxScroll();
     }
 
+    /** The tab's keys, on node tabs regrouped under their section headings. */
+    private List<GraphKey> orderedTabKeys(boolean background) {
+        List<GraphKey> keys = tabKeys();
+        if (background) return keys;
+        Map<String, GraphKey> byLeaf = new java.util.LinkedHashMap<>();
+        for (GraphKey key : keys) byLeaf.put(key.leaf(), key);
+        List<GraphKey> out = new ArrayList<>();
+        for (List<String> leaves : net.bananemdnsa.historystages.data.graph.StyleSections
+                .group(new ArrayList<>(byLeaf.keySet())).values()) {
+            for (String leaf : leaves) out.add(byLeaf.get(leaf));
+        }
+        return out;
+    }
+
+    /** The section headings, drawn inside the row scissor like the rows. */
+    private void renderSectionHeaders(GuiGraphics g) {
+        int top = rowsTop() - Math.round(smoothScroll.value());
+        for (Map.Entry<Integer, String> header : headers) {
+            int y = top + header.getKey();
+            if (y + ConfigRowList.SECTION_HEADER_HEIGHT < rowsTop() || y > rowsBottom) continue;
+            g.fill(contentLeft(), y + 2, contentRight(), y + ConfigRowList.SECTION_HEADER_HEIGHT - 2, 0x30FFFFFF);
+            g.drawString(this.font, Component.translatable("editor.historystages.graph.style.section." + header.getValue()),
+                    contentLeft() + 5, y + 7, 0xFFCC00, false);
+        }
+    }
+
     private void updateMaxScroll() {
-        int contentHeight = currentRows.size() * ConfigRowList.ENTRY_HEIGHT;
         maxScroll = Math.max(0, contentHeight - (rowsBottom - rowsTop()));
         scrollOffset = Math.min(scrollOffset, maxScroll);
     }
 
     /** Screen y of the row at {@code index}, with the current scroll applied. */
     private int rowTop(int index) {
-        return rowsTop() - Math.round(smoothScroll.value()) + index * ConfigRowList.ENTRY_HEIGHT;
+        return rowsTop() - Math.round(smoothScroll.value()) + rowOffsets.get(index);
     }
 
     /** Left edge of the scrollbar track. Drawn 3px wide; the click area adds a pixel each side. */
@@ -779,8 +823,10 @@ public class StageStyleScreen extends Screen {
 
         String hoveredDesc = null;
         g.enableScissor(contentLeft() - 6, rowsTop(), contentRight() + 6, rowsBottom);
-        int y = rowTop(0);
-        for (ConfigEditorScreen.ConfigEntry entry : currentRows) {
+        renderSectionHeaders(g);
+        for (int i = 0; i < currentRows.size(); i++) {
+            ConfigEditorScreen.ConfigEntry entry = currentRows.get(i);
+            int y = rowTop(i);
             rows.renderRow(g, entry, contentLeft(), y, contentRight(), mouseX, mouseY);
             if (mouseX >= contentLeft() && mouseX <= contentRight()
                     && mouseY >= Math.max(y, rowsTop())
@@ -788,7 +834,6 @@ public class StageStyleScreen extends Screen {
                 hoveredDesc = ConfigRowList.overInheritTag(entry, contentRight(), y, mouseX, mouseY)
                         ? PRESET_TAG_TOOLTIP : entry.descKey;
             }
-            y += ConfigRowList.ENTRY_HEIGHT;
         }
         g.disableScissor();
 
@@ -971,6 +1016,8 @@ public class StageStyleScreen extends Screen {
         int room = Math.max(3, Math.min(w / 2 - 8, h / 2 - 18));
         int r = Math.min(wanted, room);
 
+        net.bananemdnsa.historystages.client.editor.graph.AuraPainter.draw(g, style.extras(), cx, cy, r,
+                net.minecraft.Util.getMillis(), net.bananemdnsa.historystages.GraphConfig.GRAPH.animations.get());
         NodeShapes.drawPreview(g, style.shape(), cx, cy, r,
                 style.fillArgb(), style.border(), Math.max(0, style.borderWidth()));
         if (style.checkmark()) {
@@ -1010,7 +1057,8 @@ public class StageStyleScreen extends Screen {
                 doubleValue(stateName, "fillOpacity", 0.35),
                 graphValue(stateName, "label", "DISPLAY_NAME"),
                 GraphColors.parse(graphValue(stateName, "labelColor", "#DDDDDD"), 0xDDDDDD),
-                Boolean.parseBoolean(graphValue(stateName, "checkmark", "false")));
+                Boolean.parseBoolean(graphValue(stateName, "checkmark", "false")),
+                ResolvedStyle.Extras.parse(leaf -> graphValue(stateName, leaf, null)));
 
         StageStyle own = StageStyle.overlay(buffer.style, buffer.styles.get(state));
         return ResolvedStyle.merge(base, StageStyle.overlay(presetLayer(state), own));
@@ -1031,6 +1079,32 @@ public class StageStyleScreen extends Screen {
     }
 
     // --- Input --------------------------------------------------------------------------------
+
+    /** Tiles of the shipped auras; the last one takes a path typed by hand, like a string row. */
+    private void openAuraPicker(ConfigEditorScreen.ConfigEntry entry) {
+        net.bananemdnsa.historystages.client.editor.graph.AuraPicker picker =
+                new net.bananemdnsa.historystages.client.editor.graph.AuraPicker(entry.value,
+                        path -> { applyRow(entry, path); texturePicker = null; },
+                        () -> {
+                            // Any block or item texture as the backdrop, from the same list
+                            // the other texture rows use.
+                            SearchableTextureList list = new SearchableTextureList(texture -> {
+                                applyRow(entry, texture);
+                                texturePicker = null;
+                            }, List.of("textures/block", "textures/item"), List.of(
+                                    Component.translatable("editor.historystages.graph.aura.tab.blocks").getString(),
+                                    Component.translatable("editor.historystages.graph.aura.tab.items").getString()));
+                            texturePicker = list;
+                            list.show(this.width / 2, this.height / 2, this.width);
+                        },
+                        () -> {
+                            texturePicker = null;
+                            applyRow(entry, entry.value);
+                            this.minecraft.setScreen(new ConfigEditorScreen.ValueInputScreen(this, entry));
+                        });
+        texturePicker = picker;
+        picker.show(this.width / 2, this.height / 2, this.width);
+    }
 
     private void openTexturePicker(ConfigEditorScreen.ConfigEntry entry) {
         SearchableTextureList picker = new SearchableTextureList(texture -> {
@@ -1105,8 +1179,9 @@ public class StageStyleScreen extends Screen {
         // Outside the row band the rows are not drawn, so they must not be clickable either.
         if (mouseY < rowsTop() || mouseY >= rowsBottom) return false;
 
-        int y = rowTop(0);
-        for (ConfigEditorScreen.ConfigEntry entry : currentRows) {
+        for (int i = 0; i < currentRows.size(); i++) {
+            ConfigEditorScreen.ConfigEntry entry = currentRows.get(i);
+            int y = rowTop(i);
             // The × sits in its own gutter left of the label, but the two hit tests still have to
             // be resolved in a fixed order.
             if (rows.hitTestClear(entry, contentLeft(), y, mouseX, mouseY)) {
@@ -1121,7 +1196,6 @@ public class StageStyleScreen extends Screen {
                 clickRow(entry, y, rows.toggleValueAt(entry, contentLeft(), mouseX));
                 return true;
             }
-            y += ConfigRowList.ENTRY_HEIGHT;
         }
         return false;
     }
@@ -1163,7 +1237,10 @@ public class StageStyleScreen extends Screen {
                 this.minecraft.setScreen(new ConfigEditorScreen.ValueInputScreen(this, entry));
             }
             // Only picking writes the override; closing the picker leaves the row as it was.
-            case TEXTURE -> openTexturePicker(entry);
+            case TEXTURE -> {
+                if ("aura".equals(leafOf(entry))) openAuraPicker(entry);
+                else openTexturePicker(entry);
+            }
             default -> {
                 // No other type appears in a style block.
             }

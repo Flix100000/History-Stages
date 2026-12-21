@@ -342,13 +342,25 @@ public class ConfigRowList {
                 // alone says nothing about what it looks like.
                 boolean texHovered = mouseX >= controlX && mouseX <= right - 5
                         && mouseY >= y + 2 && mouseY < y + ENTRY_HEIGHT - 2;
-                TextureAtlasSprite sprite = SearchableTextureList.spriteFor(entry.value);
-                if (sprite != null) {
-                    guiGraphics.blit(controlX, y + 4, 0, 16, 16, sprite);
+                // Auras are standalone strips, not atlas sprites; asking the atlas for one (or for
+                // an empty path) hands back the magenta "missing" checkerboard.
+                boolean aura = entry.value.contains("textures/graph/aura/");
+                if (aura) {
+                    var info = net.bananemdnsa.historystages.client.editor.graph.AuraTextures.get(entry.value);
+                    if (info != net.bananemdnsa.historystages.client.editor.graph.AuraTextures.NONE) {
+                        guiGraphics.blit(info.tex(), controlX, y + 4, 16, 16, 0, 0,
+                                info.size(), info.size(), info.size(), info.size() * info.frameCount());
+                    }
+                } else if (!entry.value.isEmpty()) {
+                    TextureAtlasSprite sprite = SearchableTextureList.spriteFor(entry.value);
+                    if (sprite != null && !net.minecraft.client.renderer.texture.MissingTextureAtlasSprite
+                            .getLocation().equals(sprite.contents().name())) {
+                        guiGraphics.blit(controlX, y + 4, 0, 16, 16, sprite);
+                    }
                 }
                 String shown = entry.value.isEmpty()
                         ? Component.translatable("editor.historystages.config.texture_none").getString()
-                        : entry.value.replace("textures/block/", "").replace(".png", "");
+                        : entry.value.replace("textures/block/", "").replace("textures/item/", "").replace("textures/graph/aura/", "").replace(".png", "");
                 guiGraphics.drawString(font, shown, controlX + 20, y + 8,
                         texHovered ? 0xFFCC00 : 0xDDDDDD, false);
             }

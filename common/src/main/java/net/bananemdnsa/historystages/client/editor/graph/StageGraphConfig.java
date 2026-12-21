@@ -63,7 +63,19 @@ public final class StageGraphConfig {
                 block.fillOpacity.get(),
                 block.label.get().name(),
                 ResolvedStyle.parseColor(block.labelColor.get(), 0),
-                block.checkmark.get());
+                block.checkmark.get(),
+                new ResolvedStyle.Extras(
+                        block.iconSize.get(),
+                        block.aura.get().trim(),
+                        block.auraSize.get(),
+                        block.auraOpacity.get(),
+                        block.auraSpin.get(),
+                        block.auraPulse.get(),
+                        block.tooltipBorder.get().isBlank() ? -1 : ResolvedStyle.parseColor(block.tooltipBorder.get(), -1),
+                        block.entityYaw.get(),
+                        block.entityPitch.get(),
+                        block.entityZoom.get(),
+                        block.entityAlive.get()));
     }
 
     private static GraphConfig.StyleBlock block(boolean individual, NodeState state) {

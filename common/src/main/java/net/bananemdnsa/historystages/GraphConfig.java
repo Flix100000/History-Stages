@@ -44,6 +44,17 @@ public class GraphConfig {
         public final ModConfigSpec.EnumValue<LabelMode> label;
         public final ModConfigSpec.ConfigValue<String> labelColor;
         public final ModConfigSpec.BooleanValue checkmark;
+        public final ModConfigSpec.DoubleValue iconSize;
+        public final ModConfigSpec.ConfigValue<String> aura;
+        public final ModConfigSpec.DoubleValue auraSize;
+        public final ModConfigSpec.DoubleValue auraOpacity;
+        public final ModConfigSpec.BooleanValue auraSpin;
+        public final ModConfigSpec.BooleanValue auraPulse;
+        public final ModConfigSpec.ConfigValue<String> tooltipBorder;
+        public final ModConfigSpec.DoubleValue entityYaw;
+        public final ModConfigSpec.DoubleValue entityPitch;
+        public final ModConfigSpec.DoubleValue entityZoom;
+        public final ModConfigSpec.BooleanValue entityAlive;
 
         StyleBlock(ModConfigSpec.Builder builder, NodeShape defShape, String defBorder,
                    String defFill, boolean defCheckmark) {
@@ -71,6 +82,28 @@ public class GraphConfig {
             checkmark = builder.comment("Draw the status badge on the node? A tick on unlocked stages,",
                             "a red no-entry sign on stages blocked by their logic.")
                     .define("checkmark", defCheckmark);
+            iconSize = builder.comment("Icon scale (item or creature), separate from the node size.")
+                    .defineInRange("iconSize", 1.0, 0.5, 4.0);
+            aura = builder.comment("Texture drawn behind the node, e.g. historystages:textures/graph/aura/fire.png. Empty = none.")
+                    .define("aura", "");
+            auraSize = builder.comment("Aura width as a multiple of the node diameter.")
+                    .defineInRange("auraSize", 2.0, 0.5, 6.0);
+            auraOpacity = builder.comment("Aura opacity, 0.0 = invisible, 1.0 = as painted.")
+                    .defineInRange("auraOpacity", 1.0, 0.0, 1.0);
+            auraSpin = builder.comment("Turn the aura slowly?")
+                    .define("auraSpin", false);
+            auraPulse = builder.comment("Let the aura grow and shrink a little?")
+                    .define("auraPulse", false);
+            tooltipBorder = builder.comment("Frame colour of the player tooltip, #RRGGBB. Empty = the look's own frame.")
+                    .define("tooltipBorder", "");
+            entityYaw = builder.comment("Creature icon: turn in degrees.")
+                    .defineInRange("entityYaw", 30.0, -180.0, 180.0);
+            entityPitch = builder.comment("Creature icon: tilt in degrees.")
+                    .defineInRange("entityPitch", 0.0, -45.0, 45.0);
+            entityZoom = builder.comment("Creature icon: zoom on top of the fitted size.")
+                    .defineInRange("entityZoom", 1.0, 0.25, 4.0);
+            entityAlive = builder.comment("Creature icon: play its idle animation?")
+                    .define("entityAlive", false);
         }
     }
 

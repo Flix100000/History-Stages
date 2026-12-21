@@ -77,6 +77,10 @@ final class GraphRenderer {
     private static final EdgeInsetCache EDGE_INSETS = new EdgeInsetCache(NodeShapeGeometry::edgeInset);
     /** Separate from the shapes so a badge never ends up under a node drawn from a later texture. */
     private static final QuadBatch BADGE_BATCH = new QuadBatch();
+    /** Still creature pictures of zoomed-out stages, drawn after the item icon pass. */
+    private static final QuadBatch CREATURE_BATCH = new QuadBatch();
+    /** Auras: behind the shadows and shapes, above the lines. */
+    private static final QuadBatch AURA_BATCH = new QuadBatch();
 
     /**
      * Styles resolved this frame. Every node's style is asked for several times a frame (edges,
@@ -259,6 +263,13 @@ final class GraphRenderer {
             // Shapes and badges are batched; the item icons cannot be (renderItem draws on its
             // own), so they get a pass of their own. They sit at a higher z anyway, so drawing
             // them after every shape changes nothing on screen.
+            long now = net.minecraft.Util.getMillis();
+            boolean animate = animationsEnabled();
+            for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
+                if (nodeOffScreen(e.getValue())) continue;
+                drawAura(g, e.getValue(), now, animate);
+            }
+            AURA_BATCH.flush();
             // Every shadow before any shape, so no stage's shadow falls across a neighbour.
             for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
                 if (nodeOffScreen(e.getValue())) continue;
@@ -276,6 +287,8 @@ final class GraphRenderer {
                     if (nodeOffScreen(e.getValue())) continue;
                     drawNodeIcon(g, e.getValue(), e.getKey().equals(hoverKey) ? hover : 0f);
                 }
+                g.flush();
+                CREATURE_BATCH.flush();
             }
             if (labelsShown()) {
                 for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
@@ -314,6 +327,15 @@ final class GraphRenderer {
     /** Drawn radius of {@code node} at the current zoom, before hover lift. */
     int nodeRadiusFor(StageGraphModel.Node node) {
         return nodeRadius(style(node));
+    }
+
+    /** Shape or grown icon, whichever reaches further: where the caption and the tooltip start. */
+    int captionRadiusFor(StageGraphModel.Node node) {
+        return labelRadius(style(node));
+    }
+
+    ResolvedStyle styleOf(StageGraphModel.Node node) {
+        return style(node);
     }
 
     /** The node's resolved style, looked up once per frame. */
@@ -444,6 +466,30 @@ final class GraphRenderer {
     }
 
 
+    /** One textured quad behind the node, turned and breathing on the shared clock. */
+    private void drawAura(GuiGraphics g, StageGraphModel.Node node, long now, boolean animate) {
+        ResolvedStyle.Extras x = style(node).extras();
+        if (x.aura().isEmpty() || x.auraOpacity() <= 0) return;
+        AuraTextures.Info info = AuraTextures.get(x.aura());
+        if (info == AuraTextures.NONE) return;
+        int r = nodeRadius(style(node));
+        float half = (float) (r * x.auraSize()) * net.bananemdnsa.historystages.data.graph.AuraMotion.scale(now, animate && x.auraPulse());
+        if (half < 2f) return;
+        float cx = camera.screenX(node.pos().x()), cy = camera.screenY(node.pos().y());
+        double rad = Math.toRadians(net.bananemdnsa.historystages.data.graph.AuraMotion.rotationDeg(now, animate && x.auraSpin()));
+        float c = (float) Math.cos(rad) * half, s = (float) Math.sin(rad) * half;
+        int frame = net.bananemdnsa.historystages.data.graph.AuraMotion.frameIndex(now, info.frameCount(), info.frametimeTicks(), animate);
+        float v0 = frame / (float) info.frameCount(), v1 = (frame + 1) / (float) info.frameCount();
+        int alpha = Math.max(1, (int) Math.round(255 * Math.min(1.0, x.auraOpacity())));
+        // Square corners (±1, ±1) turned by rad, screen y pointing down: (x·cos − y·sin, x·sin + y·cos).
+        AURA_BATCH.quad(info.tex(), g.pose().last().pose(),
+                cx - c - s, cy - s + c,   // bottom-left  (-1,  1)
+                cx + c - s, cy + s + c,   // bottom-right ( 1,  1)
+                cx + c + s, cy + s - c,   // top-right    ( 1, -1)
+                cx - c + s, cy - s - c,   // top-left     (-1, -1)
+                0f, v0, 1f, v1, (alpha << 24) | 0xFFFFFF);
+    }
+
     private void drawNodeShape(GuiGraphics g, StageGraphModel.Node node, float hoverT) {
         ResolvedStyle style = style(node);
         int cx = camera.screenX(node.pos().x());
@@ -509,16 +555,46 @@ final class GraphRenderer {
      * Below a few pixels the sprite is a smudge rather than a symbol, so it is dropped instead.
      */
     private void drawNodeIcon(GuiGraphics g, StageGraphModel.Node node, float hoverT) {
+        ResolvedStyle style = style(node);
+        float side = NodeShapeGeometry.iconSide(nodeRadius(style), style.extras().iconSize());
+        if (side < 6f) return;
+        // A "???" stage keeps its creature secret, as it does its name.
+        String creature = node.anonymous() ? null
+                : net.bananemdnsa.historystages.data.graph.GraphStageData.get().entityIcon(node.stageId(), node.individual());
+        int cx = camera.screenX(node.pos().x());
+        int cy = camera.screenY(node.pos().y());
+        ResourceLocation still = null;
+        boolean broken = false;
+        if (creature != null) {
+            broken = EntityIcons.isBroken(creature);
+            if (!broken && !net.bananemdnsa.historystages.data.graph.EntityIconLod.useModel(side)) {
+                still = EntitySnapshots.get(creature, style.extras());
+                broken = EntitySnapshots.failed(creature, style.extras());
+            }
+        }
+        switch (net.bananemdnsa.historystages.data.graph.EntityIconLod.choose(side, creature != null, broken, still != null)) {
+            case NONE, WAIT -> {
+                // WAIT: nothing rather than the item icon while the picture is taken, so the
+                // stage never flips between two different pictures.
+                return;
+            }
+            case MODEL -> {
+                boolean lifted = pushHoverLift(g, cx, cy, hoverT);
+                boolean drawn = EntityIcons.render(g, creature, cx, cy, side, style.extras());
+                if (lifted) g.pose().popPose();
+                if (drawn) return;
+            }
+            case STILL -> {
+                float half = side * net.bananemdnsa.historystages.data.graph.EntityIconLod.stillCover(style.extras().entityZoom()) / 2f;
+                CREATURE_BATCH.rect(still, g.pose().last().pose(), cx - half, cy - half, cx + half, cy + half, 0xFFFFFFFF);
+                return;
+            }
+            case ITEM -> { }
+        }
+
         if (node.icon() == null || node.icon().isEmpty()) return;
         ItemStack stack = iconStack(node.icon());
         if (stack.isEmpty()) return;
-
-        int r = nodeRadius(style(node));
-        float side = r * 1.25f;
-        if (side < 6f) return;
-
-        int cx = camera.screenX(node.pos().x());
-        int cy = camera.screenY(node.pos().y());
         boolean scaled = pushHoverLift(g, cx, cy, hoverT);
         g.pose().pushPose();
         g.pose().translate(cx - side / 2f, cy - side / 2f, 0);
@@ -569,7 +645,7 @@ final class GraphRenderer {
         float size = labelScale();
         int color = 0xFF000000 | (l.labelColor() >= 0 ? l.labelColor() : style.labelColor());
         int cx = camera.screenX(node.pos().x());
-        int topY = camera.screenY(node.pos().y()) + nodeRadius(style) + 2;
+        int topY = camera.screenY(node.pos().y()) + labelRadius(style) + 2;
         g.pose().pushPose();
         g.pose().translate(cx, topY, 0);
         g.pose().scale(camera.zoom() * size, camera.zoom() * size, 1f);
@@ -1214,7 +1290,7 @@ final class GraphRenderer {
             float scale = camera.zoom() * labelScale();
             int tw = frameFont.width(text);
             float cx = camera.screenX(node.pos().x());
-            float top = camera.screenY(node.pos().y()) + nodeRadius(style(node)) + 2;
+            float top = camera.screenY(node.pos().y()) + labelRadius(style(node)) + 2;
             box = new float[]{cx - (tw / 2f + 3f) * scale, top - 2f * scale,
                     cx + (tw / 2f + 3f) * scale, top + 10f * scale};
         }
@@ -1432,8 +1508,20 @@ final class GraphRenderer {
         return BASE_NODE_RADIUS * MAX_STYLE_SIZE * camera.zoom() * (1f + HOVER_LIFT) + LABEL_CULL_PAD;
     }
 
+    /**
+     * Where the caption hangs from: below the shape, or below an icon grown past it. The aura is
+     * left out on purpose: it is a glow, and a caption pushed out past it looks lost.
+     */
+    private int labelRadius(ResolvedStyle style) {
+        int r = nodeRadius(style);
+        return Math.max(r, Math.round(NodeShapeGeometry.iconSide(r, style.extras().iconSize()) / 2f));
+    }
+
     private boolean nodeOffScreen(StageGraphModel.Node node) {
-        float m = cullMargin();
+        // The shared margin covers every shape size; only a big icon or an aura reaches past it.
+        ResolvedStyle style = style(node);
+        float m = Math.max(cullMargin(),
+                NodeShapeGeometry.visualRadius(nodeRadius(style), style.extras()) * (1f + HOVER_LIFT) + LABEL_CULL_PAD);
         int x = camera.screenX(node.pos().x());
         int y = camera.screenY(node.pos().y());
         return x + m < camera.viewX() || x - m > camera.viewX() + camera.viewW()

@@ -20,7 +20,9 @@ public final class StageStyleFields {
     /** Every field of {@link StageStyle}, in the order {@code graph.toml} declares them. */
     public static final List<String> LEAVES = List.of(
             "shape", "size", "cornerRadius", "border", "borderWidth",
-            "fill", "fillOpacity", "label", "labelColor", "checkmark");
+            "fill", "fillOpacity", "label", "labelColor", "checkmark",
+            "iconSize", "aura", "auraSize", "auraOpacity", "auraSpin", "auraPulse",
+            "tooltipBorder", "entityYaw", "entityPitch", "entityZoom", "entityAlive");
 
     private StageStyleFields() {}
 
@@ -38,6 +40,17 @@ public final class StageStyleFields {
             case "label" -> style.label;
             case "labelColor" -> style.labelColor;
             case "checkmark" -> style.checkmark;
+            case "iconSize" -> style.iconSize;
+            case "aura" -> style.aura;
+            case "auraSize" -> style.auraSize;
+            case "auraOpacity" -> style.auraOpacity;
+            case "auraSpin" -> style.auraSpin;
+            case "auraPulse" -> style.auraPulse;
+            case "tooltipBorder" -> style.tooltipBorder;
+            case "entityYaw" -> style.entityYaw;
+            case "entityPitch" -> style.entityPitch;
+            case "entityZoom" -> style.entityZoom;
+            case "entityAlive" -> style.entityAlive;
             default -> null;
         };
         return value == null ? null : String.valueOf(value);
@@ -62,6 +75,17 @@ public final class StageStyleFields {
             case "label" -> style.label = text;
             case "labelColor" -> style.labelColor = text;
             case "checkmark" -> style.checkmark = text == null ? null : Boolean.valueOf(text);
+            case "iconSize" -> style.iconSize = parseDouble(text);
+            case "auraSize" -> style.auraSize = parseDouble(text);
+            case "auraOpacity" -> style.auraOpacity = parseDouble(text);
+            case "entityYaw" -> style.entityYaw = parseDouble(text);
+            case "entityPitch" -> style.entityPitch = parseDouble(text);
+            case "entityZoom" -> style.entityZoom = parseDouble(text);
+            case "aura" -> style.aura = text;
+            case "tooltipBorder" -> style.tooltipBorder = text;
+            case "auraSpin" -> style.auraSpin = text == null ? null : Boolean.valueOf(text);
+            case "auraPulse" -> style.auraPulse = text == null ? null : Boolean.valueOf(text);
+            case "entityAlive" -> style.entityAlive = text == null ? null : Boolean.valueOf(text);
             default -> {
                 // An unknown leaf is a newer client talking to older data, or a typo in a
                 // hand-edited file. Neither is worth an exception.

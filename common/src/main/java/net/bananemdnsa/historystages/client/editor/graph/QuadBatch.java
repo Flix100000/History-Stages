@@ -60,16 +60,23 @@ final class QuadBatch {
     void quad(ResourceLocation tex, Matrix4f matrix,
               float blX, float blY, float brX, float brY, float trX, float trY, float tlX, float tlY,
               int color) {
+        quad(tex, matrix, blX, blY, brX, brY, trX, trY, tlX, tlY, 0f, 0f, 1f, 1f, color);
+    }
+
+    /** Like the other, but showing only the texture rectangle u0,v0 (top-left) to u1,v1 — one frame of a strip. */
+    void quad(ResourceLocation tex, Matrix4f matrix,
+              float blX, float blY, float brX, float brY, float trX, float trY, float tlX, float tlY,
+              float u0, float v0, float u1, float v1, int color) {
         float a = ((color >>> 24) & 0xFF) / 255f;
         if (a == 0f) a = 1f; // colours passed without an alpha byte are fully opaque
         float r = ((color >> 16) & 0xFF) / 255f;
         float g = ((color >> 8) & 0xFF) / 255f;
         float b = (color & 0xFF) / 255f;
         BufferBuilder buf = builder(tex);
-        buf.addVertex(matrix, blX, blY, 0f).setUv(0f, 1f).setColor(r, g, b, a);
-        buf.addVertex(matrix, brX, brY, 0f).setUv(1f, 1f).setColor(r, g, b, a);
-        buf.addVertex(matrix, trX, trY, 0f).setUv(1f, 0f).setColor(r, g, b, a);
-        buf.addVertex(matrix, tlX, tlY, 0f).setUv(0f, 0f).setColor(r, g, b, a);
+        buf.addVertex(matrix, blX, blY, 0f).setUv(u0, v1).setColor(r, g, b, a);
+        buf.addVertex(matrix, brX, brY, 0f).setUv(u1, v1).setColor(r, g, b, a);
+        buf.addVertex(matrix, trX, trY, 0f).setUv(u1, v0).setColor(r, g, b, a);
+        buf.addVertex(matrix, tlX, tlY, 0f).setUv(u0, v0).setColor(r, g, b, a);
     }
 
     /** Draws everything collected so far and empties the batch. */
