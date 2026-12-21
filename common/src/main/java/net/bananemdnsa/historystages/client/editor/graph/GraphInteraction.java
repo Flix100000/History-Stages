@@ -37,8 +37,6 @@ final class GraphInteraction {
     private final boolean editor;
     /** Called after the model was changed in place, so the draw order can follow. */
     private final Runnable onModelMutated;
-    private StageGraphModel layoutModel;
-    private Map<String, Integer> rowShift = Map.of();
     private StageGraphModel model;
 
     private boolean panning;
@@ -77,15 +75,6 @@ final class GraphInteraction {
         this.removeTarget = target;
     }
 
-    /**
-     * The model with nothing folded, and how many rows each shown stage was moved up by a folded
-     * lane above it. A drop is saved against these, so folding never moves or loses a position.
-     */
-    void setLayoutSource(StageGraphModel full, Map<String, Integer> rowShift) {
-        this.layoutModel = full;
-        this.rowShift = rowShift;
-    }
-
     void setModel(StageGraphModel model) {
         this.model = model;
         // A fresh model invalidates any in-flight drag reference (index/key from the old one),
@@ -103,7 +92,7 @@ final class GraphInteraction {
     }
 
     void select(Collection<String> graphKeys) {
-        for (String key : graphKeys) if (!GroupFolding.isGroupKey(key)) selection.add(key);
+        selection.addAll(graphKeys);
     }
 
     void clearSelection() {
@@ -112,7 +101,7 @@ final class GraphInteraction {
 
     /** Every stage on the map; the unplaced ones in the sidebar are not part of it. */
     void selectAll() {
-        if (model != null) select(model.nodes().keySet());
+        if (model != null) selection.addAll(model.nodes().keySet());
     }
 
     /** True while the mouse is in the middle of something — a pan, a drag or a rubber band. */
@@ -264,8 +253,6 @@ final class GraphInteraction {
         if (button != 0) return false;
 
         String hit = renderer.nodeAt(mx, my);
-        // A folded group is no stage: it cannot be picked or moved, only clicked open.
-        if (GroupFolding.isGroupKey(hit)) return true;
 
         // Ctrl never moves anything: on a node it toggles that node, on empty space it starts a
         // rubber band. Plain left-drag keeps panning, so nothing an author already does changes.
@@ -360,9 +347,7 @@ final class GraphInteraction {
         for (Map.Entry<String, StageGraphModel.Node> e : model.nodes().entrySet()) {
             int cx = camera.screenX(e.getValue().pos().x());
             int cy = camera.screenY(e.getValue().pos().y());
-            if (cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2 && !GroupFolding.isGroupKey(e.getKey())) {
-                selection.add(e.getKey());
-            }
+            if (cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2) selection.add(e.getKey());
         }
     }
 
@@ -405,25 +390,15 @@ final class GraphInteraction {
         Map<Boolean, Map<String, GraphPos>> out = new LinkedHashMap<>();
         for (boolean individual : touched) {
             Map<String, GraphPos> tree = new LinkedHashMap<>();
-            // Every stage at its real place, folded ones included; never a folded group's node.
-            StageGraphModel source = layoutModel != null ? layoutModel : model;
-            for (Map.Entry<String, StageGraphModel.Node> e : source.nodes().entrySet()) {
-                StageGraphModel.Node node = e.getValue();
-                if (GroupFolding.isGroupKey(e.getKey())) continue;
+            for (StageGraphModel.Node node : model.nodes().values()) {
                 if (node.individual() == individual) tree.put(node.stageId(), node.pos());
             }
             for (Map.Entry<StageGraphModel.Node, GraphPos> move : moves.entrySet()) {
-                if (move.getKey().individual() == individual) tree.put(move.getKey().stageId(), unshift(move.getKey(), move.getValue()));
+                if (move.getKey().individual() == individual) tree.put(move.getKey().stageId(), move.getValue());
             }
             out.put(individual, tree);
         }
         return out;
-    }
-
-    /** A position on the folded view back to the real row. */
-    private GraphPos unshift(StageGraphModel.Node node, GraphPos pos) {
-        int up = rowShift.getOrDefault(StageManager.graphKey(node.stageId(), node.individual()), 0);
-        return up == 0 ? pos : GraphPos.of(pos.x(), pos.y() + up);
     }
 
     /** Applies the moves to the model in place: placed nodes move, unplaced ones join the map. */
@@ -433,13 +408,7 @@ final class GraphInteraction {
             model.unplaced().remove(original);
             StageGraphModel.Node moved = new StageGraphModel.Node(original.stageId(), original.individual(),
                     move.getValue(), original.state(), original.anonymous(), original.label(), original.icon());
-            String key = StageManager.graphKey(original.stageId(), original.individual());
-            model.nodes().put(key, moved);
-            if (layoutModel != null && layoutModel != model) {
-                layoutModel.nodes().put(key, new StageGraphModel.Node(original.stageId(), original.individual(),
-                        unshift(original, move.getValue()), original.state(), original.anonymous(), original.label(),
-                        original.icon()));
-            }
+            model.nodes().put(StageManager.graphKey(original.stageId(), original.individual()), moved);
         }
         onModelMutated.run();
     }

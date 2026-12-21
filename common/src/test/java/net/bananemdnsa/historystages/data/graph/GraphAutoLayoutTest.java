@@ -158,49 +158,4 @@ class GraphAutoLayoutTest {
         assertEquals(0, GraphAutoLayout.layers(g).get("copper"),
                 "the unlock-background depth must not move because of a display tweak");
     }
-
-    @Test
-    void eachGroupGetsRowsOfItsOwn() {
-        // a -> b -> c, a -> d -> e; b and d in "metal", e in "magic", c ungrouped.
-        Map<String, Set<String>> g = graph("b", "a", "c", "b", "d", "a", "e", "d");
-        Map<String, GraphPos> pos = GraphAutoLayout.compute(g, Map.of("b", "metal", "d", "metal", "e", "magic"));
-
-        Set<Integer> metalRows = Set.of(pos.get("b").y(), pos.get("d").y());
-        int magicRow = pos.get("e").y();
-        assertFalse(metalRows.contains(magicRow));
-        for (String other : new String[]{"a", "c"}) {
-            assertFalse(metalRows.contains(pos.get(other).y()), other + " shares a row with metal");
-            assertNotEquals(magicRow, pos.get(other).y(), other + " shares a row with magic");
-        }
-        // Columns still follow the whole graph: no line points backwards.
-        assertTrue(pos.get("b").x() > pos.get("a").x());
-        assertTrue(pos.get("c").x() > pos.get("b").x());
-        assertTrue(pos.get("e").x() > pos.get("d").x());
-    }
-
-    @Test
-    void noGroupsLaysOutExactlyAsBefore() {
-        Map<String, Set<String>> g = graph("b", "a", "c", "b", "d", "a");
-        assertEquals(GraphAutoLayout.compute(g), GraphAutoLayout.compute(g, Map.of()));
-    }
-
-    @Test
-    void lanesFollowTheDependenciesNotTheIds() {
-        // a -> b -> c: "zstone" holds a, "bronze" holds b and c. By id bronze would be on top.
-        Map<String, Set<String>> g = graph("b", "a", "c", "b");
-        Map<String, String> groups = Map.of("a", "zstone", "b", "bronze", "c", "bronze");
-        assertEquals(java.util.List.of("zstone", "bronze"), GraphAutoLayout.laneOrder(g, groups, Map.of()));
-        Map<String, GraphPos> pos = GraphAutoLayout.compute(g, groups);
-        assertTrue(pos.get("a").y() < pos.get("b").y(), "the lane a stage builds on sits above it");
-    }
-
-    @Test
-    void lanesOrderedByHandWin() {
-        Map<String, Set<String>> g = graph("b", "a", "c", "b");
-        Map<String, String> groups = Map.of("a", "zstone", "b", "bronze", "c", "bronze");
-        Map<String, Integer> order = Map.of("bronze", 0, "zstone", 1);
-        assertEquals(java.util.List.of("bronze", "zstone"), GraphAutoLayout.laneOrder(g, groups, order));
-        Map<String, GraphPos> pos = GraphAutoLayout.compute(g, groups, order);
-        assertTrue(pos.get("b").y() < pos.get("a").y());
-    }
 }

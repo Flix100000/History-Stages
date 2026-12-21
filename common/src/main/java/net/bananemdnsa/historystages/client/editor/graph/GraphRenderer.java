@@ -70,8 +70,6 @@ final class GraphRenderer {
      * ever on screen, and each layer is flushed before the next starts.
      */
     private static final QuadBatch EDGE_BATCH = new QuadBatch();
-    /** The cuts in lane header strips; flushed before the lines so they lie underneath. */
-    private static final QuadBatch GAP_BATCH = new QuadBatch();
     private static final QuadBatch SHAPE_BATCH = new QuadBatch();
     /** Its own batch: QuadBatch groups by texture, which would put a circle's shadow over a diamond. */
     private static final QuadBatch SHADOW_BATCH = new QuadBatch();
@@ -113,19 +111,10 @@ final class GraphRenderer {
     private EdgeSettings edgeOverride;
     /** Name chips at the ends of shortened lines, as last drawn. */
     private final List<StubChip> stubChips = new ArrayList<>();
-    /** Gaps cut into lane header strips where a line crosses them, collected while drawing lines. */
-    private final List<float[]> headerGaps = new ArrayList<>();
     /** The stage whose chip is under the cursor: it is ringed so the player sees where the line goes. */
     private String chipTargetKey;
-    /** The canvas colour, which a cut in a header strip shows. */
-    private int headerGapColor;
-    /** Graph key to group id, for every node in a group (a folded group's own node included). */
-    private Map<String, String> groupOfKey = Map.of();
-    /** Group label hit boxes of the last frame: id, x0, y0, x1, y1. */
-    private final List<Object[]> groupLabels = new ArrayList<>();
-    private Set<String> foldedGroups = Set.of();
-    /** Folded groups' cards, by their node's graph key. */
-    private Map<String, GroupFolding.Card> cards = Map.of();
+    /** The canvas colour, which the veil outside a hovered chain is drawn in. */
+    private int canvasColor;
     /** The font of the frame being drawn; the caption boxes are measured with it. */
     private Font frameFont;
     /** Caption boxes of this frame, an empty array for a stage without one. */
@@ -208,15 +197,6 @@ final class GraphRenderer {
             dependents.computeIfAbsent(edge.fromKey(), k -> new ArrayList<>()).add(edge.toKey());
         }
         dependentKeys = dependents;
-        net.bananemdnsa.historystages.data.graph.GraphStageData.Snapshot data =
-                net.bananemdnsa.historystages.data.graph.GraphStageData.get();
-        Map<String, String> groups = new HashMap<>();
-        for (Map.Entry<String, StageGraphModel.Node> e : model.nodes().entrySet()) {
-            String group = GroupFolding.isGroupKey(e.getKey()) ? GroupFolding.groupId(e.getKey())
-                    : data.groupOf(e.getValue().stageId(), e.getValue().individual());
-            if (group != null && data.groups().containsKey(group)) groups.put(e.getKey(), group);
-        }
-        groupOfKey = groups;
         chainFor = null;
         chain = Set.of();
         chainDown = Set.of();
@@ -241,7 +221,7 @@ final class GraphRenderer {
         if (right <= camera.viewX()) return;
         g.enableScissor(camera.viewX(), camera.viewY(), right, camera.viewY() + camera.viewH());
         g.fill(camera.viewX(), camera.viewY(), right, camera.viewY() + camera.viewH(), 0xFF000000 | bg.rgb());
-        headerGapColor = bg.rgb();
+        canvasColor = bg.rgb();
 
         // Everything in graph space shares one integer pixel grid (see screenX/screenY) and then
         // gets the camera's sub-pixel remainder applied once, here. Letting each node round its
@@ -260,8 +240,6 @@ final class GraphRenderer {
             default -> { /* SOLID: the flat fill drawn above is the whole background */ }
         }
         drawCanvasShade(g, right);
-        groupLabels.clear();
-        if (model != null && !groupOfKey.isEmpty()) drawGroupBands(g, font, right);
 
         if (model != null) {
             frameStyles.clear();
@@ -283,33 +261,25 @@ final class GraphRenderer {
             // them after every shape changes nothing on screen.
             // Every shadow before any shape, so no stage's shadow falls across a neighbour.
             for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
-                if (nodeOffScreen(e.getValue()) || cards.containsKey(e.getKey())) continue;
+                if (nodeOffScreen(e.getValue())) continue;
                 drawNodeShadow(g, e.getValue(), e.getKey().equals(hoverKey) ? hover : 0f);
             }
             SHADOW_BATCH.flush();
             for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
-                if (nodeOffScreen(e.getValue()) || cards.containsKey(e.getKey())) continue;
+                if (nodeOffScreen(e.getValue())) continue;
                 drawNodeShape(g, e.getValue(), e.getKey().equals(hoverKey) ? hover : 0f);
             }
             SHAPE_BATCH.flush();
             BADGE_BATCH.flush();
-            if (!cards.isEmpty()) {
-                for (Map.Entry<String, GroupFolding.Card> e : cards.entrySet()) {
-                    StageGraphModel.Node node = model.nodes().get(e.getKey());
-                    if (node != null) drawCard(g, font, node, e.getValue(),
-                            e.getKey().equals(hoverKey) || e.getKey().equals(focusedKey) || selected.contains(e.getKey()));
-                }
-                g.flush();
-            }
             if (iconsShown()) {
                 for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
-                    if (nodeOffScreen(e.getValue()) || cards.containsKey(e.getKey())) continue;
+                    if (nodeOffScreen(e.getValue())) continue;
                     drawNodeIcon(g, e.getValue(), e.getKey().equals(hoverKey) ? hover : 0f);
                 }
             }
             if (labelsShown()) {
                 for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
-                    if (nodeOffScreen(e.getValue()) || cards.containsKey(e.getKey())) continue;
+                    if (nodeOffScreen(e.getValue())) continue;
                     drawLabel(g, font, e.getValue());
                 }
             }
@@ -320,17 +290,17 @@ final class GraphRenderer {
                 }
             }
             if (hoverKey != null && look().hoverLines() == Look.HoverLines.CHAIN) dimOutsideChain(g, hover);
-            if (focusedKey != null && !cards.containsKey(focusedKey)) {
+            if (focusedKey != null) {
                 StageGraphModel.Node focused = model.nodes().get(focusedKey);
                 if (focused != null) drawFocusHighlight(g, focused);
             }
-            if (chipTargetKey != null && !chipTargetKey.equals(focusedKey) && !cards.containsKey(chipTargetKey)) {
+            if (chipTargetKey != null && !chipTargetKey.equals(focusedKey)) {
                 // Where the chip under the cursor leads.
                 StageGraphModel.Node target = model.nodes().get(chipTargetKey);
                 if (target != null && !nodeOffScreen(target)) drawFocusHighlight(g, target);
             }
             for (String key : selected) {
-                if (key.equals(focusedKey) || cards.containsKey(key)) continue;
+                if (key.equals(focusedKey)) continue;
                 StageGraphModel.Node node = model.nodes().get(key);
                 if (node != null && !nodeOffScreen(node)) drawFocusHighlight(g, node);
             }
@@ -350,15 +320,7 @@ final class GraphRenderer {
     private ResolvedStyle style(StageGraphModel.Node node) {
         ResolvedStyle style = frameStyles.get(node);
         if (style == null) {
-            String group = node.stageId().startsWith("#" + GroupFolding.PREFIX)
-                    ? node.stageId().substring(1 + GroupFolding.PREFIX.length()) : null;
-            if (group != null) {
-                // A folded group looks like its preset, or like any stage without one.
-                var g = net.bananemdnsa.historystages.data.graph.GraphStageData.get().groups().get(group);
-                style = StageGraphConfig.styleForPreset(g == null ? null : g.preset, node.state());
-            } else {
-                style = StageGraphConfig.styleFor(node.stageId(), node.individual(), node.state());
-            }
+            style = StageGraphConfig.styleFor(node.stageId(), node.individual(), node.state());
             frameStyles.put(node, style);
         }
         return style;
@@ -473,250 +435,6 @@ final class GraphRenderer {
             if (y > camera.viewY() + camera.viewH()) break;
             if (y >= camera.viewY()) g.fill(camera.viewX(), y, camera.viewX() + camera.viewW(), y + 1, gridColor);
         }
-    }
-
-    // --- Groups ---------------------------------------------------------------------------------
-
-    /** Alpha of a group's band; faint, it sits under everything. */
-    private static final int BAND_ALPHA = 0x2C;
-    /** Alpha of the strip with the group's name above its band. */
-    private static final int HEADER_ALPHA = 0x58;
-    /** Height of that strip at full size; it shrinks with the rows when zoomed far out. */
-    private static final int HEADER_H = 12;
-    private static final int GROUP_LABEL_COLOR = 0xFFDDDDDD;
-    private static final int HEADER_MUTED = 0xFFB4B4B4;
-    private static final int NEUTRAL_HEADER = 0x30FFFFFF;
-    private static final int PROGRESS_BG = 0xFF111111;
-    private static final int PROGRESS_FG = 0xFF6FD29A;
-    private static final int CARD_HOVER_RING = 0xFFF2C230;
-
-    void setFoldedGroups(Set<String> folded) {
-        this.foldedGroups = folded;
-    }
-
-    void setCards(Map<String, GroupFolding.Card> cards) {
-        this.cards = cards;
-    }
-
-    /** The folded group's card at {@code graphKey}, or null when it is a stage. */
-    GroupFolding.Card cardAt(String graphKey) {
-        return graphKey == null ? null : cards.get(graphKey);
-    }
-
-    /** Colour of a member's dot on a folded card. */
-    static int stateColor(net.bananemdnsa.historystages.data.graph.NodeState state) {
-        return switch (state) {
-            case UNLOCKED -> 0xFF6FD29A;
-            case REACHABLE -> 0xFFE3C64A;
-            case BLOCKED -> 0xFFD45A5A;
-            default -> 0xFF7C7C7C;
-        };
-    }
-
-    private int headerHeight() {
-        return Math.min(HEADER_H, Math.round(camera.cellSize() * camera.zoom() * 0.9f));
-    }
-
-    /**
-     * Each group's lane: a strip with its name, member count and progress above the rows its
-     * members sit in, and a faint band behind those rows (both only where the group has a colour;
-     * without one the strip is neutral and there is no band). The strip reaches across the map;
-     * its text stays at the left edge while the map pans, and the whole strip folds the group.
-     * Below the last lane, the stages in no group get a plain strip of their own.
-     */
-    private void drawGroupBands(GuiGraphics g, Font font, int right) {
-        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
-        int lowestGrouped = Integer.MIN_VALUE, firstUngrouped = Integer.MAX_VALUE, ungrouped = 0;
-        Map<String, int[]> rows = new java.util.TreeMap<>();
-        // total, unlocked
-        Map<String, int[]> stats = new HashMap<>();
-        for (Map.Entry<String, StageGraphModel.Node> e : model.nodes().entrySet()) {
-            StageGraphModel.Node node = e.getValue();
-            int x = node.pos().x(), y = node.pos().y();
-            minX = Math.min(minX, x);
-            GroupFolding.Card card = cards.get(e.getKey());
-            maxX = Math.max(maxX, card == null ? x : x + card.maxX() - card.minX());
-            String group = groupOfKey.get(e.getKey());
-            if (group == null) {
-                firstUngrouped = Math.min(firstUngrouped, y);
-                ungrouped++;
-                continue;
-            }
-            lowestGrouped = Math.max(lowestGrouped, y);
-            int[] r = rows.computeIfAbsent(group, k -> new int[]{Integer.MAX_VALUE, Integer.MIN_VALUE});
-            r[0] = Math.min(r[0], y);
-            r[1] = Math.max(r[1], y);
-            int[] st = stats.computeIfAbsent(group, k -> new int[2]);
-            if (card != null) {
-                st[0] += card.members().size();
-                st[1] += card.unlocked();
-            } else {
-                st[0]++;
-                if (node.state() == net.bananemdnsa.historystages.data.graph.NodeState.UNLOCKED) st[1]++;
-            }
-        }
-        var groups = net.bananemdnsa.historystages.data.graph.GraphStageData.get().groups();
-        float half = camera.cellSize() * camera.zoom() / 2f;
-        int left = Math.max(camera.viewX(), Math.round(camera.screenX(minX) - half * 2));
-        int bandRight = Math.min(right, Math.round(camera.screenX(maxX) + half * 2));
-        if (bandRight <= left) return;
-        int headerH = headerHeight();
-        boolean text = headerH >= 10;
-        for (Map.Entry<String, int[]> e : rows.entrySet()) {
-            var group = groups.get(e.getKey());
-            if (group == null) continue;
-            int bodyTop = Math.round(camera.screenY(e.getValue()[0]) - half);
-            int top = bodyTop - headerH;
-            int bottom = Math.round(camera.screenY(e.getValue()[1]) + half);
-            if (bottom < camera.viewY() || top > camera.viewY() + camera.viewH()) continue;
-            int color = group.color == null ? -1 : ResolvedStyle.parseColor(group.color, -1);
-            if (color != -1) {
-                g.fill(left, bodyTop, bandRight, bottom, (BAND_ALPHA << 24) | (color & 0xFFFFFF));
-                g.fill(left, top, bandRight, bodyTop, (HEADER_ALPHA << 24) | (color & 0xFFFFFF));
-                g.fill(left, top, left + 2, bodyTop, 0xFF000000 | color);
-            } else {
-                g.fill(left, top, bandRight, bodyTop, NEUTRAL_HEADER);
-            }
-            groupLabels.add(new Object[]{e.getKey(), left, top, bandRight, bodyTop});
-            if (!text) continue;
-
-            int[] st = stats.getOrDefault(e.getKey(), new int[2]);
-            int tx = Math.max(left, camera.viewX()) + 5;
-            int ty = top + (headerH - 8) / 2;
-            String name = (foldedGroups.contains(e.getKey()) ? "\u25B8 " : "\u25BE ") + group.name;
-            int nameColor = color == -1 ? GROUP_LABEL_COLOR : 0xFF000000 | brighten(color);
-            g.pose().pushPose();
-            // Above the stages and their icons, like the empty marker.
-            g.pose().translate(0, 0, 250);
-            g.drawString(font, name, tx, ty, nameColor, false);
-            tx += font.width(name);
-            String count = " \u00B7 " + st[0];
-            g.drawString(font, count, tx, ty, HEADER_MUTED, false);
-            tx += font.width(count) + 6;
-            if (st[0] > 0 && tx + 60 < bandRight) {
-                int barW = 30;
-                int by = top + headerH / 2 - 1;
-                g.fill(tx, by, tx + barW, by + 3, PROGRESS_BG);
-                g.fill(tx, by, tx + Math.round(barW * st[1] / (float) st[0]), by + 3, PROGRESS_FG);
-                g.drawString(font, st[1] + "/" + st[0], tx + barW + 4, ty, HEADER_MUTED, false);
-            }
-            g.pose().popPose();
-        }
-
-        // The stages in no group, when they all sit below the last lane.
-        if (!rows.isEmpty() && ungrouped > 0 && firstUngrouped > lowestGrouped) {
-            int bodyTop = Math.round(camera.screenY(firstUngrouped) - half);
-            int top = bodyTop - headerH;
-            if (bodyTop >= camera.viewY() && top <= camera.viewY() + camera.viewH()) {
-                for (int x = left; x < bandRight; x += 6) g.fill(x, top, Math.min(x + 3, bandRight), top + 1, 0x60FFFFFF);
-                if (text) {
-                    g.pose().pushPose();
-                    g.pose().translate(0, 0, 250);
-                    g.drawString(font, net.minecraft.network.chat.Component.translatable(
-                                    "editor.historystages.graph.group.ungrouped", ungrouped).getString(),
-                            Math.max(left, camera.viewX()) + 5, top + (headerH - 8) / 2 + 1, 0xFF999999, false);
-                    g.pose().popPose();
-                }
-            }
-        }
-    }
-
-    /** Screen box of a folded group's card: x0, y0, x1, y1. */
-    private int[] cardBox(StageGraphModel.Node node, GroupFolding.Card card) {
-        int r0 = Math.max(3, Math.round(BASE_NODE_RADIUS * camera.zoom()));
-        int h = Math.max(12, Math.min(22, Math.round(r0 * 1.3f)));
-        int x0 = camera.screenX(node.pos().x()) - r0;
-        int x1 = camera.screenX(node.pos().x() + card.maxX() - card.minX()) + r0;
-        int cy = camera.screenY(node.pos().y());
-        return new int[]{x0, cy - h / 2, x1, cy - h / 2 + h};
-    }
-
-    /**
-     * A folded group: one card from its first to its last member's column, in the group's colour,
-     * with its name, how many stages it holds, a dot per member in that member's state, and the
-     * share already unlocked. Whatever does not fit is left out, the dots first.
-     */
-    private void drawCard(GuiGraphics g, Font font, StageGraphModel.Node node, GroupFolding.Card card, boolean lit) {
-        int[] b = cardBox(node, card);
-        if (b[2] < camera.viewX() || b[0] > camera.viewX() + camera.viewW()
-                || b[3] < camera.viewY() || b[1] > camera.viewY() + camera.viewH()) return;
-        var group = net.bananemdnsa.historystages.data.graph.GraphStageData.get().groups().get(card.groupId());
-        int color = group == null || group.color == null ? -1 : ResolvedStyle.parseColor(group.color, -1);
-        int edge = color == -1 ? 0xFF8A8A8A : 0xFF000000 | color;
-        int fill = color == -1 ? 0xF0202020 : 0xF0000000 | mix(color, 0x101010, 0.22f);
-        if (lit) g.fill(b[0] - 2, b[1] - 2, b[2] + 2, b[3] + 2, CARD_HOVER_RING);
-        g.fill(b[0], b[1], b[2], b[3], edge);
-        g.fill(b[0] + 1, b[1] + 1, b[2] - 1, b[3] - 1, fill);
-        int h = b[3] - b[1];
-        if (h < 11) return;
-
-        int total = card.members().size();
-        int done = card.unlocked();
-        int ty = b[1] + (h - 8) / 2;
-        int x = b[0] + 5;
-        int end = b[2] - 5;
-        String ratio = done + "/" + total;
-        int ratioW = font.width(ratio);
-        int barW = 24;
-        int dotsW = total <= 10 ? total * 6 - 2 : 0;
-        String tail = " \u00B7 " + total;
-        String name = "\u25B8 " + (group == null ? card.groupId() : group.name);
-
-        int room = end - x;
-        boolean showRatio = room >= font.width(name + tail) + 4 + ratioW;
-        boolean showBar = showRatio && room >= font.width(name + tail) + 4 + ratioW + 4 + barW;
-        boolean showDots = dotsW > 0 && showBar && room >= font.width(name + tail) + 8 + dotsW + 4 + barW + 4 + ratioW;
-
-        int right = end;
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 250);
-        if (showRatio) {
-            right -= ratioW;
-            g.drawString(font, ratio, right, ty, HEADER_MUTED, false);
-            right -= 4;
-        }
-        if (showBar) {
-            right -= barW;
-            int by = b[1] + h / 2 - 1;
-            g.fill(right, by, right + barW, by + 3, PROGRESS_BG);
-            g.fill(right, by, right + Math.round(barW * done / (float) Math.max(1, total)), by + 3, PROGRESS_FG);
-            right -= 4;
-        }
-        if (showDots) {
-            right -= dotsW;
-            int dy = b[1] + h / 2 - 2;
-            for (int i = 0; i < total; i++) {
-                int dx = right + i * 6;
-                g.fill(dx - 1, dy - 1, dx + 5, dy + 5, 0xFF111111);
-                g.fill(dx, dy, dx + 4, dy + 4, stateColor(card.members().get(i)));
-            }
-            right -= 4;
-        }
-        String label = font.plainSubstrByWidth(name + tail, Math.max(0, right - x));
-        int nameColor = color == -1 ? GROUP_LABEL_COLOR : 0xFF000000 | brighten(color);
-        g.drawString(font, label, x, ty, nameColor, false);
-        g.pose().popPose();
-    }
-
-    private static int mix(int rgb, int other, float t) {
-        int r = Math.round(((rgb >> 16) & 0xFF) * t + ((other >> 16) & 0xFF) * (1 - t));
-        int gr = Math.round(((rgb >> 8) & 0xFF) * t + ((other >> 8) & 0xFF) * (1 - t));
-        int b = Math.round((rgb & 0xFF) * t + (other & 0xFF) * (1 - t));
-        return (r << 16) | (gr << 8) | b;
-    }
-
-    /** Halfway to white, so a dark band colour still makes a readable label. */
-    private static int brighten(int rgb) {
-        int r = (rgb >> 16) & 0xFF, gr = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
-        return ((r + 255) / 2 << 16) | ((gr + 255) / 2 << 8) | ((b + 255) / 2);
-    }
-
-    /** The group whose strip is under the point in the last frame, or null. */
-    String groupLabelAt(double mx, double my) {
-        for (Object[] hit : groupLabels) {
-            if (mx >= (int) hit[1] && mx < (int) hit[3] && my >= (int) hit[2] && my < (int) hit[4]) return (String) hit[0];
-        }
-        return null;
     }
 
     // --- Nodes ----------------------------------------------------------------------------------
@@ -894,11 +612,6 @@ final class GraphRenderer {
     }
 
     /** Dot colour of a stage on the minimap: its border colour, which carries its state. */
-    /** The group the stage at {@code graphKey} belongs to, or null. */
-    String groupOf(String graphKey) {
-        return groupOfKey.get(graphKey);
-    }
-
     int minimapColor(StageGraphModel.Node node) {
         return 0xFF000000 | style(node).border();
     }
@@ -915,14 +628,14 @@ final class GraphRenderer {
      * needs it, the same way its lines are faded.
      */
     private void dimOutsideChain(GuiGraphics g, float hoverT) {
-        int veil = (Math.round(255 * CHAIN_VEIL * hoverT) << 24) | (headerGapColor & 0xFFFFFF);
+        int veil = (Math.round(255 * CHAIN_VEIL * hoverT) << 24) | (canvasColor & 0xFFFFFF);
         if ((veil >>> 24) == 0) return;
         g.pose().pushPose();
         // Above the item icons, which renderItem draws at a raised z.
         g.pose().translate(0, 0, 300);
         for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
             String key = e.getKey();
-            if (chain.contains(key) || chainDown.contains(key) || cards.containsKey(key)) continue;
+            if (chain.contains(key) || chainDown.contains(key)) continue;
             StageGraphModel.Node node = e.getValue();
             if (nodeOffScreen(node)) continue;
             ResolvedStyle style = style(node);
@@ -979,7 +692,6 @@ final class GraphRenderer {
         ViewLook l = look();
         frameEdges = edgeOverride != null ? edgeOverride : EdgeSettings.fromConfig();
         stubChips.clear();
-        headerGaps.clear();
         if (l.hoverLines() == Look.HoverLines.CHAIN && !java.util.Objects.equals(chainFor, hoverKey)) {
             chain = EdgeFocus.chain(hoverKey, prerequisiteKeys);
             chainDown = EdgeFocus.dependents(hoverKey, dependentKeys);
@@ -1015,13 +727,6 @@ final class GraphRenderer {
             }
             if (bundles != null) {
                 for (EdgeBundles.Trunk trunk : bundles.trunks()) drawTrunk(matrix, trunk, live, hoverKey, shadow);
-            }
-            if (!headerGaps.isEmpty()) {
-                // Under the lines: the strip is cut where a line crosses it, the line runs through.
-                int gap = 0xFF000000 | (headerGapColor & 0xFFFFFF);
-                for (float[] r : headerGaps) GAP_BATCH.rect(NodeTextures.rect(), matrix, r[0], r[1], r[2], r[3], gap);
-                headerGaps.clear();
-                GAP_BATCH.flush();
             }
             EDGE_BATCH.flush();
         }
@@ -1118,34 +823,14 @@ final class GraphRenderer {
         boolean endJ = bundles != null && bundles.endsAtJunction(index);
         float cfx = camera.screenX(from.pos().x()), cfy = camera.screenY(from.pos().y());
         float ctx = camera.screenX(to.pos().x()), cty = camera.screenY(to.pos().y());
-        // A folded group's lines leave its card on the right and come in on the left; a stage
-        // that sits within the card's columns is reached from its top or bottom edge instead.
-        GroupFolding.Card fromCard = cards.get(edge.fromKey());
-        GroupFolding.Card toCard = cards.get(edge.toKey());
-        float rawFx = cfx, rawFy = cfy, rawTx = ctx, rawTy = cty;
-        if (fromCard != null) {
-            float[] p = cardPort(cardBox(from, fromCard), rawTx, rawTy, true);
-            cfx = p[0];
-            cfy = p[1];
-        }
-        if (toCard != null) {
-            float[] p = cardPort(cardBox(to, toCard), rawFx, rawFy, false);
-            ctx = p[0];
-            cty = p[1];
-        }
         float fx = startJ ? bundles.startX()[index] : cfx;
         float fy = startJ ? bundles.startY()[index] : cfy;
         float tx = endJ ? bundles.endX()[index] : ctx;
         float ty = endJ ? bundles.endY()[index] : cty;
 
         GraphConfig.EdgeRouting routing = frameEdges.routing();
-        boolean crossesLanes = !java.util.Objects.equals(groupOfKey.get(edge.fromKey()), groupOfKey.get(edge.toKey()));
-        // Metro's diagonals stay inside a lane; between lanes the line drops straight down the
-        // gap between two columns, as the rounded routing does.
-        if (routing == GraphConfig.EdgeRouting.METRO && crossesLanes) routing = GraphConfig.EdgeRouting.ORTHOGONAL_ROUNDED;
         EdgePaths.Path path = buildPath(fx, fy, tx, ty, routing);
-        path = trimAtNodes(path, startJ || fromCard != null ? null : from, edge.fromKey(),
-                endJ || toCard != null ? null : to, edge.toKey(), hoverKey);
+        path = trimAtNodes(path, startJ ? null : from, edge.fromKey(), endJ ? null : to, edge.toKey(), hoverKey);
         if (path == null) return;
 
         boolean arrow = !endJ && frameEdges.arrowheads();
@@ -1168,29 +853,7 @@ final class GraphRenderer {
                 }
             }
         }
-        if (crossesLanes && !shadow && !hidden) cutHeaders(path, stroke.thickness());
         strokePath(matrix, path, stroke, 0f, 1f, arrow);
-    }
-
-    /**
-     * Lane header strips a path's vertical stretches cross, cut open a little wider than the
-     * line, so the line reads as passing between two lanes rather than over a heading.
-     */
-    private void cutHeaders(EdgePaths.Path path, float thickness) {
-        if (groupLabels.isEmpty()) return;
-        float[] xs = path.xs(), ys = path.ys();
-        float half = thickness / 2f + 2f;
-        for (int i = 0; i < xs.length - 1; i++) {
-            float x0 = xs[i], y0 = ys[i], x1 = xs[i + 1], y1 = ys[i + 1];
-            if (Math.abs(x1 - x0) > 0.5f) continue;
-            float top = Math.min(y0, y1), bottom = Math.max(y0, y1);
-            for (Object[] lane : groupLabels) {
-                int hTop = (int) lane[2], hBottom = (int) lane[4];
-                if (bottom <= hTop || top >= hBottom) continue;
-                if (x0 < (int) lane[1] || x0 > (int) lane[3]) continue;
-                headerGaps.add(new float[]{x0 - half, hTop, x0 + half, hBottom});
-            }
-        }
     }
 
     /**
@@ -1297,18 +960,6 @@ final class GraphRenderer {
      */
     void setEdgeOverride(EdgeSettings settings) {
         this.edgeOverride = settings;
-    }
-
-    /**
-     * Where a line meets a card: its right edge for a line going on to the right, its left edge
-     * for one coming in from the left, otherwise the top or bottom edge facing the other end.
-     */
-    private static float[] cardPort(int[] b, float ox, float oy, boolean outgoing) {
-        float cy = (b[1] + b[3]) / 2f;
-        if (outgoing && ox >= b[2]) return new float[]{b[2], cy};
-        if (!outgoing && ox <= b[0]) return new float[]{b[0], cy};
-        float x = Math.max(b[0] + 4, Math.min(b[2] - 4, ox));
-        return new float[]{x, oy > cy ? b[3] : b[1]};
     }
 
     /** The shared stretch between a stage and the junction its bundled lines meet at. */
@@ -1754,13 +1405,6 @@ final class GraphRenderer {
         for (int i = drawOrder.size() - 1; i >= 0; i--) {
             Map.Entry<String, StageGraphModel.Node> e = drawOrder.get(i);
             StageGraphModel.Node node = e.getValue();
-            GroupFolding.Card card = cards.get(e.getKey());
-            if (card != null) {
-                int[] b = cardBox(node, card);
-                if (mx >= b[0] - HIT_PADDING && mx <= b[2] + HIT_PADDING && my >= b[1] - HIT_PADDING
-                        && my <= b[3] + HIT_PADDING) return e.getKey();
-                continue;
-            }
             int cx = camera.screenX(node.pos().x());
             int cy = camera.screenY(node.pos().y());
             int r = nodeRadius(style(node)) + HIT_PADDING;

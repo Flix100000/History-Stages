@@ -18,7 +18,6 @@ import net.bananemdnsa.historystages.client.editor.graph.EdgeToggleState;
 import net.bananemdnsa.historystages.client.editor.graph.GraphCanvas;
 import net.bananemdnsa.historystages.client.editor.graph.GraphDetailScreen;
 import net.bananemdnsa.historystages.client.editor.graph.GraphKeys;
-import net.bananemdnsa.historystages.client.editor.graph.GroupFolding;
 import net.bananemdnsa.historystages.client.editor.graph.GraphLayoutHistory;
 import net.bananemdnsa.historystages.client.editor.graph.GraphLayoutHistory.Step;
 import net.bananemdnsa.historystages.client.editor.graph.GraphLayoutHistory.TreeState;
@@ -44,7 +43,6 @@ import net.bananemdnsa.historystages.data.graph.GraphStageData;
 import net.bananemdnsa.historystages.client.ClientPacketHandler;
 import net.bananemdnsa.historystages.network.serverbound.RearrangeGraphPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveGraphPositionsPacket;
-import net.bananemdnsa.historystages.network.serverbound.AssignStageGroupPacket;
 import net.bananemdnsa.historystages.network.serverbound.AssignStylePresetPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphStylePacket;
 import net.minecraft.ChatFormatting;
@@ -117,7 +115,6 @@ public class StageGraphScreen extends Screen {
 
     private static final int PRESETS_BUTTON_X = REARRANGE_BUTTON_X + REARRANGE_BUTTON_W + 6;
     private static final int PRESETS_BUTTON_W = 70;
-    private static final int GROUPS_BUTTON_W = 64;
 
     /** Undo, redo and "?" sit right in the top bar, away from Re-arrange on the left. */
     private static final int ICON_BUTTON_W = 18;
@@ -354,15 +351,6 @@ public class StageGraphScreen extends Screen {
                     Component.translatable("editor.historystages.graph.preset.manage"),
                     btn -> this.minecraft.setScreen(new StylePresetsScreen(this)),
                     presetsX, BACK_BUTTON_Y, PRESETS_BUTTON_W, BACK_BUTTON_H));
-            // Beside Presets when that leaves the title clear, else in front of it on the right.
-            int groupsX = presetsX == PRESETS_BUTTON_X
-                    && PRESETS_BUTTON_X + PRESETS_BUTTON_W + 6 + GROUPS_BUTTON_W + 4 <= titleLeft
-                    ? PRESETS_BUTTON_X + PRESETS_BUTTON_W + 6
-                    : (presetsX == PRESETS_BUTTON_X ? iconX : presetsX) - ICON_BUTTON_GAP - GROUPS_BUTTON_W;
-            this.addRenderableWidget(StyledButton.of(
-                    Component.translatable("editor.historystages.graph.group.manage"),
-                    btn -> this.minecraft.setScreen(new StageGroupsScreen(this)),
-                    groupsX, BACK_BUTTON_Y, GROUPS_BUTTON_W, BACK_BUTTON_H));
         }
     }
 
@@ -739,10 +727,6 @@ public class StageGraphScreen extends Screen {
             key = "help";
             text = Component.translatable("editor.historystages.graph.keys.title").getString()
                     + "\n§8" + keyLabel("help");
-        } else if (canvas != null && canvas.cardAt(mouseX, mouseY) != null && !overUi(mouseX, mouseY)) {
-            var card = canvas.cardAt(mouseX, mouseY);
-            key = "card:" + card.groupId();
-            text = cardTooltip(card);
         } else if (mode == Mode.EDITOR && canvas != null) {
             String node = canvas.nodeAt(mouseX, mouseY);
             if (node != null && canvas.isEmptyStage(node)) {
@@ -757,36 +741,6 @@ public class StageGraphScreen extends Screen {
             }
         }
         tooltip.render(g, this.font, key, text, mouseX, mouseY, this.width, this.height);
-    }
-
-    /** Whether the point lies on the sidebar, the legend or the minimap rather than the map. */
-    private boolean overUi(int mx, int my) {
-        return my < TOP_BAR_H || (sidebar != null && sidebar.containsPoint(mx, my))
-                || (legend != null && legend.containsPoint(mx, my)) || canvas.isOverMinimap(mx, my);
-    }
-
-    /** A folded group's name and size, then how many of its stages stand in each state. */
-    private static String cardTooltip(net.bananemdnsa.historystages.client.editor.graph.GroupFolding.Card card) {
-        var group = GraphStageData.get().groups().get(card.groupId());
-        StringBuilder out = new StringBuilder("§6").append(Component.translatable(
-                "editor.historystages.graph.group.card.title", group == null ? card.groupId() : group.name,
-                card.members().size()).getString());
-        String[] codes = {"§a", "§e", "§7", "§c"};
-        net.bananemdnsa.historystages.data.graph.NodeState[] states = {
-                net.bananemdnsa.historystages.data.graph.NodeState.UNLOCKED,
-                net.bananemdnsa.historystages.data.graph.NodeState.REACHABLE,
-                net.bananemdnsa.historystages.data.graph.NodeState.LOCKED,
-                net.bananemdnsa.historystages.data.graph.NodeState.BLOCKED};
-        for (int i = 0; i < states.length; i++) {
-            int n = 0;
-            for (var st : card.members()) if (st == states[i]) n++;
-            if (n == 0) continue;
-            out.append('\n').append(codes[i]).append("\u25A0 §f").append(n).append(" §7")
-                    .append(Component.translatable("editor.historystages.graph.state."
-                            + states[i].name().toLowerCase(java.util.Locale.ROOT)).getString());
-        }
-        out.append("\n§8").append(Component.translatable("editor.historystages.graph.group.card.hint").getString());
-        return out.toString();
     }
 
     private static boolean over(StyledButton button, int mx, int my) {
@@ -837,92 +791,8 @@ public class StageGraphScreen extends Screen {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    /** The name of the group every target is in, or null when they are in none or in different ones. */
-    private String commonGroupName(Set<String> targets) {
-        GraphStageData.Snapshot data = GraphStageData.get();
-        String common = null;
-        for (String key : targets) {
-            StageGraphModel.Node node = model.nodes().get(key);
-            if (node == null) continue;
-            String group = data.groupOf(node.stageId(), node.individual());
-            if (group == null || common != null && !common.equals(group)) return null;
-            common = group;
-        }
-        GraphStageData.Group group = common == null ? null : data.groups().get(common);
-        return group == null ? null : group.name;
-    }
-
-    /** Every group with its colour, a tick at the one the targets are in, then "none" and "new group". */
-    private ContextMenu groupSubmenu(Set<String> targets) {
-        ContextMenu sub = new ContextMenu();
-        GraphStageData.Snapshot data = GraphStageData.get();
-        String current = null;
-        boolean same = true;
-        for (String key : targets) {
-            StageGraphModel.Node node = model.nodes().get(key);
-            if (node == null) continue;
-            String group = data.groupOf(node.stageId(), node.individual());
-            if (current == null) current = group;
-            else if (!current.equals(group)) same = false;
-        }
-        for (String id : net.bananemdnsa.historystages.client.editor.group.StageGroups.laneOrder()) {
-            GraphStageData.Group group = data.groups().get(id);
-            if (group == null) continue;
-            int rgb = net.bananemdnsa.historystages.client.editor.group.StageGroups.rgb(group);
-            sub.addSwatchEntry(group.name, rgb == -1 ? 0x777777 : rgb, same && id.equals(current),
-                    () -> assignGroup(targets, id));
-        }
-        sub.addSeparator();
-        sub.addSwatchEntry(Component.translatable("editor.historystages.graph.group.none").getString(),
-                ContextMenu.NO_COLOR, same && current == null, () -> assignGroup(targets, null));
-        sub.addEntry(Component.translatable("editor.historystages.graph.group.new.menu").getString(),
-                () -> this.minecraft.setScreen(
-                        new net.bananemdnsa.historystages.client.editor.dialog.StageGroupEditScreen(this,
-                                Component.translatable("editor.historystages.graph.group.new.title"), null, null,
-                                name -> assignGroup(targets,
-                                        net.bananemdnsa.historystages.client.editor.group.StageGroups.create(name)))));
-        return sub;
-    }
-
-    /** Right-click on a lane's strip or a folded group's card: what can be done to the whole group. */
-    private boolean tryOpenGroupMenu(double mouseX, double mouseY) {
-        String groupId = canvas.groupAt(mouseX, mouseY);
-        if (groupId == null) return false;
-        GraphStageData.Group group = GraphStageData.get().groups().get(groupId);
-        if (group == null) return false;
-        boolean isFolded = canvas.isFolded(groupId);
-        int members = GraphStageData.get().memberCount(groupId);
-        contextMenu = new ContextMenu();
-        contextMenu.addEntry(Component.translatable(isFolded
-                        ? "editor.historystages.graph.group.menu.unfold" : "editor.historystages.graph.group.menu.fold").getString(),
-                () -> canvas.toggleGroup(groupId));
-        contextMenu.addEntry(Component.translatable("editor.historystages.graph.group.menu.edit").getString(),
-                () -> this.minecraft.setScreen(new StageGroupsScreen(this, groupId)));
-        contextMenu.addEntry(Component.translatable("editor.historystages.graph.group.menu.select", members).getString(),
-                () -> selectGroup(groupId));
-        contextMenu.addSeparator();
-        contextMenu.addDangerEntry(Component.translatable("editor.historystages.graph.group.menu.dissolve").getString(),
-                () -> net.bananemdnsa.historystages.client.editor.group.StageGroups.confirmDelete(this, groupId,
-                        () -> canvas.setModel(model)));
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-        contextMenu.show((int) mouseX, (int) mouseY, this.font);
-        return true;
-    }
-
-    /** Opens the group if folded and selects every member on the map. */
-    private void selectGroup(String groupId) {
-        if (canvas.isFolded(groupId)) canvas.toggleGroup(groupId);
-        GraphStageData.Snapshot data = GraphStageData.get();
-        List<String> keys = new ArrayList<>();
-        for (Map.Entry<String, StageGraphModel.Node> e : canvas.model().nodes().entrySet()) {
-            if (groupId.equals(data.groupOf(e.getValue().stageId(), e.getValue().individual()))) keys.add(e.getKey());
-        }
-        canvas.select(keys);
-    }
-
     /** Right-click on a node: builds and shows {@link #contextMenu}. Editor mode only. */
     private boolean tryOpenContextMenu(double mouseX, double mouseY) {
-        if (tryOpenGroupMenu(mouseX, mouseY)) return true;
         String hit = canvas.nodeAt(mouseX, mouseY);
         if (hit == null) return false;
         StageGraphModel.Node node = model.nodes().get(hit);
@@ -957,10 +827,6 @@ public class StageGraphScreen extends Screen {
                 () -> this.minecraft.setScreen(new StylePresetPickerScreen(this, targets.size(),
                         presetId -> assignPreset(targets, presetId),
                         () -> this.minecraft.setScreen(new StylePresetsScreen(this)))));
-        contextMenu.addSubmenu(targets.size() == 1
-                        ? Component.translatable("editor.historystages.graph.context.group").getString()
-                        : Component.translatable("editor.historystages.graph.context.group.many", targets.size()).getString(),
-                commonGroupName(targets), groupSubmenu(targets));
         contextMenu.addSeparator();
         contextMenu.addDangerEntry(Component.translatable("editor.historystages.graph.context.remove").getString(),
                 () -> removeFromGraph(targets));
@@ -1105,20 +971,6 @@ public class StageGraphScreen extends Screen {
         StageGraphConfig.invalidateCache();
     }
 
-    /** Same shape as {@link #assignPreset}; the server lays the map out again and syncs it back. */
-    private void assignGroup(Set<String> graphKeys, String groupId) {
-        List<AssignStageGroupPacket.Target> targets = new ArrayList<>();
-        for (String key : graphKeys) {
-            StageGraphModel.Node node = model.nodes().get(key);
-            if (node == null) continue;
-            targets.add(new AssignStageGroupPacket.Target(node.stageId(), node.individual()));
-        }
-        if (targets.isEmpty()) return;
-        net.bananemdnsa.historystages.client.editor.group.StageGroups.assign(targets, groupId);
-        // Re-init, as after a rearrange, so the stages show in their new lane at once.
-        this.minecraft.setScreen(this);
-    }
-
     /**
      * Forwards the click to {@link GraphCanvas#mouseClicked}, which arms panning on empty space.
      * Returns false untouched when the click was outside the canvas viewport, so callers never
@@ -1127,8 +979,6 @@ public class StageGraphScreen extends Screen {
     private boolean handleCanvasClick(double mouseX, double mouseY, int button) {
         // A click on the minimap only moves the camera; it never opens a stage on release.
         if (canvas.isOverMinimap(mouseX, mouseY)) return canvas.mouseClicked(mouseX, mouseY, button);
-        // Same for a group's name: it folds the group at once, and the release must not undo it.
-        if (canvas.isOverGroupLabel(mouseX, mouseY)) return canvas.mouseClicked(mouseX, mouseY, button);
         if (!canvas.mouseClicked(mouseX, mouseY, button)) return false;
         // Opening deliberately does NOT happen here — see mouseReleased. Opening the detail
         // window on press means grabbing a node to move it throws a modal up over the very area
@@ -1183,11 +1033,6 @@ public class StageGraphScreen extends Screen {
             double dy = mouseY - pressY;
             if (dx * dx + dy * dy <= (double) CLICK_SLOP * CLICK_SLOP) {
                 String hit = canvas.nodeAt(mouseX, mouseY);
-                if (GroupFolding.isGroupKey(hit)) {
-                    // A folded group opens up rather than showing a stage.
-                    canvas.toggleGroup(GroupFolding.groupId(hit));
-                    return true;
-                }
                 canvas.highlight(hit);
                 if (hit != null) openDetail(hit);
                 else canvas.clearSelection();

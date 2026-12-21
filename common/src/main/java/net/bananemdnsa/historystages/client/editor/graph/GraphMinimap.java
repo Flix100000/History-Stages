@@ -14,14 +14,13 @@ import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
 
 import java.util.Map;
-import java.util.TreeMap;
 
 /**
  * An overview of the whole map in one corner of the canvas, drawn as a panel like the legend:
  * the same box, border, corners and shadow from the look, a header that folds it away, the
  * number of stages and a button that fits the whole map into view.
  *
- * <p>The map shows the group bands, every line thin and every stage as a dot in its border
+ * <p>The map shows every line thin and every stage as a dot in its border
  * colour. What the canvas shows right now stays bright inside an accent frame, the rest is
  * darkened. A stage under the mouse gets a ring and its name; clicking or dragging moves the
  * camera there.
@@ -43,7 +42,6 @@ final class GraphMinimap {
     private static final int FREE_BODY = 0xB0000000;
     private static final int OUTSIDE_DIM = 0x78000000;
     private static final int DOT_OUTLINE = 0xFF0B0B0C;
-    private static final int BAND_ALPHA = 0x48;
     private static final int FIT_W = 11;
     private static final int FIT_H = 8;
     /** Above the item icons, which renderItem draws at a raised z. */
@@ -224,31 +222,6 @@ final class GraphMinimap {
     private void renderMap(GuiGraphics g, Font font, StageGraphModel model, ViewLook look, int mouseX, int mouseY) {
         int bx0 = panelX + 1, bx1 = panelX + panelW - 1;
         int by0 = bodyY, by1 = bodyY + bodyH;
-
-        // Group bands, one per group across the whole width, like the canvas draws them.
-        Map<String, float[]> rows = new TreeMap<>();
-        for (Map.Entry<String, StageGraphModel.Node> e : model.nodes().entrySet()) {
-            String group = renderer.groupOf(e.getKey());
-            if (group == null) continue;
-            int y = e.getValue().pos().y();
-            float[] r = rows.computeIfAbsent(group, k -> new float[]{y, y});
-            r[0] = Math.min(r[0], y);
-            r[1] = Math.max(r[1], y);
-        }
-        if (!rows.isEmpty()) {
-            var groups = GraphStageData.get().groups();
-            for (Map.Entry<String, float[]> e : rows.entrySet()) {
-                var group = groups.get(e.getKey());
-                if (group == null || group.color == null) continue;
-                int color = ResolvedStyle.parseColor(group.color, -1);
-                if (color == -1) continue;
-                int t = Math.round(toBoxY(e.getValue()[0] - 0.5f));
-                int b = Math.round(toBoxY(e.getValue()[1] + 0.5f));
-                g.fill(bx0, t, bx1, b, (BAND_ALPHA << 24) | (color & 0xFFFFFF));
-                g.fill(bx0, t, bx0 + 2, b, 0xE0000000 | (color & 0xFFFFFF));
-            }
-        }
-        g.flush(); // bands first, so the lines and dots land on top
 
         Matrix4f matrix = g.pose().last().pose();
         GraphStageData.Snapshot data = GraphStageData.get();

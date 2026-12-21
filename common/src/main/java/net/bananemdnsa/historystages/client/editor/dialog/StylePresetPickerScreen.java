@@ -37,12 +37,7 @@ public class StylePresetPickerScreen extends AbstractModalScreen {
      * @param openManager opens the preset manager, for when there is nothing to pick
      */
     public StylePresetPickerScreen(Screen parent, int count, Consumer<String> onPick, Runnable openManager) {
-        this(parent, Component.translatable("editor.historystages.graph.preset.pick.title", count), onPick, openManager);
-    }
-
-    /** With a title of the caller's own, for picks that are not about stages. */
-    public StylePresetPickerScreen(Screen parent, Component title, Consumer<String> onPick, Runnable openManager) {
-        super(parent, title);
+        super(parent, Component.translatable("editor.historystages.graph.preset.pick.title", count));
         this.onPick = onPick;
         this.openManager = openManager;
         options.add("");

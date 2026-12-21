@@ -45,107 +45,26 @@ public final class GraphAutoLayout {
      * @return one position per key of {@code prerequisites}
      */
     public static Map<String, GraphPos> compute(Map<String, Set<String>> prerequisites) {
-        return compute(prerequisites, Map.of());
-    }
-
-    /** As {@link #compute(Map, Map, Map)} with every lane placed by the dependencies. */
-    public static Map<String, GraphPos> compute(Map<String, Set<String>> prerequisites, Map<String, String> groups) {
-        return compute(prerequisites, groups, Map.of());
-    }
-
-    /**
-     * As {@link #compute(Map)}, with every group in a lane of its own: its members take a band of
-     * rows nobody else uses, the lanes stacked in {@link #laneOrder} above everything ungrouped.
-     * Columns still come from the whole graph, so no line points backwards because of a lane.
-     *
-     * @param groups    node id → group id, for the nodes that belong to a group
-     * @param laneOrder group id → lane place set by hand; groups without one follow the
-     *                  dependencies
-     */
-    public static Map<String, GraphPos> compute(Map<String, Set<String>> prerequisites, Map<String, String> groups,
-                                                Map<String, Integer> laneOrder) {
         Map<String, Set<String>> prereq = sanitize(prerequisites);
         Map<String, Set<String>> dependents = invert(prereq);
-
-        Map<String, Set<String>> byGroup = new TreeMap<>();
-        for (Map.Entry<String, String> e : groups.entrySet()) {
-            if (prereq.containsKey(e.getKey()) && e.getValue() != null) {
-                byGroup.computeIfAbsent(e.getValue(), k -> new TreeSet<>()).add(e.getKey());
-            }
-        }
 
         List<String> islands = new ArrayList<>();
         Set<String> connected = new TreeSet<>();
         for (String id : new TreeSet<>(prereq.keySet())) {
-            if (groups.containsKey(id) && groups.get(id) != null) continue;
             if (prereq.get(id).isEmpty() && dependents.get(id).isEmpty()) islands.add(id);
             else connected.add(id);
         }
 
-        Set<String> all = new TreeSet<>(prereq.keySet());
-        Map<String, Integer> layer = pullSourcesForward(assignLayers(all, prereq), all, prereq, dependents);
-
-        List<Set<String>> lanes = new ArrayList<>();
-        for (String group : sortLanes(byGroup, layer, laneOrder)) lanes.add(byGroup.get(group));
+        Map<String, Integer> layer = pullSourcesForward(
+                assignLayers(connected, prereq), connected, prereq, dependents);
 
         Map<String, GraphPos> out = new HashMap<>();
         int yCursor = 0;
-        for (Set<String> lane : lanes) {
-            int height = placeComponent(lane, layer, prereq, dependents, yCursor, out);
-            yCursor += height + COMPONENT_GAP;
-        }
         for (Set<String> component : components(connected, prereq, dependents)) {
             int height = placeComponent(component, layer, prereq, dependents, yCursor, out);
             yCursor += height + COMPONENT_GAP;
         }
         placeIslands(islands, yCursor, out);
-        return out;
-    }
-
-    /**
-     * The groups' lanes, top first: the places set by hand, then the rest by how early their
-     * stages come in the dependency chain (earliest column, then average column, then id), so a
-     * lane is below the lanes it builds on and lines run downwards.
-     *
-     * @param groups    node id → group id
-     * @param laneOrder group id → lane place set by hand
-     */
-    public static List<String> laneOrder(Map<String, Set<String>> prerequisites, Map<String, String> groups,
-                                         Map<String, Integer> laneOrder) {
-        Map<String, Set<String>> prereq = sanitize(prerequisites);
-        Map<String, Set<String>> dependents = invert(prereq);
-        Map<String, Set<String>> byGroup = new TreeMap<>();
-        for (Map.Entry<String, String> e : groups.entrySet()) {
-            if (prereq.containsKey(e.getKey()) && e.getValue() != null) {
-                byGroup.computeIfAbsent(e.getValue(), k -> new TreeSet<>()).add(e.getKey());
-            }
-        }
-        Set<String> all = new TreeSet<>(prereq.keySet());
-        Map<String, Integer> layer = pullSourcesForward(assignLayers(all, prereq), all, prereq, dependents);
-        return sortLanes(byGroup, layer, laneOrder);
-    }
-
-    private static List<String> sortLanes(Map<String, Set<String>> byGroup, Map<String, Integer> layer,
-                                          Map<String, Integer> laneOrder) {
-        Map<String, double[]> key = new HashMap<>();
-        for (Map.Entry<String, Set<String>> e : byGroup.entrySet()) {
-            int min = Integer.MAX_VALUE;
-            double sum = 0;
-            for (String id : e.getValue()) {
-                int l = layer.getOrDefault(id, 0);
-                min = Math.min(min, l);
-                sum += l;
-            }
-            key.put(e.getKey(), new double[]{min, sum / e.getValue().size()});
-        }
-        List<String> out = new ArrayList<>(byGroup.keySet());
-        out.sort(Comparator.comparingInt((String g) -> {
-                    Integer o = laneOrder.get(g);
-                    return o == null ? Integer.MAX_VALUE : o;
-                })
-                .thenComparingDouble(g -> key.get(g)[0])
-                .thenComparingDouble(g -> key.get(g)[1])
-                .thenComparing(Comparator.naturalOrder()));
         return out;
     }
 

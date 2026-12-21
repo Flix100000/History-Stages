@@ -55,10 +55,7 @@ import net.bananemdnsa.historystages.network.serverbound.SaveStagePacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveGraphHiddenEdgesPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStylePresetPacket;
 import net.bananemdnsa.historystages.network.serverbound.DeleteStylePresetPacket;
-import net.bananemdnsa.historystages.network.serverbound.AssignStageGroupPacket;
 import net.bananemdnsa.historystages.network.serverbound.AssignStylePresetPacket;
-import net.bananemdnsa.historystages.network.serverbound.SaveStageGroupPacket;
-import net.bananemdnsa.historystages.network.serverbound.ReorderStageGroupsPacket;
 import net.bananemdnsa.historystages.network.serverbound.TakeLecternScrollPacket;
 import net.bananemdnsa.historystages.network.serverbound.ToggleIndividualStageLockPacket;
 import net.bananemdnsa.historystages.network.serverbound.ToggleStageLockPacket;
@@ -158,9 +155,6 @@ public class PacketHandler {
             new Serverbound<>(SaveStylePresetPacket.TYPE, SaveStylePresetPacket.STREAM_CODEC, SaveStylePresetPacket::handle),
             new Serverbound<>(DeleteStylePresetPacket.TYPE, DeleteStylePresetPacket.STREAM_CODEC, DeleteStylePresetPacket::handle),
             new Serverbound<>(AssignStylePresetPacket.TYPE, AssignStylePresetPacket.STREAM_CODEC, AssignStylePresetPacket::handle),
-            new Serverbound<>(SaveStageGroupPacket.TYPE, SaveStageGroupPacket.STREAM_CODEC, SaveStageGroupPacket::handle),
-            new Serverbound<>(ReorderStageGroupsPacket.TYPE, ReorderStageGroupsPacket.STREAM_CODEC, ReorderStageGroupsPacket::handle),
-            new Serverbound<>(AssignStageGroupPacket.TYPE, AssignStageGroupPacket.STREAM_CODEC, AssignStageGroupPacket::handle),
             new Serverbound<>(PruneUnknownEntriesPacket.TYPE, PruneUnknownEntriesPacket.STREAM_CODEC, PruneUnknownEntriesPacket::handle),
             new Serverbound<>(SlotPickModePacket.TYPE, SlotPickModePacket.STREAM_CODEC, SlotPickModePacket::handle));
 
