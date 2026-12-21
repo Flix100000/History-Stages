@@ -102,7 +102,7 @@ public class GraphConfig {
             entityPitch = builder.comment("Creature icon: tilt in degrees.")
                     .defineInRange("entityPitch", 0.0, -45.0, 45.0);
             entityZoom = builder.comment("Creature icon: zoom on top of the fitted size.")
-                    .defineInRange("entityZoom", 1.0, 0.25, 4.0);
+                    .defineInRange("entityZoom", 1.0, 0.25, 10.0);
             entityAlive = builder.comment("Creature icon: play its idle animation?")
                     .define("entityAlive", false);
         }

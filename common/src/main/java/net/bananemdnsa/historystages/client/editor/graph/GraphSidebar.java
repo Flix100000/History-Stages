@@ -181,6 +181,9 @@ public final class GraphSidebar {
         this.open = GraphConfig.GRAPH.sidebarOpen.get();
         this.openAnim = new Anim(open ? 1.0f : 0.0f);
         searchBar.onChange(t -> rebuildPositions());
+        // The bar starts focused everywhere else; here it would swallow the graph's shortcut keys
+        // from the moment the screen opens. Click it or press Ctrl+F to type.
+        searchBar.setFocused(false);
     }
 
     /** Colours, order and parts of the sidebar; re-sorts the tree when the order changed. */
@@ -837,6 +840,8 @@ public final class GraphSidebar {
     // --- Input --------------------------------------------------------------------------------
 
     public boolean mouseClicked(double mx, double my, int button) {
+        // Any click lets go of the search box; one on the box itself takes it back below.
+        searchBar.setFocused(false);
         if (button != 0) return false;
 
         // Checked before the bounds test: the handle deliberately sticks out past the sidebar's

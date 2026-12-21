@@ -69,7 +69,10 @@ public final class NodeShapeGeometry {
      * largest. For culling; clicks still go by the shape alone.
      */
     public static int visualRadius(int radius, net.bananemdnsa.historystages.data.graph.ResolvedStyle.Extras e) {
-        int out = Math.max(radius, Math.round(iconSide(radius, e.iconSize()) / 2f));
+        // A creature fills the icon square times its own zoom. Counted even when the stage has no
+        // creature: the zoom then only makes the stage stay drawn a little longer at the edge.
+        float icon = iconSide(radius, e.iconSize()) * (float) Math.max(1.0, e.entityZoom());
+        int out = Math.max(radius, Math.round(icon / 2f));
         if (!e.aura().isEmpty()) out = Math.max(out, (int) Math.round(radius * e.auraSize()));
         return out;
     }

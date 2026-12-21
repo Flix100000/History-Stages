@@ -100,7 +100,15 @@ public final class EntityIcons {
     public static void tickVisible(boolean animate) {
         if (animate) {
             for (Map.Entry<LivingEntity, Boolean> seen : SEEN.entrySet()) {
-                if (seen.getValue()) seen.getKey().tickCount++;
+                if (!seen.getValue()) continue;
+                seen.getKey().tickCount++;
+                // The dragon's wings run on their own clock, which only its AI step advances;
+                // stepping that AI on a model that is not in the world is not safe, so the clock
+                // is moved here at roughly the rate of a calm flight.
+                if (seen.getKey() instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon) {
+                    dragon.oFlapTime = dragon.flapTime;
+                    dragon.flapTime += 0.1f;
+                }
             }
         }
         SEEN.clear();

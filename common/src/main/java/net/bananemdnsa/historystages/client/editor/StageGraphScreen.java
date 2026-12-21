@@ -151,6 +151,7 @@ public class StageGraphScreen extends Screen {
     private boolean showFrameTime;
     /** "Choose creature" overlay; built on first use, aimed at {@link #creatureTargets}. */
     private net.bananemdnsa.historystages.client.editor.widget.list.SearchableEntityList creaturePicker;
+    private boolean creatureChosen;
     private Set<String> creatureTargets = Set.of();
     private final GraphShortcutPanel shortcutPanel = new GraphShortcutPanel();
     private boolean shortcutsOpen;
@@ -1026,10 +1027,17 @@ public class StageGraphScreen extends Screen {
         creatureTargets = graphKeys;
         if (creaturePicker == null) {
             creaturePicker = new net.bananemdnsa.historystages.client.editor.widget.list.SearchableEntityList(id -> {
+                // The picker hands over one id per ticked entry on confirm; a stage shows one
+                // creature, so the first one wins and the rest are ignored.
+                if (creatureChosen) return;
+                creatureChosen = true;
                 saveShowcase(creatureTargets, SaveStageShowcasePacket.Field.ENTITY_ICON, id);
                 creaturePicker.hide();
             });
+            // The same picker as everywhere else in the editor: tabs, selection and an Add button.
+            creaturePicker.setMultiSelect(true);
         }
+        creatureChosen = false;
         creaturePicker.show(this.width / 2, this.height / 2, this.width);
     }
 

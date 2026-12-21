@@ -143,4 +143,15 @@ class NodeShapeGeometryTest {
         assertEquals(32, NodeShapeGeometry.visualRadius(16, extras(3.0, "x", 2.0)), "an aura outgrows both");
         assertEquals(30, NodeShapeGeometry.visualRadius(16, extras(3.0, "", 5.0)), "auraSize without an aura counts for nothing");
     }
+
+    @Test
+    void aZoomedCreatureCountsTowardsTheVisibleSize() {
+        var d = net.bananemdnsa.historystages.data.graph.ResolvedStyle.Extras.DEFAULT;
+        var zoomed = new net.bananemdnsa.historystages.data.graph.ResolvedStyle.Extras(d.iconSize(), d.aura(),
+                d.auraSize(), d.auraOpacity(), d.auraSpin(), d.auraPulse(), d.tooltipBorder(), d.entityYaw(),
+                d.entityPitch(), 8.0, d.entityAlive());
+        // icon side 16 * 1.25 = 20, times 8 = 160 across, so 80 from the centre
+        assertEquals(80, NodeShapeGeometry.visualRadius(16, zoomed));
+        assertEquals(16, NodeShapeGeometry.visualRadius(16, d), "zoom 1 stays inside the shape");
+    }
 }
