@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor.graph;
 
+import net.bananemdnsa.historystages.GraphConfig;
 import net.bananemdnsa.historystages.api.editor.widget.Badge;
 import net.bananemdnsa.historystages.client.editor.anim.Fade;
 import net.bananemdnsa.historystages.client.editor.widget.MarqueeText;
@@ -10,10 +11,14 @@ import net.bananemdnsa.historystages.data.graph.look.WindowLook;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -30,8 +35,11 @@ public final class StageCardRenderer {
     public static final int PAD = 10;
     public static final int BUTTON_H = 20;
     private static final int LINE_H = 11;
-    private static final int LARGE_TILE = 32;
-    private static final int COMPACT_TILE = 18;
+    private static final int SUBTITLE_LINE_H = 10;
+    private static final int SUBTITLE_GAP = 3;
+    private static final int SUBTITLE_MAX_LINES = 2;
+    /** How much of the tile a creature fills. */
+    private static final float CREATURE_SHARE = 0.8f;
     /** Narrowest title worth keeping beside the badges in the compact header. */
     private static final int COMPACT_MIN_TITLE = 40;
 
@@ -123,12 +131,16 @@ public final class StageCardRenderer {
         float titleScale = large ? 1.5f : 1f;
         int titleH = Math.round(9 * titleScale);
         int h;
+        boolean creature = c.creature() != null && l.creature() != Look.CreatureSize.OFF;
+        int tileSize = StageCardLayout.headerTile(l.headerLayout(), l.iconTile(), l.creature(), creature,
+                creature && hasAura(c), w);
+        boolean tile = tileSize > 0;
         switch (l.headerLayout()) {
             case LARGE -> {
-                boolean tile = l.iconTile() != Look.IconTile.NONE;
                 boolean centred = l.tilePosition() == Look.Align.CENTER;
-                int tileSize = tile ? LARGE_TILE : 0;
-                int stack = titleH + 4 + Badge.HEIGHT + (l.showStageId() ? 2 + LINE_H : 0);
+                List<FormattedCharSequence> sub = subtitle(c, centred || !tile ? w : w - tileSize - 8);
+                int nameH = titleH + subtitleHeight(sub);
+                int stack = nameH + 4 + Badge.HEIGHT + (l.showStageId() ? 2 + LINE_H : 0);
                 if (centred) {
                     h = (tile ? tileSize + 6 : 0) + stack;
                 } else {
@@ -142,8 +154,9 @@ public final class StageCardRenderer {
                             ty += tileSize + 6;
                         }
                         title(g, c, x + w / 2, ty, w, titleScale, true);
-                        badges(g, c, x + w / 2, ty + titleH + 4, true);
-                        if (l.showStageId()) idLine(g, c, x + w / 2, ty + titleH + 6 + Badge.HEIGHT, w, true);
+                        subtitle(g, sub, x + w / 2, ty + titleH, true);
+                        badges(g, c, x + w / 2, ty + nameH + 4, true);
+                        if (l.showStageId()) idLine(g, c, x + w / 2, ty + nameH + 6 + Badge.HEIGHT, w, true);
                     } else {
                         int tx = x;
                         if (tile) {
@@ -152,23 +165,27 @@ public final class StageCardRenderer {
                         }
                         int ty = y + (h - stack) / 2;
                         title(g, c, tx, ty, x + w - tx, titleScale, false);
-                        badges(g, c, tx, ty + titleH + 4, false);
-                        if (l.showStageId()) idLine(g, c, tx, ty + titleH + 6 + Badge.HEIGHT, x + w - tx, false);
+                        subtitle(g, sub, tx, ty + titleH, false);
+                        badges(g, c, tx, ty + nameH + 4, false);
+                        if (l.showStageId()) idLine(g, c, tx, ty + nameH + 6 + Badge.HEIGHT, x + w - tx, false);
                     }
                 }
             }
             case COMPACT -> {
-                boolean tile = l.iconTile() != Look.IconTile.NONE;
-                int tx = x + (tile ? COMPACT_TILE + 6 : 0);
+                int tx = x + (tile ? tileSize + 6 : 0);
                 int badgesW = badgesWidth(c);
                 // Too narrow for title and badges side by side: the badges go on a line of their own.
                 boolean stacked = x + w - badgesW - 6 - tx < COMPACT_MIN_TITLE;
-                int rowH = Math.max(tile ? COMPACT_TILE : 0, stacked ? titleH : Math.max(titleH, Badge.HEIGHT));
+                int titleRight = stacked ? x + w : x + w - badgesW - 6;
+                List<FormattedCharSequence> sub = subtitle(c, titleRight - tx);
+                int nameH = titleH + subtitleHeight(sub);
+                int rowH = Math.max(tileSize, stacked ? nameH : Math.max(nameH, Badge.HEIGHT));
                 h = stacked ? rowH + 3 + Badge.HEIGHT : rowH;
                 if (g != null) {
-                    if (tile) iconTile(g, c, x, y + (rowH - COMPACT_TILE) / 2, COMPACT_TILE);
-                    int titleRight = stacked ? x + w : x + w - badgesW - 6;
-                    title(g, c, tx, y + (rowH - titleH) / 2, titleRight - tx, titleScale, false);
+                    if (tile) iconTile(g, c, x, y + (rowH - tileSize) / 2, tileSize);
+                    int ty = y + (rowH - nameH) / 2;
+                    title(g, c, tx, ty, titleRight - tx, titleScale, false);
+                    subtitle(g, sub, tx, ty + titleH, false);
                     if (stacked) {
                         badges(g, c, tx, y + rowH + 3, false);
                     } else {
@@ -177,8 +194,10 @@ public final class StageCardRenderer {
                 }
             }
             default -> {
-                h = titleH;
+                List<FormattedCharSequence> sub = subtitle(c, w);
+                h = titleH + subtitleHeight(sub);
                 if (g != null) {
+                    subtitle(g, sub, x, y + titleH, false);
                     String state = Component.translatable(stateKey(c.state())).getString();
                     int sw = font.width(state);
                     title(g, c, x, y, w - sw - 8, titleScale, false);
@@ -211,6 +230,35 @@ public final class StageCardRenderer {
         int tx = centred ? -font.width(text) / 2 : 0;
         g.drawString(font, text, tx, 0, color, true);
         g.pose().popPose();
+    }
+
+    /** The subtitle's lines at this width, the last one cut with dots when there is more. */
+    private List<FormattedCharSequence> subtitle(StageCardContent c, int room) {
+        if (!look.showSubtitle() || c.subtitle() == null) return List.of();
+        int w = Math.max(8, room);
+        List<FormattedText> lines = font.getSplitter().splitLines(c.subtitle(), w, Style.EMPTY);
+        List<FormattedCharSequence> out = new ArrayList<>();
+        for (int i = 0; i < Math.min(lines.size(), SUBTITLE_MAX_LINES); i++) {
+            FormattedText line = lines.get(i);
+            if (i == SUBTITLE_MAX_LINES - 1 && lines.size() > SUBTITLE_MAX_LINES) {
+                line = FormattedText.composite(font.substrByWidth(line, w - font.width("...")), FormattedText.of("..."));
+            }
+            out.add(Language.getInstance().getVisualOrder(line));
+        }
+        return out;
+    }
+
+    private static int subtitleHeight(List<FormattedCharSequence> lines) {
+        return lines.isEmpty() ? 0 : SUBTITLE_GAP + lines.size() * SUBTITLE_LINE_H - 1;
+    }
+
+    /** @param y just below the title */
+    private void subtitle(GuiGraphics g, List<FormattedCharSequence> lines, int x, int y, boolean centred) {
+        int ly = y + SUBTITLE_GAP;
+        for (FormattedCharSequence line : lines) {
+            g.drawString(font, line, centred ? x - font.width(line) / 2 : x, ly, 0xFF000000 | look.textColor(), false);
+            ly += SUBTITLE_LINE_H;
+        }
     }
 
     private int badgesWidth(StageCardContent c) {
@@ -254,29 +302,62 @@ public final class StageCardRenderer {
         g.drawString(font, id, tx, y, 0xFF000000 | look.dimColor(), false);
     }
 
+    private static boolean hasAura(StageCardContent c) {
+        ResolvedStyle.Extras e = StageGraphConfig.styleFor(c.stageId(), c.individual(), c.state()).extras();
+        return !e.aura().isEmpty() && e.auraOpacity() > 0 && AuraTextures.get(e.aura()) != AuraTextures.NONE;
+    }
+
     private void iconTile(GuiGraphics g, StageCardContent c, int x, int y, int size) {
         int r = size / 2;
         int cx = x + r;
         int cy = y + r;
         int stateRgb = stateColor(c.stageId(), c.individual(), c.state());
-        switch (look.iconTile()) {
+        ResolvedStyle s = StageGraphConfig.styleFor(c.stageId(), c.individual(), c.state());
+        ResolvedStyle.Extras extras = s.extras();
+        boolean creature = c.creature() != null && look.creature() != Look.CreatureSize.OFF
+                && !EntityIcons.isBroken(c.creature());
+        // "None" shows as a stand-in ring around an item; around a creature it would hide the aura
+        // and look unlike the map, where the creature stands free.
+        boolean framed = switch (look.iconTile()) {
+            case STAGE_SHAPE -> !(creature && "NONE".equals(s.shape()));
+            case SQUARE -> true;
+            default -> false;
+        };
+        int frameR = StageCardLayout.frameRadius(size, extras.auraSize());
+        if (size == StageCardLayout.AURA_TILE) {
+            AuraPainter.draw(g, extras, cx, cy, StageCardLayout.auraRadius(size, extras.auraSize(), frameR),
+                    System.currentTimeMillis(), GraphConfig.GRAPH.animations.get());
+        }
+        if (framed) switch (look.iconTile()) {
             case STAGE_SHAPE -> {
-                ResolvedStyle s = StageGraphConfig.styleFor(c.stageId(), c.individual(), c.state());
-                NodeShapes.drawPreview(g, s.shape(), cx, cy, r - 1, s.fillArgb(), 0xFF000000 | s.border(),
+                NodeShapes.drawPreview(g, s.shape(), cx, cy, frameR - 1, s.fillArgb(), 0xFF000000 | s.border(),
                         Math.max(1, s.borderWidth()));
             }
-            case SQUARE -> LookPainter.box(g, x, y, size, size, 0xC0101010, Look.BorderKind.LINE, stateRgb, 1,
+            case SQUARE -> LookPainter.box(g, cx - frameR, cy - frameR, frameR * 2, frameR * 2, 0xC0101010, Look.BorderKind.LINE, stateRgb, 1,
                     Look.Corners.SQUARE, Look.ShadowKind.NONE);
             default -> { }
         }
+        if (creature && creature(g, c.creature(), extras, x, y, size, framed ? frameR * 2 : 0)) return;
         if (!c.icon().isEmpty()) {
-            float scale = size >= LARGE_TILE ? 1.25f : 1f;
+            float scale = size >= StageCardLayout.LARGE_TILE ? 1.25f : 1f;
             g.pose().pushPose();
             g.pose().translate(cx - 8 * scale, cy - 8 * scale, 0);
             g.pose().scale(scale, scale, 1f);
             g.renderItem(c.icon(), 0, 0);
             g.pose().popPose();
         }
+    }
+
+    /** False when it cannot be shown, so the item icon takes its place. */
+    private static boolean creature(GuiGraphics g, String id, ResolvedStyle.Extras extras, int x, int y, int size,
+                                    int frame) {
+        // Inside a frame it keeps clear of the edge; on its own it may fill the whole tile.
+        float box = frame > 0 ? frame * 0.95f : size;
+        // A beating wing can reach past the measured pose; it still stops short of the title.
+        g.enableScissor(x - PAD, y - PAD, x + size + 7, y + size + 5);
+        boolean drawn = EntityIcons.renderFitted(g, id, x + size / 2f, y + size / 2f, (frame > 0 ? frame : size) * CREATURE_SHARE, box, extras);
+        g.disableScissor();
+        return drawn;
     }
 
     // --- Body --------------------------------------------------------------------------------------

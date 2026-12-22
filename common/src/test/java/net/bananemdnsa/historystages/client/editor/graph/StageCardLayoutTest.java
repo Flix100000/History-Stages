@@ -4,6 +4,7 @@ import net.bananemdnsa.historystages.data.graph.look.Look;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StageCardLayoutTest {
 
@@ -58,5 +59,70 @@ class StageCardLayoutTest {
     void aTileNeverGetsWiderThanTheCard() {
         assertEquals(40, StageCardLayout.tileWidth(40));
         assertEquals(StageCardLayout.TILE_W, StageCardLayout.tileWidth(300));
+    }
+
+    @Test
+    void aLargeCreatureGetsTheLargeTile() {
+        assertEquals(56, StageCardLayout.headerTile(Look.HeaderLayout.LARGE, Look.IconTile.STAGE_SHAPE,
+                Look.CreatureSize.LARGE, true, false, 260));
+    }
+
+    @Test
+    void withoutACreatureTheHeaderKeepsItsSize() {
+        assertEquals(32, StageCardLayout.headerTile(Look.HeaderLayout.LARGE, Look.IconTile.STAGE_SHAPE,
+                Look.CreatureSize.LARGE, false, false, 260));
+        assertEquals(32, StageCardLayout.headerTile(Look.HeaderLayout.LARGE, Look.IconTile.STAGE_SHAPE,
+                Look.CreatureSize.SMALL, true, false, 260));
+    }
+
+    @Test
+    void theCompactHeaderStaysCompact() {
+        assertEquals(18, StageCardLayout.headerTile(Look.HeaderLayout.COMPACT, Look.IconTile.STAGE_SHAPE,
+                Look.CreatureSize.LARGE, true, false, 260));
+    }
+
+    @Test
+    void noTileMeansNoCreatureEither() {
+        assertEquals(0, StageCardLayout.headerTile(Look.HeaderLayout.LARGE, Look.IconTile.NONE,
+                Look.CreatureSize.LARGE, true, false, 260));
+        assertEquals(0, StageCardLayout.headerTile(Look.HeaderLayout.TITLE_ONLY, Look.IconTile.STAGE_SHAPE,
+                Look.CreatureSize.LARGE, true, false, 260));
+    }
+
+    @Test
+    void aNarrowCardLeavesRoomForTheTitle() {
+        assertEquals(32, StageCardLayout.headerTile(Look.HeaderLayout.LARGE, Look.IconTile.STAGE_SHAPE,
+                Look.CreatureSize.LARGE, true, false, 120));
+    }
+
+    @Test
+    void anAuraGetsRoomAroundTheTile() {
+        assertEquals(72, StageCardLayout.headerTile(Look.HeaderLayout.LARGE, Look.IconTile.STAGE_SHAPE,
+                Look.CreatureSize.LARGE, true, true, 260));
+        assertEquals(32, StageCardLayout.headerTile(Look.HeaderLayout.LARGE, Look.IconTile.STAGE_SHAPE,
+                Look.CreatureSize.SMALL, true, true, 260));
+    }
+
+    @Test
+    void theFrameLeavesTheBrightPartOfTheAuraVisible() {
+        // the bundled auras are brightest from 0.6 of their reach outwards
+        int frame = StageCardLayout.frameRadius(72, 2.0);
+        assertTrue(frame <= 0.6 * StageCardLayout.auraRadius(72, 2.0, frame) * 2.0, "frame " + frame);
+    }
+
+    @Test
+    void theFrameNeverGetsTiny() {
+        assertEquals(22, StageCardLayout.frameRadius(72, 6.0));
+        assertEquals(28, StageCardLayout.frameRadius(72, 1.1));
+        assertEquals(28, StageCardLayout.frameRadius(56, 2.0));
+        assertEquals(16, StageCardLayout.frameRadius(32, 2.0));
+    }
+
+    @Test
+    void aHugeAuraStaysAboveTheHeaderLine() {
+        for (double size : new double[]{1.0, 2.0, 2.5, 4.0, 6.0}) {
+            int frame = StageCardLayout.frameRadius(72, size);
+            assertTrue(StageCardLayout.auraRadius(72, size, frame) * size <= 36 + 5, "size " + size);
+        }
     }
 }

@@ -35,9 +35,13 @@ import java.util.Set;
  *
  * <p>Requirement data is shown exactly as {@code ClientDependencyCache} delivered it; fulfilment
  * is never re-derived here.
+ *
+ * @param creature entity type shown instead of the icon, or null
+ * @param subtitle line under the title, or null
  */
 public record StageCardContent(Component title, String stageId, boolean individual, NodeState state,
-                               ItemStack icon, Component description, List<Block> blocks) {
+                               ItemStack icon, String creature, Component subtitle, Component description,
+                               List<Block> blocks) {
 
     /** One requirement, unlock or trigger line. */
     public record Entry(Component label, String stageId, boolean individual, NodeState stageState,
@@ -163,9 +167,17 @@ public record StageCardContent(Component title, String stageId, boolean individu
                     Component.translatable("editor.historystages.graph.detail.empty"), HINT))));
         }
 
+        // A "???" stage keeps both to itself, as it does its name.
+        String creature = node.anonymous() ? null
+                : GraphStageData.get().entityIcon(node.stageId(), node.individual());
+        if (creature != null && EntityIcons.isBroken(creature)) creature = null;
+        String subtitle = node.anonymous() ? null
+                : GraphStageData.get().subtitle(node.stageId(), node.individual());
+
         String label = node.label() == null || node.label().isEmpty() ? node.stageId() : node.label();
         return new StageCardContent(Component.literal(label), node.stageId(), node.individual(),
-                node.state(), stack(node.icon()), description, List.copyOf(blocks));
+                node.state(), stack(node.icon()), creature, subtitle == null ? null : GraphText.packText(subtitle),
+                description, List.copyOf(blocks));
     }
 
     /** The fixed "Iron Age" example of the stage-window editor's preview. */
@@ -185,6 +197,7 @@ public record StageCardContent(Component title, String stageId, boolean individu
                 sampleStage("editor.historystages.look.sample.stage_d", NodeState.LOCKED, null)), false));
         return new StageCardContent(Component.translatable("editor.historystages.look.sample.title"),
                 "iron_age", false, NodeState.REACHABLE, new ItemStack(Items.IRON_INGOT),
+                "minecraft:iron_golem", Component.translatable("editor.historystages.look.sample.subtitle"),
                 Component.translatable("editor.historystages.look.sample.description"), List.copyOf(blocks));
     }
 

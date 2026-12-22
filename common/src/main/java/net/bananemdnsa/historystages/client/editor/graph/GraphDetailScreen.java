@@ -112,9 +112,12 @@ public final class GraphDetailScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        // The graph below does not tick while this window is open, so its creatures are aged here.
+        EntityIcons.tickVisible(net.bananemdnsa.historystages.GraphConfig.GRAPH.animations.get());
+        boolean creatureFailed = content.creature() != null && EntityIcons.isBroken(content.creature());
         boolean gaveUp = pollDependencies();
         RequirementResult current = ClientDependencyCache.get(node.stageId(), node.individual());
-        if (current != builtFromDependency || gaveUp) rebuildContent();
+        if (current != builtFromDependency || gaveUp || creatureFailed) rebuildContent();
     }
 
     /**

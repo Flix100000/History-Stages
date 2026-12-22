@@ -139,6 +139,8 @@ public final class LookSchema {
             en("header", "headerLayout", Look.HeaderLayout.LARGE),
             en("header", "iconTile", Look.IconTile.STAGE_SHAPE),
             en("header", "tilePosition", Look.Align.LEFT),
+            en("header", "creature", Look.CreatureSize.LARGE),
+            bool("header", "showSubtitle", true),
             en("header", "headerBackground", Look.HeaderBackground.NONE),
             en("header", "stateStyle", Look.StateStyle.OUTLINE),
             bool("header", "showStageId", false),

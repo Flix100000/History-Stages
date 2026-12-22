@@ -1,5 +1,7 @@
 package net.bananemdnsa.historystages.client.editor.graph;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.bananemdnsa.historystages.client.editor.widget.EntityPreviewRenderer;
 import net.bananemdnsa.historystages.data.graph.ResolvedStyle;
 import net.bananemdnsa.historystages.util.DebugLogger;
@@ -9,9 +11,11 @@ import net.minecraft.world.entity.LivingEntity;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -26,6 +30,9 @@ public final class EntityIcons {
     /** Drawn since the last tick, and whether any stage asked for it alive. */
     private static final Map<LivingEntity, Boolean> SEEN = new IdentityHashMap<>();
 
+    /** Measured models by creature and angle; empty where measuring did not work. */
+    private static final Map<String, Optional<CreatureFit.Bounds>> BOUNDS = new HashMap<>();
+
     private EntityIcons() {}
 
     /**
@@ -37,6 +44,95 @@ public final class EntityIcons {
         LivingEntity entity = EntityPreviewRenderer.getOrCreate(typeId);
         if (entity != null) SEEN.merge(entity, e.entityAlive(), Boolean::logicalOr);
         return true;
+    }
+
+    /**
+     * As {@link #render}, but a model that would stick out of a {@code box} pixels wide square is
+     * shrunk to fit and centred by what it really draws, not by its hitbox.
+     */
+    public static boolean renderFitted(GuiGraphics g, String typeId, float cx, float cy, float side, float box,
+                                       ResolvedStyle.Extras e) {
+        if (typeId == null || BROKEN.contains(typeId)) return false;
+        LivingEntity entity = EntityPreviewRenderer.getOrCreate(typeId);
+        CreatureFit.Bounds bounds = entity == null ? null
+                : BOUNDS.computeIfAbsent(typeId + '|' + e.entityYaw() + '|' + e.entityPitch(),
+                        key -> Optional.ofNullable(measure(entity, e))).orElse(null);
+        if (bounds == null) return render(g, typeId, cx, cy, Math.min(side * (float) e.entityZoom(), box) / (float) e.entityZoom(), e);
+
+        float wanted = scale(entity, side, e);
+        CreatureFit fit = CreatureFit.of(bounds, wanted, box);
+        g.pose().pushPose();
+        g.pose().translate(0, 0, Math.min(200f, fit.lift()));
+        boolean drawn = render(g, typeId, cx + fit.dx(), cy + fit.dy(), side * fit.scale() / wanted, e);
+        g.pose().popPose();
+        return drawn;
+    }
+
+    private static float scale(LivingEntity entity, float side, ResolvedStyle.Extras e) {
+        return side * (float) e.entityZoom()
+                / Math.max(0.1f, Math.max(entity.getBbHeight(), entity.getBbWidth()));
+    }
+
+    private static Quaternionf angle(ResolvedStyle.Extras e) {
+        return new Quaternionf().rotateZ((float) Math.PI)
+                .rotateX((float) Math.toRadians(e.entityPitch()))
+                .rotateY((float) Math.toRadians(e.entityYaw()));
+    }
+
+    /**
+     * Runs the creature's renderer once into a buffer that only notes where the corners land, with
+     * the same transforms as {@link InventoryScreen#renderEntityInInventory} at one pixel per
+     * unit. Null when the renderer draws nothing this way, as one with its own GL calls would.
+     */
+    private static CreatureFit.Bounds measure(LivingEntity entity, ResolvedStyle.Extras e) {
+        CreatureFit.Collector corners = new CreatureFit.Collector();
+        VertexConsumer sink = new VertexConsumer() {
+            @Override public VertexConsumer addVertex(float x, float y, float z) { corners.add(x, y, z); return this; }
+            @Override public VertexConsumer setColor(int r, int g, int b, int a) { return this; }
+            @Override public VertexConsumer setUv(float u, float v) { return this; }
+            @Override public VertexConsumer setUv1(int u, int v) { return this; }
+            @Override public VertexConsumer setUv2(int u, int v) { return this; }
+            @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
+        };
+        PoseStack pose = new PoseStack();
+        pose.scale(1f, 1f, -1f);
+        pose.translate(0f, Math.max(0.1f, entity.getBbHeight()) / 2f, 0f);
+        pose.mulPose(angle(e));
+        var dispatcher = net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher();
+        boolean hitboxes = dispatcher.shouldRenderHitBoxes();
+        dispatcher.setRenderShadow(false);
+        dispatcher.setRenderHitBoxes(false);
+        try {
+            facingForward(entity, () -> dispatcher.render(entity, 0, 0, 0, 0f, 1f, pose, type -> sink, 15728880));
+            return corners.bounds();
+        } catch (Exception ex) {
+            DebugLogger.warn("Stage Graph", "Could not measure the creature icon "
+                    + entity.getType().getDescriptionId() + ": " + ex);
+            return null;
+        } finally {
+            dispatcher.setRenderShadow(true);
+            dispatcher.setRenderHitBoxes(hitboxes);
+        }
+    }
+
+    /** Turns body and head to the front while {@code draw} runs, and back again after. */
+    private static void facingForward(LivingEntity entity, Runnable draw) {
+        float body = entity.yBodyRot, bodyO = entity.yBodyRotO, yRot = entity.getYRot(), xRot = entity.getXRot();
+        float head = entity.yHeadRot, headO = entity.yHeadRotO;
+        entity.yBodyRot = entity.yBodyRotO = 180f;
+        entity.setYRot(180f);
+        entity.setXRot(0f);
+        entity.yHeadRot = entity.yHeadRotO = 180f;
+        try {
+            draw.run();
+        } finally {
+            entity.yBodyRot = body;
+            entity.yBodyRotO = bodyO;
+            entity.setYRot(yRot);
+            entity.setXRot(xRot);
+            entity.yHeadRot = head;
+            entity.yHeadRotO = headO;
+        }
     }
 
     /** The model alone, with no ageing bookkeeping — also what a still picture is taken of. */
@@ -51,23 +147,13 @@ public final class EntityIcons {
         LivingEntity entity = EntityPreviewRenderer.getOrCreate(typeId);
         if (entity == null) return broken(typeId, "could not be created");
 
-        float bbH = Math.max(0.1f, entity.getBbHeight()), bbW = Math.max(0.1f, entity.getBbWidth());
-        float scale = side * (float) e.entityZoom() / Math.max(bbH, bbW);
-
-        float body = entity.yBodyRot, bodyO = entity.yBodyRotO, yRot = entity.getYRot(), xRot = entity.getXRot();
-        float head = entity.yHeadRot, headO = entity.yHeadRotO;
-        entity.yBodyRot = entity.yBodyRotO = 180f;
-        entity.setYRot(180f);
-        entity.setXRot(0f);
-        entity.yHeadRot = entity.yHeadRotO = 180f;
-        Quaternionf pose = new Quaternionf().rotateZ((float) Math.PI)
-                .rotateX((float) Math.toRadians(e.entityPitch()))
-                .rotateY((float) Math.toRadians(e.entityYaw()));
+        float bbH = Math.max(0.1f, entity.getBbHeight());
+        float scale = scale(entity, side, e);
         // Each push makes a new Pose, so the top one before the call marks where to unwind to.
         com.mojang.blaze3d.vertex.PoseStack.Pose top = g.pose().last();
         try {
-            InventoryScreen.renderEntityInInventory(g, cx, cy, scale,
-                    new Vector3f(0f, bbH / 2f, 0f), pose, null, entity);
+            facingForward(entity, () -> InventoryScreen.renderEntityInInventory(g, cx, cy, scale,
+                    new Vector3f(0f, bbH / 2f, 0f), angle(e), null, entity));
         } catch (Exception ex) {
             // Vanilla only tidies up after a render that finished: unwind its pose, switch entity
             // shadows back on and restore the item lighting, or the failure leaks into the frame.
@@ -81,13 +167,6 @@ public final class EntityIcons {
                 // A half-written vertex cannot be finished; dropping the batch is the best left.
             }
             return broken(typeId, ex.toString());
-        } finally {
-            entity.yBodyRot = body;
-            entity.yBodyRotO = bodyO;
-            entity.setYRot(yRot);
-            entity.setXRot(xRot);
-            entity.yHeadRot = head;
-            entity.yHeadRotO = headO;
         }
         return true;
     }

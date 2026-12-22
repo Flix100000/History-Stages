@@ -17,7 +17,48 @@ public final class StageCardLayout {
     public static final int SLOT_GAP = 2;
     public static final int ITEM_ROW_H = 18;
 
+    /** Side of the header's icon tile, and of the one that shows a creature at full size. */
+    public static final int LARGE_TILE = 32;
+    public static final int CREATURE_TILE = 56;
+    /** As {@link #CREATURE_TILE}, with room for the stage's aura around the frame. */
+    public static final int AURA_TILE = 72;
+    private static final int MIN_AURA_FRAME = 22;
+    public static final int COMPACT_TILE = 18;
+    /** Below this card width a creature tile would leave nothing of the title. */
+    private static final int CREATURE_MIN_WIDTH = 160;
+    /** How far an aura may reach past its tile: up to the line below the header. */
+    private static final int AURA_REACH = 5;
+
     private StageCardLayout() {}
+
+    /** Side of the header's icon tile, 0 for none. */
+    public static int headerTile(Look.HeaderLayout layout, Look.IconTile tile, Look.CreatureSize creature,
+                                 boolean hasCreature, boolean hasAura, int width) {
+        if (tile == Look.IconTile.NONE) return 0;
+        return switch (layout) {
+            case TITLE_ONLY -> 0;
+            case COMPACT -> COMPACT_TILE;
+            case LARGE -> hasCreature && creature == Look.CreatureSize.LARGE && width >= CREATURE_MIN_WIDTH
+                    ? hasAura ? AURA_TILE : CREATURE_TILE
+                    : LARGE_TILE;
+        };
+    }
+
+    /**
+     * Radius of the frame inside its tile. Where the tile has room for an aura the frame gives
+     * way, so the two keep about the proportion they have on the map.
+     */
+    public static int frameRadius(int tile, double auraSize) {
+        if (tile != AURA_TILE) return tile / 2;
+        int beside = (int) Math.floor((tile / 2 + AURA_REACH) / Math.max(1.0, auraSize));
+        return Math.max(MIN_AURA_FRAME, Math.min(CREATURE_TILE / 2, beside));
+    }
+
+    /** The radius to draw an aura of {@code auraSize} radii with, so it stays inside the card. */
+    public static int auraRadius(int tile, double auraSize, int frameRadius) {
+        return auraSize <= 0 ? frameRadius
+                : Math.min(frameRadius, (int) Math.floor((tile / 2 + AURA_REACH) / auraSize));
+    }
 
     public static int gap(Look.Spacing spacing) {
         return switch (spacing) {

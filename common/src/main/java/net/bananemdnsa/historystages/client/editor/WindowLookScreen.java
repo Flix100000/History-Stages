@@ -23,6 +23,7 @@ public class WindowLookScreen extends LookEditorScreen {
         return switch (leaf) {
             case "texture", "textureDarken", "tileScale" -> texture;
             case "iconTile", "tilePosition" -> w.headerLayout() == Look.HeaderLayout.LARGE;
+            case "creature" -> w.headerLayout() != Look.HeaderLayout.TITLE_ONLY && w.iconTile() != Look.IconTile.NONE;
             case "slotStyle" -> w.itemEntries() == Look.ItemEntries.SLOTS;
             case "unlockedColor", "reachableColor", "lockedColor", "blockedColor" ->
                     w.stateColors() == Look.StateColors.OWN;

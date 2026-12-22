@@ -79,6 +79,7 @@ public final class LookResolver {
                 w.en("accentEdge", Look.AccentEdge.class), accent, w.en("shadow", Look.ShadowKind.class),
                 w.en("headerLayout", Look.HeaderLayout.class), w.en("iconTile", Look.IconTile.class),
                 w.en("tilePosition", Look.Align.class),
+                w.en("creature", Look.CreatureSize.class), w.bool("showSubtitle"),
                 w.en("headerBackground", Look.HeaderBackground.class),
                 w.en("stateStyle", Look.StateStyle.class), w.bool("showStageId"),
                 w.en("titleSize", Look.TitleSize.class), w.color("titleColor"),

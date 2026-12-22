@@ -56,6 +56,7 @@ public final class Look {
     public enum AccentEdge { TOP, LEFT, NONE }
     public enum HeaderLayout { LARGE, COMPACT, TITLE_ONLY }
     public enum IconTile { STAGE_SHAPE, SQUARE, ICON_ONLY, NONE }
+    public enum CreatureSize { OFF, SMALL, LARGE }
     public enum HeaderBackground { NONE, BAND, TEXTURE }
     public enum StateStyle { OUTLINE, FILLED, TEXT }
     public enum HeadingKind { RULE, BAR, BAND, PLAIN }
