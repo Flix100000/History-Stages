@@ -35,10 +35,10 @@ public final class GraphDetailScreen extends Screen {
     private static final float OPEN_SCALE_FROM = 0.94f;
 
     private static final int MIN_WIDTH = 280;
-    private static final int MAX_WIDTH = 420;
+    private static final int MAX_WIDTH = CardFit.MAX_WIDTH;
     private static final float MAX_HEIGHT_SHARE = 0.8f;
     private static final int MIN_BODY_H = 40;
-    private static final int BUTTON_GAP = 8;
+    private static final int BUTTON_GAP = CardFit.BUTTON_GAP;
     private static final int PAD = StageCardRenderer.PAD;
 
     /** Two seconds between requests while no reply has landed. */

@@ -2,6 +2,7 @@ package net.bananemdnsa.historystages.client.editor.graph;
 
 import net.bananemdnsa.historystages.api.editor.widget.PickerOverlay;
 import net.bananemdnsa.historystages.client.editor.widget.SearchPanelChrome;
+import net.bananemdnsa.historystages.client.editor.widget.list.SearchableTextureList;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.resources.language.I18n;
@@ -31,11 +32,38 @@ public final class AuraPicker implements PickerOverlay {
     private boolean visible;
     private int x, y, w, h;
 
-    public AuraPicker(String current, Consumer<String> onPick, Runnable onTexture, Runnable onCustom) {
+    private AuraPicker(String current, Consumer<String> onPick, Runnable onTexture, Runnable onCustom) {
         this.onTexture = onTexture;
         this.current = current == null ? "" : current.trim();
         this.onPick = onPick;
         this.onCustom = onCustom;
+    }
+
+    /**
+     * Opens the picker over a screen, with the list of all block and item textures behind its
+     * texture tile.
+     *
+     * @param onTypePath the author wants to type a path instead
+     * @param swap       puts the given picker on the screen; null takes it away
+     */
+    public static void open(String current, Consumer<String> onPick, Runnable onTypePath,
+                            Consumer<PickerOverlay> swap, int width, int height) {
+        Consumer<String> done = path -> {
+            swap.accept(null);
+            onPick.accept(path);
+        };
+        AuraPicker auras = new AuraPicker(current, done, () -> {
+            SearchableTextureList list = new SearchableTextureList(done, List.of("textures/block", "textures/item"), List.of(
+                    Component.translatable("editor.historystages.graph.aura.tab.blocks").getString(),
+                    Component.translatable("editor.historystages.graph.aura.tab.items").getString()));
+            swap.accept(list);
+            list.show(width / 2, height / 2, width);
+        }, () -> {
+            swap.accept(null);
+            onTypePath.run();
+        });
+        swap.accept(auras);
+        auras.show(width / 2, height / 2, width);
     }
 
     @Override
@@ -83,7 +111,7 @@ public final class AuraPicker implements PickerOverlay {
             String label;
             if (texture) {
                 label = Component.translatable("editor.historystages.graph.aura.texture").getString();
-                var sprite = net.bananemdnsa.historystages.client.editor.widget.list.SearchableTextureList
+                var sprite = SearchableTextureList
                         .spriteFor("minecraft:textures/block/magma.png");
                 if (sprite != null) g.blit(tx + (TILE - 24) / 2, ty + 6, 0, 24, 24, sprite);
             } else if (custom) {

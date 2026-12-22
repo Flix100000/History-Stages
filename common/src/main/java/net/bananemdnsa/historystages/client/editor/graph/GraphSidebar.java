@@ -196,6 +196,23 @@ public final class GraphSidebar {
         rebuildPositions();
     }
 
+    private CanvasSettings settings;
+    private GraphStyleSource styles = GraphStyleSource.SAVED;
+
+    /** A preview's unsaved values; null for either goes back to what is saved. */
+    public void setPreview(CanvasSettings settings, GraphStyleSource styles) {
+        this.settings = settings;
+        this.styles = styles == null ? GraphStyleSource.SAVED : styles;
+    }
+
+    public void setOpen(boolean open) {
+        this.open = open;
+    }
+
+    private boolean animations() {
+        return settings != null ? settings.animations() : GraphConfig.GRAPH.animations.get();
+    }
+
     private ViewLook look() {
         if (look == null) look = LookConfig.get().view();
         return look;
@@ -263,7 +280,7 @@ public final class GraphSidebar {
      * area on the left.
      */
     public int advanceWidth() {
-        if (GraphConfig.GRAPH.animations.get()) {
+        if (animations()) {
             openAnim.ramp(open, Timing.REVEAL_MS, Timing.REVEAL_MS);
         } else {
             openAnim.set(open ? 1.0f : 0.0f);
@@ -538,7 +555,7 @@ public final class GraphSidebar {
         int edgeX = rightSide() ? x : x + width - 1;
         g.fill(edgeX, y, edgeX + 1, y + height, EDGE_COLOR);
 
-        boolean animate = GraphConfig.GRAPH.animations.get();
+        boolean animate = animations();
         if (bodyVisible()) {
             renderBody(g, font, mouseX, mouseY, animate);
             if (tray != null) {
@@ -744,7 +761,7 @@ public final class GraphSidebar {
     private int drawSymbol(GuiGraphics g, StageRow stage, int left, int top) {
         switch (look().sidebarSymbol()) {
             case DIAMOND -> {
-                int c = 0xFF000000 | StageGraphConfig.styleFor(stage.stageId(), stage.individual(), stage.state()).border();
+                int c = 0xFF000000 | styles.style(stage.stageId(), stage.individual(), stage.state()).border();
                 NodeShapes.diamond(g, left + 3, top + 8, 3, c, c, 1);
                 return left + SYMBOL_W;
             }

@@ -144,6 +144,7 @@ public class StyledButton extends Button {
 
         // Text — brightens with hover, greyed out while inactive.
         int textGray = this.active ? (int) (0xCC + hp * 0x33) : 0x66;
+        if (ArrowIcons.draw(guiGraphics, this.getMessage().getString(), x + w / 2, y + (h - 2) / 2, Fade.grey(textGray))) return;
         guiGraphics.drawCenteredString(Minecraft.getInstance().font, this.getMessage(),
                 x + w / 2, y + (h - 8) / 2, Fade.grey(textGray));
     }

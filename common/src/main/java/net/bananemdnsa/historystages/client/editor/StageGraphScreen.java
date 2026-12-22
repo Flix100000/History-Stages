@@ -2,9 +2,7 @@ package net.bananemdnsa.historystages.client.editor;
 
 import net.bananemdnsa.historystages.client.editor.graph.GraphProgress;
 import net.bananemdnsa.historystages.client.editor.graph.LookConfig;
-import net.bananemdnsa.historystages.client.editor.graph.LookPainter;
 import net.bananemdnsa.historystages.data.graph.NodeState;
-import net.bananemdnsa.historystages.data.graph.look.BaseLook;
 import net.bananemdnsa.historystages.data.graph.look.Look;
 import net.bananemdnsa.historystages.data.graph.look.LookResolver;
 import net.bananemdnsa.historystages.data.graph.look.ViewLook;
@@ -29,6 +27,7 @@ import net.bananemdnsa.historystages.client.editor.graph.GraphViewFilter;
 import net.bananemdnsa.historystages.client.editor.graph.StageGraphConfig;
 import net.bananemdnsa.historystages.client.editor.graph.StageGraphModel;
 import net.bananemdnsa.historystages.client.editor.graph.StageStyleClipboard;
+import net.bananemdnsa.historystages.client.editor.graph.StageTooltipRenderer;
 import net.bananemdnsa.historystages.client.editor.toast.EditorToast;
 import net.bananemdnsa.historystages.client.editor.toast.EditorToastHandler;
 import net.bananemdnsa.historystages.client.editor.widget.ConfirmDialog;
@@ -83,7 +82,6 @@ public class StageGraphScreen extends Screen {
     /** The strip the buttons move to when the look puts them at the bottom. */
     private static final int BOTTOM_BAR_H = 24;
     private static final int PROGRESS_BAR_W = 60;
-    private static final int NODE_TOOLTIP_W = 170;
 
     /**
      * Side column widths. Both are capped against the window so the canvas keeps the majority of
@@ -673,127 +671,13 @@ public class StageGraphScreen extends Screen {
         StageGraphModel.Node node = key == null ? null : model.nodes().get(key);
         if (node == null) return false;
 
-        List<net.minecraft.util.FormattedCharSequence> lines = new ArrayList<>();
-        String name = node.label() == null || node.label().isEmpty() ? node.stageId() : node.label();
-        // Wrapped like the description, so a very long name cannot push the box off screen.
-        lines.addAll(this.font.split(Component.literal(name), NODE_TOOLTIP_W));
-        int nameLines = lines.size();
+        GraphStageData.Snapshot data = GraphStageData.get();
         // A teaser stage keeps its subtitle to itself, like its description.
-        String subtitleRaw = node.anonymous() ? null : GraphStageData.get().subtitle(node.stageId(), node.individual());
-        if (subtitleRaw != null) {
-            Component sub = net.bananemdnsa.historystages.client.editor.graph.GraphText.packText(subtitleRaw).copy()
-                    .withStyle(ChatFormatting.ITALIC);
-            lines.add(this.font.split(sub, NODE_TOOLTIP_W).get(0));
-        }
-        if (l.tooltipContent() != Look.TooltipContent.NAME) {
-            lines.add(Component.translatable("editor.historystages.graph.state." + node.state().name().toLowerCase(java.util.Locale.ROOT))
-                    .withStyle(ChatFormatting.GRAY).getVisualOrderText());
-        }
-        if (l.tooltipContent() != Look.TooltipContent.NAME) lines.addAll(prerequisiteLines(key));
-        if (l.tooltipContent() == Look.TooltipContent.NAME_STATE_DESCRIPTION && !node.anonymous()) {
-            String raw = GraphStageData.get().description(node.stageId(), node.individual());
-            if (raw != null && !raw.isBlank()) {
-                Component text = net.bananemdnsa.historystages.client.editor.graph.GraphText.packText(raw);
-                List<net.minecraft.util.FormattedCharSequence> desc = this.font.split(text, NODE_TOOLTIP_W);
-                lines.addAll(desc.subList(0, Math.min(3, desc.size())));
-            }
-        }
-        int w = 0;
-        for (var line : lines) w = Math.max(w, this.font.width(line));
-        w += 8;
-        int h = lines.size() * 10 + 6;
-        // Under the stage and its caption, so neither it nor its lines are covered; above it
-        // where there is no room below.
-        int[] anchor = canvas.tooltipAnchor(key);
-        int x, y;
-        if (anchor != null) {
-            x = Math.max(4, Math.min(anchor[0] - w / 2, this.width - w - 4));
-            y = anchor[2] + h <= this.height - 4 ? anchor[2] : anchor[1] - h;
-            y = Math.max(4, Math.min(y, this.height - h - 4));
-        } else {
-            x = Math.max(4, Math.min(mouseX + 12, this.width - w - 4));
-            y = Math.max(4, Math.min(mouseY + 12, this.height - h - 4));
-        }
-
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 450);
-        BaseLook base = appliedLook.base();
-        var hoveredStyle = canvas.styleFor(key);
-        int frame = hoveredStyle == null ? -1 : hoveredStyle.extras().tooltipBorder();
-        int textColor;
-        if (l.tooltipBox() == Look.TooltipBox.VANILLA) {
-            net.minecraft.client.gui.screens.inventory.tooltip.TooltipRenderUtil.renderTooltipBackground(g, x, y, w, h, 0);
-            if (frame >= 0) {
-                // Over vanilla's purple gradient frame, on the same one-pixel ring.
-                int c = 0xFF000000 | frame;
-                g.fill(x - 3, y - 2, x + w + 3, y - 1, c);
-                g.fill(x - 3, y + h + 1, x + w + 3, y + h + 2, c);
-                g.fill(x - 3, y - 2, x - 2, y + h + 2, c);
-                g.fill(x + w + 2, y - 2, x + w + 3, y + h + 2, c);
-            }
-            textColor = 0xFFFFFFFF;
-        } else {
-            // A stage frame colour needs a line to show on, even where the house box has none.
-            Look.BorderKind kind = frame >= 0 ? Look.BorderKind.LINE : base.borderKind();
-            LookPainter.box(g, x, y, w, h, 0xF0000000 | base.box(), kind, frame >= 0 ? frame : base.border(), 1,
-                    base.corners(), Look.ShadowKind.NONE);
-            textColor = 0xFF000000 | base.text();
-        }
-        for (int i = 0; i < lines.size(); i++) {
-            g.drawString(this.font, lines.get(i), x + 4, y + 4 + i * 10, i < nameLines ? 0xFF000000 | l.accent() : textColor, false);
-        }
-        g.pose().popPose();
+        String subtitle = node.anonymous() ? null : data.subtitle(node.stageId(), node.individual());
+        String description = node.anonymous() ? null : data.description(node.stageId(), node.individual());
+        StageTooltipRenderer.render(g, this.font, canvas, key, l, appliedLook.base(), subtitle, description,
+                mouseX, mouseY, 0, 0, this.width, this.height);
         return true;
-    }
-
-    /** Most prerequisites a stage's tooltip lists before it sums up the rest. */
-    private static final int TOOLTIP_PREREQS = 4;
-
-    /**
-     * What the stage needs, one line each: ✔ held, ✘ still open. The alternatives of an OR
-     * group share a line, held as soon as one of them is.
-     */
-    private List<net.minecraft.util.FormattedCharSequence> prerequisiteLines(String key) {
-        List<String> and = new ArrayList<>();
-        List<Boolean> andMet = new ArrayList<>();
-        List<String> or = new ArrayList<>();
-        boolean orMet = false;
-        for (StageGraphModel.Edge edge : model.edges()) {
-            if (!edge.toKey().equals(key)) continue;
-            StageGraphModel.Node from = model.nodes().get(edge.fromKey());
-            if (from == null) continue;
-            String name = from.label() == null || from.label().isEmpty() ? from.stageId() : from.label();
-            if (edge.orGroup()) {
-                or.add(name);
-                orMet |= edge.satisfied();
-            } else {
-                and.add(name);
-                andMet.add(edge.satisfied());
-            }
-        }
-        List<String> texts = new ArrayList<>();
-        List<Boolean> met = new ArrayList<>();
-        for (int i = 0; i < and.size(); i++) {
-            texts.add(and.get(i));
-            met.add(andMet.get(i));
-        }
-        if (!or.isEmpty()) {
-            texts.add(String.join(" " + Component.translatable("editor.historystages.graph.tooltip.or").getString() + " ", or));
-            met.add(orMet);
-        }
-        List<net.minecraft.util.FormattedCharSequence> out = new ArrayList<>();
-        for (int i = 0; i < Math.min(texts.size(), TOOLTIP_PREREQS); i++) {
-            boolean ok = met.get(i);
-            Component line = Component.literal(ok ? "\u2714 " : "\u2718 ").withStyle(ok ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY)
-                    .append(Component.literal(texts.get(i)).withStyle(ok ? ChatFormatting.GRAY : ChatFormatting.DARK_GRAY));
-            List<net.minecraft.util.FormattedCharSequence> split = this.font.split(line, NODE_TOOLTIP_W);
-            out.add(split.get(0));
-        }
-        if (texts.size() > TOOLTIP_PREREQS) {
-            out.add(Component.translatable("editor.historystages.graph.tooltip.more", texts.size() - TOOLTIP_PREREQS)
-                    .withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
-        }
-        return out;
     }
 
     /**
@@ -1610,26 +1494,10 @@ public class StageGraphScreen extends Screen {
         return new net.bananemdnsa.historystages.client.editor.graph.DecorEditor.Host() {
             @Override
             public void openTexturePicker(java.util.function.Consumer<String> onPick) {
-                net.bananemdnsa.historystages.client.editor.graph.AuraPicker auras = new net.bananemdnsa.historystages.client.editor.graph.AuraPicker("", path -> {
-                    decorPicker = null;
-                    onPick.accept(path);
-                }, () -> {
-                    net.bananemdnsa.historystages.client.editor.widget.list.SearchableTextureList list =
-                            new net.bananemdnsa.historystages.client.editor.widget.list.SearchableTextureList(texture -> {
-                                decorPicker = null;
-                                onPick.accept(texture);
-                            }, List.of("textures/block", "textures/item"), List.of(
-                                    Component.translatable("editor.historystages.graph.aura.tab.blocks").getString(),
-                                    Component.translatable("editor.historystages.graph.aura.tab.items").getString()));
-                    decorPicker = list;
-                    list.show(width / 2, height / 2, width);
-                }, () -> {
-                    decorPicker = null;
-                    minecraft.setScreen(new net.bananemdnsa.historystages.client.editor.dialog.DecorTexturePathScreen(
-                            StageGraphScreen.this, "", onPick));
-                });
-                decorPicker = auras;
-                auras.show(width / 2, height / 2, width);
+                net.bananemdnsa.historystages.client.editor.graph.AuraPicker.open("", onPick,
+                        () -> minecraft.setScreen(new net.bananemdnsa.historystages.client.editor.dialog.DecorTexturePathScreen(
+                                StageGraphScreen.this, "", onPick)),
+                        picker -> decorPicker = picker, width, height);
             }
 
             @Override

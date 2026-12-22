@@ -1070,8 +1070,8 @@ public class ConfigEditorScreen extends Screen {
     }
 
     /** One generated row. The path is what goes on the wire; the key is the editor-side identity. */
-    private ConfigEntry toEntry(GraphKey gk, Map<String, String> current, String labelKey) {
-        ConfigType type = switch (gk.kind()) {
+    static ConfigType typeOf(GraphKey gk) {
+        return switch (gk.kind()) {
             case BOOLEAN -> ConfigType.BOOLEAN;
             case INTEGER -> ConfigType.INTEGER;
             case DOUBLE -> ConfigType.DOUBLE;
@@ -1081,8 +1081,11 @@ public class ConfigEditorScreen extends Screen {
             case ENUM -> ConfigType.ENUM;
             case TEXTURE -> ConfigType.TEXTURE;
         };
+    }
+
+    private ConfigEntry toEntry(GraphKey gk, Map<String, String> current, String labelKey) {
         return new ConfigEntry(
-                "graph." + gk.path(), type,
+                "graph." + gk.path(), typeOf(gk),
                 current.getOrDefault(gk.path(), gk.defaultValue()), false,
                 gk.defaultValue(),
                 labelKey, labelKey + ".desc",
@@ -2133,12 +2136,6 @@ public class ConfigEditorScreen extends Screen {
         public boolean inherited;
 
         /**
-         * True when this row may be sent back to inheriting, which is what draws the clear ×.
-         * Separate from {@link #inherited} because a row can be clearable and currently set.
-         */
-        public boolean clearable;
-
-        /**
          * True when there is no single value to show — the per-stage style editor's all-states
          * tab, where the three state blocks it inherits from disagree. {@link ConfigRowList}
          * then draws the "differs per state" hint instead of the control, because every control
@@ -2238,10 +2235,8 @@ public class ConfigEditorScreen extends Screen {
                                            String defaultValue, String labelKey,
                                            double min, double max,
                                            List<String> enumConstants, String enumType) {
-            ConfigEntry entry = new ConfigEntry(key, type, value, false, defaultValue,
+            return new ConfigEntry(key, type, value, false, defaultValue,
                     labelKey, labelKey + ".desc", min, max, null, enumConstants, enumType);
-            entry.clearable = true;
-            return entry;
         }
 
         /** A search hit standing in for {@code owner}, which only its own editor can edit. */
@@ -2916,11 +2911,18 @@ public class ConfigEditorScreen extends Screen {
     static class ValueInputScreen extends AbstractInputScreen {
         private final Screen parent;
         private final ConfigEntry entry;
+        private final java.util.function.Consumer<String> onDone;
 
         ValueInputScreen(Screen parent, ConfigEntry entry) {
+            this(parent, entry, value -> entry.value = value);
+        }
+
+        /** @param entry says how to ask; the answer goes to {@code onDone} and not into it */
+        ValueInputScreen(Screen parent, ConfigEntry entry, java.util.function.Consumer<String> onDone) {
             super(parent, Component.translatable(entry.labelKey));
             this.parent = parent;
             this.entry = entry;
+            this.onDone = onDone;
         }
 
         @Override
@@ -2936,7 +2938,7 @@ public class ConfigEditorScreen extends Screen {
 
         @Override
         protected void onConfirm(InputValues values) {
-            entry.value = values.getString("value");
+            onDone.accept(values.getString("value"));
             this.minecraft.setScreen(parent);
         }
     }

@@ -54,20 +54,15 @@ public class ConfigRowList {
     private static final int INHERITED_TEXT = 0xFF777777;
     private static final int INHERITED_TEXT_HOVER = 0xFF999999;
 
-    /** Width of the clear-to-inherit × at the left edge of an overridden row. */
-    public static final int CLEAR_WIDTH = 10;
+    /** See {@link #setResetColumn}. */
+    private int resetColumn;
 
     /**
-     * Space kept clear at the left of every {@code clearable} row, whether or not it currently
-     * draws a ×. Reserved rather than added on demand: a row switches between overridden and
-     * inherited on a single click, and a label that jumped sideways each time would make the
-     * whole list twitch.
+     * Keeps this much room free at the right end of every row for a reset button the caller
+     * draws. 0 by default.
      */
-    private static final int CLEAR_GUTTER = CLEAR_WIDTH + 4;
-
-    /** Left inset a row's label starts at, past the clear gutter when the row has one. */
-    private static int textLeft(ConfigEditorScreen.ConfigEntry entry, int left) {
-        return left + (entry.clearable ? CLEAR_GUTTER : 0);
+    public void setResetColumn(int width) {
+        this.resetColumn = width;
     }
 
     /** Hover progress per config entry, keyed by the entry's config key. */
@@ -129,7 +124,7 @@ public class ConfigRowList {
         for (ConfigEditorScreen.ConfigEntry entry : entries) {
             widest = Math.max(widest, font.width(Component.translatable(entry.labelKey).getString()));
         }
-        this.labelColumnWidth = Math.max(baseLabelColumnWidth, widest + 20);
+        this.labelColumnWidth = Math.max(baseLabelColumnWidth, widest + labelGap());
     }
 
     /**
@@ -139,7 +134,12 @@ public class ConfigRowList {
     public int controlX(ConfigEditorScreen.ConfigEntry entry, int left) {
         Font font = Minecraft.getInstance().font;
         int labelWidth = font.width(Component.translatable(entry.labelKey).getString());
-        return textLeft(entry, left) + Math.max(labelWidth + 20, labelColumnWidth);
+        return left + Math.max(labelWidth + labelGap(), labelColumnWidth);
+    }
+
+    /** From a label's width to its control, including the label's inset of 8. Tighter where the reset column takes room. */
+    private int labelGap() {
+        return resetColumn > 0 ? 12 : 20;
     }
 
     private static final int TAG_TEXT = 0xFFB48CFF;
@@ -152,7 +152,12 @@ public class ConfigRowList {
      */
     private static void drawInheritTag(GuiGraphics g, Font font, String tag, int right, int y) {
         int w = Badge.width(font, tag);
-        Badge.draw(g, font, tag, right - 6 - w, inheritTagY(y), w, TAG_TEXT, TAG_FRAME, TAG_BG);
+        drawTag(g, font, tag, right - 6 - w, inheritTagY(y), w);
+    }
+
+    /** The inherit tag alone, for a row whose control another class draws. */
+    public static void drawTag(GuiGraphics g, Font font, String tag, int x, int y, int w) {
+        Badge.draw(g, font, tag, x, y, w, TAG_TEXT, TAG_FRAME, TAG_BG);
     }
 
     private static int inheritTagY(int y) {
@@ -161,10 +166,10 @@ public class ConfigRowList {
 
     /** The wording of the row's inherit tag that fits beside its value, or null for no tag. */
     public String visibleInheritTag(ConfigEditorScreen.ConfigEntry entry, int left, int right) {
-        if (!entry.inherited || entry.inheritTag == null) return null;
+        if (!entry.inherited || entry.inheritTag == null || entry.varies) return null;
         if (entry.inheritTagFull == null) return entry.inheritTag;
         Font font = Minecraft.getInstance().font;
-        int room = right - 6 - (controlX(entry, left) + controlWidth(entry, font) + 6);
+        int room = right - resetColumn - 6 - (controlX(entry, left) + controlWidth(entry, font) + 6);
         if (Badge.width(font, entry.inheritTagFull) <= room) return entry.inheritTagFull;
         return Badge.width(font, entry.inheritTag) <= room ? entry.inheritTag : null;
     }
@@ -197,31 +202,27 @@ public class ConfigRowList {
                 : value.replace("textures/block/", "").replace("textures/item/", "").replace("textures/graph/aura/", "").replace(".png", "");
     }
 
+    /** Cut at the front where it is too long: the file's name says more than the folders. */
+    private static String shownTexture(String value, Font font, int room) {
+        String label = textureLabel(value);
+        if (font.width(label) <= room) return label;
+        return "..." + font.plainSubstrByWidth(label, Math.max(0, room - font.width("...")), true);
+    }
+
+    /** Whether the row has to cut its texture path, so the screen can show it in full. */
+    public boolean textureCut(ConfigEditorScreen.ConfigEntry entry, int left, int right) {
+        Font font = Minecraft.getInstance().font;
+        return entry.type == ConfigEditorScreen.ConfigType.TEXTURE && !entry.varies
+                && controlX(entry, left) + controlWidth(entry, font) > right - resetColumn - 5;
+    }
+
     /** True when the cursor is on the row's inherit tag, so the screen can explain it. */
     public boolean overInheritTag(ConfigEditorScreen.ConfigEntry entry, int left, int right, int y,
                                   double mouseX, double mouseY) {
         String tag = visibleInheritTag(entry, left, right);
         if (tag == null) return false;
         int w = Badge.width(Minecraft.getInstance().font, tag);
-        return Badge.contains(right - 6 - w, inheritTagY(y), w, mouseX, mouseY);
-    }
-
-    /** Left edge of the clear-to-inherit ×, in the gutter ahead of the label. */
-    public static int clearX(int left) {
-        return left + 2;
-    }
-
-    /**
-     * True when the cursor is over the clear ×. It sits in its own gutter left of the label, so
-     * it cannot collide with the value control — but callers still ask this before
-     * {@link #hitTest}, since a row's clickable area starts at the control and the two must be
-     * resolved in a fixed order.
-     */
-    public boolean hitTestClear(ConfigEditorScreen.ConfigEntry entry, int left, int y,
-                                double mouseX, double mouseY) {
-        if (!entry.clearable || entry.inherited) return false;
-        return mouseY >= y && mouseY < y + ENTRY_HEIGHT
-                && mouseX >= clearX(left) && mouseX < clearX(left) + CLEAR_WIDTH;
+        return Badge.contains(right - resetColumn - 6 - w, inheritTagY(y), w, mouseX, mouseY);
     }
 
     /** True when the cursor is over this row's clickable control area. */
@@ -244,7 +245,7 @@ public class ConfigRowList {
         if (entry.type == ConfigEditorScreen.ConfigType.ENUM && !entry.varies) {
             return mouseX >= controlX && mouseX < controlX + dropdownWidth(entry);
         }
-        return mouseX >= controlX && mouseX <= right - 5;
+        return mouseX >= controlX && mouseX <= right - resetColumn - 5;
     }
 
     public void renderRow(GuiGraphics guiGraphics, ConfigEditorScreen.ConfigEntry entry,
@@ -265,7 +266,7 @@ public class ConfigRowList {
         // Label. An inherited row is dimmed as a whole — the value it shows belongs to
         // graph.toml, not to this stage, and the difference has to be visible at a glance.
         String label = Component.translatable(entry.labelKey).getString();
-        int labelX = textLeft(entry, left) + 8 + Math.round(hp * 2.0f);
+        int labelX = left + 8 + Math.round(hp * 2.0f);
         for (int[] mark : ConfigSearch.marks(label, markedText)) {
             int from = labelX + font.width(label.substring(0, mark[0]));
             guiGraphics.fill(from - 1, y + 6, from + font.width(label.substring(mark[0], mark[1])), y + 18,
@@ -277,6 +278,7 @@ public class ConfigRowList {
                         : Fade.mix(0xFFCCCCCC, 0xFFFFFFFF, hp), false);
 
         String tag = visibleInheritTag(entry, left, right);
+        right -= resetColumn;
         if (tag != null) drawInheritTag(guiGraphics, font, tag, right, y);
 
         // Value control — positioned further left for better readability
@@ -284,7 +286,6 @@ public class ConfigRowList {
 
         // Before the type switch, because there is no value for a control to draw: a BOOLEAN row
         // would show a made-up OFF and an ENUM row would look up a lang key that does not exist.
-        // Such a row is inherited by definition, so it needs no clear × either.
         if (entry.varies) {
             guiGraphics.drawString(font,
                     Component.translatable("editor.historystages.graph.style.varies").getString(),
@@ -429,7 +430,7 @@ public class ConfigRowList {
                         guiGraphics.blit(controlX, y + 4, 0, 16, 16, sprite);
                     }
                 }
-                guiGraphics.drawString(font, textureLabel(entry.value), controlX + 20, y + 8,
+                guiGraphics.drawString(font, shownTexture(entry.value, font, right - 5 - controlX - 20), controlX + 20, y + 8,
                         texHovered ? 0xFFCC00 : 0xDDDDDD, false);
             }
             case COLOR -> {
@@ -447,15 +448,6 @@ public class ConfigRowList {
             }
         }
 
-        // The way back to inheriting, in the gutter ahead of the label. Only on a row that is
-        // actually overriding something, so the column of × marks reads down the list as the
-        // answer to "what does this stage set?".
-        if (entry.clearable && !entry.inherited) {
-            boolean clearHovered = mouseX >= clearX(left) && mouseX < clearX(left) + CLEAR_WIDTH
-                    && mouseY >= y && mouseY < y + ENTRY_HEIGHT;
-            guiGraphics.drawString(font, "✕", clearX(left) + 2, y + 8,
-                    clearHovered ? 0xFFFF6666 : 0xFF888888, false);
-        }
     }
 
     /**

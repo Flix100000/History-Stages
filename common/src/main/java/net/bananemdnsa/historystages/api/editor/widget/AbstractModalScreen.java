@@ -93,6 +93,11 @@ public abstract class AbstractModalScreen extends Screen {
         return 280;
     }
 
+    /** Left edge of the box, once its size is known. Centred by default. */
+    protected int dialogX() {
+        return (this.width - boxW) / 2;
+    }
+
     /**
      * The headline drawn at the top of the dialog. Defaults to the title passed to the
      * constructor; override when a dialog changes what it is doing while open, since
@@ -167,7 +172,7 @@ public abstract class AbstractModalScreen extends Screen {
         // Padding sits above the content as well as below it and under the buttons, so the
         // content is not flush against the title.
         boxH = TITLE_H + subtitleHeight() + PAD + contentHeight() + PAD + BUTTON_H + PAD;
-        boxX = (this.width - boxW) / 2;
+        boxX = dialogX();
         boxY = (this.height - boxH) / 2;
         contentY = boxY + TITLE_H + subtitleHeight() + PAD;
 

@@ -80,6 +80,21 @@ public final class GraphLegend {
         this.look = look;
     }
 
+    private CanvasSettings settings;
+    private EdgeSettings edges;
+    private GraphStyleSource styles = GraphStyleSource.SAVED;
+
+    /** A preview's unsaved values; null for any of them goes back to what is saved. */
+    public void setPreview(CanvasSettings settings, EdgeSettings edges, GraphStyleSource styles) {
+        this.settings = settings;
+        this.edges = edges;
+        this.styles = styles == null ? GraphStyleSource.SAVED : styles;
+    }
+
+    public void setOpen(boolean open) {
+        this.expanded = open;
+    }
+
     private ViewLook look() {
         if (look == null) look = LookConfig.get().view();
         return look;
@@ -111,7 +126,7 @@ public final class GraphLegend {
         ViewLook l = look();
         boolean free = l.legendBox() == Look.LegendBox.FREE;
 
-        boolean animate = GraphConfig.GRAPH.animations.get();
+        boolean animate = settings != null ? settings.animations() : GraphConfig.GRAPH.animations.get();
         float revealT = animate
                 ? Ease.outCubic(reveal.ramp(expanded, Timing.REVEAL_MS, Timing.REVEAL_MS))
                 : (expanded ? 1f : 0f);
@@ -229,8 +244,8 @@ public final class GraphLegend {
      */
     private int stateRow(GuiGraphics g, Font font, int sx1, int sx2, int tx, int y, NodeState state) {
         int cy = y + 5;
-        ResolvedStyle global = StageGraphConfig.styleFor(PLACEHOLDER_STAGE_ID, false, state);
-        ResolvedStyle individual = StageGraphConfig.styleFor(PLACEHOLDER_STAGE_ID, true, state);
+        ResolvedStyle global = styles.style(PLACEHOLDER_STAGE_ID, false, state);
+        ResolvedStyle individual = styles.style(PLACEHOLDER_STAGE_ID, true, state);
         drawSwatch(g, sx1, cy, global);
         drawSwatch(g, sx2, cy, individual);
         g.drawString(font, stateLabel(state), tx, y + 1, 0xFF000000 | look().textColor(), look().legendBox() == Look.LegendBox.FREE);
@@ -261,7 +276,7 @@ public final class GraphLegend {
      * {@code GraphCanvas.drawEdge}).
      */
     private int edgeRow(GuiGraphics g, Font font, int sx, int tx, int y, String kind) {
-        EdgeSettings cfg = EdgeSettings.fromConfig();
+        EdgeSettings cfg = edges != null ? edges : EdgeSettings.fromConfig();
         int color = switch (kind) {
             case "next" -> cfg.colorNext();
             case "open" -> cfg.colorOpen();

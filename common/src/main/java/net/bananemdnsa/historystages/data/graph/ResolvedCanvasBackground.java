@@ -26,6 +26,15 @@ public record ResolvedCanvasBackground(String mode, String texture, int rgb) {
         return DEFAULT_TEXTURE.equals(texture) ? "" : texture;
     }
 
+    /** False where a texture covers the whole canvas, and the colour under it. */
+    public boolean colorShows() {
+        return switch (mode) {
+            case "TEXTURE" -> texture.isEmpty();
+            case "IMAGE" -> picture().isEmpty();
+            default -> true;
+        };
+    }
+
     public static ResolvedCanvasBackground resolve(String baseMode, String baseTexture,
                                                    String baseColor, CanvasBackgroundStyle override) {
         String mode = override != null && override.mode != null ? override.mode : baseMode;

@@ -26,6 +26,8 @@ final class GraphCamera {
     private float panX;
     private float panY;
     private float zoom;
+    /** See {@link #setCellSize}. */
+    private int cellOverride;
 
     GraphCamera(int x, int y, int width, int height) {
         setBounds(x, y, width, height);
@@ -106,7 +108,38 @@ final class GraphCamera {
     }
 
     int cellSize() {
-        return GraphConfig.GRAPH.gridSize.get();
+        return cellOverride > 0 ? cellOverride : GraphConfig.GRAPH.gridSize.get();
+    }
+
+    /** A preview's unsaved grid size, or 0 for the config's. The middle of the view stays where it is. */
+    void setCellSize(int cell) {
+        int before = cellSize();
+        cellOverride = cell;
+        int after = cellSize();
+        if (before == after || before <= 0) return;
+        float cx = viewX + viewW / 2f, cy = viewY + viewH / 2f;
+        panX = cx - (cx - panX) * after / before;
+        panY = cy - (cy - panY) * after / before;
+        snapCameraToPixel();
+    }
+
+    /** {pan x, pan y, zoom}, to come back to after {@link #forceZoom}. */
+    float[] view() {
+        return new float[]{panX, panY, zoom};
+    }
+
+    void setView(float[] view) {
+        panX = view[0];
+        panY = view[1];
+        zoom = view[2];
+    }
+
+    /** Zooms around the middle of the view, past the configured limits: only a preview's demo does this. */
+    void forceZoom(float target) {
+        float cx = viewX + viewW / 2f, cy = viewY + viewH / 2f;
+        panX = cx - (cx - panX) / zoom * target;
+        panY = cy - (cy - panY) / zoom * target;
+        zoom = target;
     }
 
     boolean within(double mx, double my) {

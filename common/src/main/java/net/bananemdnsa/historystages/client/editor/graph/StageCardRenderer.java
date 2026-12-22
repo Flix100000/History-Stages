@@ -17,6 +17,7 @@ import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix4f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,6 +53,34 @@ public final class StageCardRenderer {
     private final Font font;
     private WindowLook look;
     private String hovered;
+    private GraphStyleSource styles = GraphStyleSource.SAVED;
+    /** Null follows the config. */
+    private Boolean animations;
+
+    /**
+     * A box of the card as last drawn, in the coordinates it was drawn at.
+     *
+     * @param tab   the stage window editor's tab that styles it
+     * @param block what it is: header, description, lines, heading, stages, unlocks, items, other, button
+     */
+    public record Part(String tab, String block, int x, int y, int w, int h) {}
+
+    private final List<Part> parts = new ArrayList<>();
+
+    /** Everything drawn since the last {@link #frame}. */
+    public List<Part> parts() {
+        return parts;
+    }
+
+    /** Node styles and animation from values that are still being edited. */
+    public void setPreview(GraphStyleSource styles, boolean animations) {
+        this.styles = styles;
+        this.animations = animations;
+    }
+
+    private ResolvedStyle style(String stageId, boolean individual, NodeState state) {
+        return styles.style(stageId == null ? "" : stageId, individual, state);
+    }
 
     public StageCardRenderer(Font font, WindowLook look) {
         this.font = font;
@@ -75,6 +104,7 @@ public final class StageCardRenderer {
 
     /** Background, border, accent edge and shadow of the whole card. */
     public void frame(GuiGraphics g, int x, int y, int w, int h, float alpha) {
+        parts.clear();
         WindowLook l = look;
         boolean bevel = l.corners() == Look.Corners.BEVELED;
         int a = Math.round(255 * l.opacity() / 100f * alpha);
@@ -114,6 +144,7 @@ public final class StageCardRenderer {
     }
 
     public void button(GuiGraphics g, Component text, int[] r, float hover) {
+        parts.add(new Part("button", "button", r[0], r[1], r[2], r[3]));
         LookPainter.button(g, font, text, r[0], r[1], r[2], r[3], look.buttonKind(), look.buttonColor(),
                 look.buttonAccent(), look.textColor(), hover, true);
     }
@@ -207,7 +238,10 @@ public final class StageCardRenderer {
             }
         }
         int divider = 6;
-        if (g != null) g.fill(x, y + h + 5, x + w, y + h + 6, 0x30FFFFFF);
+        if (g != null) {
+            g.fill(x, y + h + 5, x + w, y + h + 6, 0x30FFFFFF);
+            parts.add(new Part("header", "header", x, y, w, h));
+        }
         return h + divider + 4;
     }
 
@@ -302,8 +336,8 @@ public final class StageCardRenderer {
         g.drawString(font, id, tx, y, 0xFF000000 | look.dimColor(), false);
     }
 
-    private static boolean hasAura(StageCardContent c) {
-        ResolvedStyle.Extras e = StageGraphConfig.styleFor(c.stageId(), c.individual(), c.state()).extras();
+    private boolean hasAura(StageCardContent c) {
+        ResolvedStyle.Extras e = style(c.stageId(), c.individual(), c.state()).extras();
         return !e.aura().isEmpty() && e.auraOpacity() > 0 && AuraTextures.get(e.aura()) != AuraTextures.NONE;
     }
 
@@ -312,7 +346,7 @@ public final class StageCardRenderer {
         int cx = x + r;
         int cy = y + r;
         int stateRgb = stateColor(c.stageId(), c.individual(), c.state());
-        ResolvedStyle s = StageGraphConfig.styleFor(c.stageId(), c.individual(), c.state());
+        ResolvedStyle s = style(c.stageId(), c.individual(), c.state());
         ResolvedStyle.Extras extras = s.extras();
         boolean creature = c.creature() != null && look.creature() != Look.CreatureSize.OFF
                 && !EntityIcons.isBroken(c.creature());
@@ -326,7 +360,7 @@ public final class StageCardRenderer {
         int frameR = StageCardLayout.frameRadius(size, extras.auraSize());
         if (size == StageCardLayout.AURA_TILE) {
             AuraPainter.draw(g, extras, cx, cy, StageCardLayout.auraRadius(size, extras.auraSize(), frameR),
-                    System.currentTimeMillis(), GraphConfig.GRAPH.animations.get());
+                    System.currentTimeMillis(), animations != null ? animations : GraphConfig.GRAPH.animations.get());
         }
         if (framed) switch (look.iconTile()) {
             case STAGE_SHAPE -> {
@@ -348,13 +382,20 @@ public final class StageCardRenderer {
         }
     }
 
+    /** {@link GuiGraphics#enableScissor} for a card drawn scaled or moved, which that one knows nothing about. */
+    static void scissor(GuiGraphics g, int x0, int y0, int x1, int y1) {
+        Matrix4f m = g.pose().last().pose();
+        g.enableScissor(Math.round(m.m00() * x0 + m.m30()), Math.round(m.m11() * y0 + m.m31()),
+                Math.round(m.m00() * x1 + m.m30()), Math.round(m.m11() * y1 + m.m31()));
+    }
+
     /** False when it cannot be shown, so the item icon takes its place. */
     private static boolean creature(GuiGraphics g, String id, ResolvedStyle.Extras extras, int x, int y, int size,
                                     int frame) {
         // Inside a frame it keeps clear of the edge; on its own it may fill the whole tile.
         float box = frame > 0 ? frame * 0.95f : size;
         // A beating wing can reach past the measured pose; it still stops short of the title.
-        g.enableScissor(x - PAD, y - PAD, x + size + 7, y + size + 5);
+        scissor(g, x - PAD, y - PAD, x + size + 7, y + size + 5);
         boolean drawn = EntityIcons.renderFitted(g, id, x + size / 2f, y + size / 2f, (frame > 0 ? frame : size) * CREATURE_SHARE, box, extras);
         g.disableScissor();
         return drawn;
@@ -376,17 +417,21 @@ public final class StageCardRenderer {
         int gap = StageCardLayout.gap(look.spacing());
         int cursor = y;
         if (c.description() != null) {
-            cursor += description(g, c.description(), x, cursor, w) + gap * 2;
+            int h = description(g, c.description(), x, cursor, w);
+            if (g != null) parts.add(new Part("text", "description", x, cursor, w, h));
+            cursor += h + gap * 2;
         }
         for (StageCardContent.Block block : c.blocks()) {
             switch (block) {
                 case StageCardContent.Lines lines -> {
+                    int from = cursor;
                     for (StageCardContent.Line line : lines.lines()) {
                         for (FormattedCharSequence seq : font.split(line.text(), Math.max(1, w))) {
                             if (g != null) g.drawString(font, seq, x, cursor, line.argb(), false);
                             cursor += LINE_H;
                         }
                     }
+                    if (g != null) parts.add(new Part("text", "lines", x, from, w, cursor - from));
                     cursor += gap * 2;
                 }
                 case StageCardContent.Section section -> {
@@ -430,6 +475,14 @@ public final class StageCardRenderer {
             case ITEMS -> items(g, s.entries(), x, top, w, mouseX, mouseY);
             default -> textEntries(g, s.entries(), x, top, w, s.kind() == StageCardContent.SectionKind.TEXT);
         };
+        if (g != null) {
+            parts.add(new Part("text", "heading", x, y, w, h));
+            parts.add(new Part("entries", switch (s.kind()) {
+                case STAGES -> s.counted() ? "stages" : "unlocks";
+                case ITEMS -> "items";
+                default -> "other";
+            }, x, top, w, body));
+        }
         return h + 4 + body;
     }
 
@@ -503,7 +556,7 @@ public final class StageCardRenderer {
         g.fill(x, y, x + w, y + h, Fade.rgba(rgb, 0.12f));
         LookPainter.border(g, x, y, w, h, Look.BorderKind.LINE, rgb, 1, false);
         NodeState state = e.stageState() != null ? e.stageState() : NodeState.LOCKED;
-        ResolvedStyle s = StageGraphConfig.styleFor(e.stageId() == null ? "" : e.stageId(), e.individual(), state);
+        ResolvedStyle s = style(e.stageId(), e.individual(), state);
         NodeShapes.drawPreview(g, s.shape(), x + w / 2, y + 12, 7, s.fillArgb(), 0xFF000000 | rgb, 1);
         String full = e.label().getString();
         String label = MarqueeText.truncate(font, full, w - 4);
@@ -645,7 +698,7 @@ public final class StageCardRenderer {
     /** A state's colour: the stage's own node style, or the window's own four colours. */
     public int stateColor(String stageId, boolean individual, NodeState state) {
         if (look.stateColors() == Look.StateColors.OWN) return look.ownStateColor(state.ordinal());
-        ResolvedStyle s = StageGraphConfig.styleFor(stageId == null ? "" : stageId, individual, state);
+        ResolvedStyle s = style(stageId, individual, state);
         // Locked borders are deliberately dark on the canvas; as text on a dark card they would vanish.
         return state == NodeState.LOCKED ? 0x999999 : s.border();
     }

@@ -1,11 +1,9 @@
 package net.bananemdnsa.historystages.client.editor.graph;
 
-import net.bananemdnsa.historystages.GraphConfig;
 import net.bananemdnsa.historystages.client.editor.anim.Anim;
 import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
 import net.bananemdnsa.historystages.data.graph.GraphStageData;
-import net.bananemdnsa.historystages.data.graph.ResolvedStyle;
 import net.bananemdnsa.historystages.data.graph.look.Look;
 import net.bananemdnsa.historystages.data.graph.look.ViewLook;
 import net.minecraft.client.gui.Font;
@@ -60,9 +58,12 @@ final class GraphMinimap {
     private boolean dragging;
     /** Screen box of the legend as last drawn, kept clear of; null when there is none. */
     private int[] avoid;
+    /** The largest size the look allows. */
+    private static final int WIDEST = 240;
 
     // Placement of the last drawn panel, for hit testing.
     private boolean visible;
+    private boolean scaled;
     private int panelX, panelY, panelW, panelH;
     private int headerY;
     private int bodyY, bodyH;
@@ -79,8 +80,20 @@ final class GraphMinimap {
     }
 
     /** Off whatever the look says, for a canvas too small to share with it. */
-    void hide() {
-        override = false;
+    void setHidden(boolean hidden) {
+        override = hidden ? Boolean.FALSE : null;
+    }
+
+    /**
+     * In a preview: shrinks every size alike when the widest would not fit, so that no two
+     * settings end up looking the same.
+     */
+    void setScaled(boolean scaled) {
+        this.scaled = scaled;
+    }
+
+    int[] lastBox() {
+        return visible ? new int[]{panelX, panelY, panelW, panelH} : null;
     }
 
     boolean shown(ViewLook look) {
@@ -115,7 +128,10 @@ final class GraphMinimap {
         int bottom = camera.viewY() + camera.viewH();
         int roomW = right - left - 2 * MARGIN;
         int roomH = bottom - top - 2 * MARGIN - HEADER_H;
-        int w = Math.min(look.minimapSize(), roomW);
+        int wanted = scaled
+                ? Math.max(40, Math.round(look.minimapSize() * Math.min(1f, roomW * 0.85f / WIDEST)))
+                : look.minimapSize();
+        int w = Math.min(wanted, roomW);
         if (w < 40 || roomH < 30) return;
         // The height follows the map's shape, within reason: a long chain would otherwise give a
         // sliver, a tall column a tower.
@@ -123,7 +139,7 @@ final class GraphMinimap {
         int fullBody = Math.round(spanY * fit) + 2 * PAD;
         fullBody = Math.max(Math.round(w * 0.35f), Math.min(Math.min(Math.round(w * 1.2f), roomH), fullBody));
 
-        boolean animate = GraphConfig.GRAPH.animations.get();
+        boolean animate = renderer.settings().animations();
         float t = animate ? Ease.outCubic(reveal.ramp(expanded, Timing.REVEAL_MS, Timing.REVEAL_MS))
                 : (expanded ? 1f : 0f);
         int body = Math.round(fullBody * t);
@@ -225,9 +241,9 @@ final class GraphMinimap {
 
         Matrix4f matrix = g.pose().last().pose();
         GraphStageData.Snapshot data = GraphStageData.get();
-        GraphConfig.Graph cfg = GraphConfig.GRAPH;
-        int met = 0xC0000000 | (ResolvedStyle.parseColor(cfg.edgeColorMet.get(), 0x44CC99) & 0xFFFFFF);
-        int open = 0x80000000 | (ResolvedStyle.parseColor(cfg.edgeColorOpen.get(), 0x999999) & 0xFFFFFF);
+        EdgeSettings edges = renderer.edges();
+        int met = 0xC0000000 | (edges.colorMet() & 0xFFFFFF);
+        int open = 0x80000000 | (edges.colorOpen() & 0xFFFFFF);
         float thickness = Math.max(1f, Math.min(1.6f, scale * 0.12f));
         for (StageGraphModel.Edge edge : model.edges()) {
             StageGraphModel.Node from = model.nodes().get(edge.fromKey());

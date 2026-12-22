@@ -129,7 +129,8 @@ final class GraphRenderer {
     private StageGraphModel bundleCacheModel;
     private Look.Bundling bundleCacheMode;
     private float bundleCacheTrunk = Float.NaN;
-    private float bundleCacheZoom = Float.NaN;
+    /** Cell size on screen: the zoom, or in a preview the grid size, changed. */
+    private float bundleCacheUnit = Float.NaN;
     private float[] bundleCacheRadii;
     private List<StageGraphModel.Edge> bundleCacheEdges = List.of();
     /** Snapshot of {@code model.nodes()} in insertion (= draw) order, cached for hit testing. */
@@ -147,6 +148,39 @@ final class GraphRenderer {
 
     void setLook(ViewLook look) {
         this.look = look;
+    }
+
+    private GraphStyleSource styles = GraphStyleSource.SAVED;
+    private CanvasSettings settingsOverride;
+    private CanvasSettings frameSettings;
+    private boolean decorHidden;
+
+    void setStyleSource(GraphStyleSource source) {
+        this.styles = source == null ? GraphStyleSource.SAVED : source;
+    }
+
+    /** Draws with these settings instead of the config's; null goes back to the config. */
+    void setSettings(CanvasSettings settings) {
+        this.settingsOverride = settings;
+        this.frameSettings = null;
+        camera.setCellSize(settings == null ? 0 : settings.gridSize());
+    }
+
+    /** The settings of the frame being drawn. */
+    CanvasSettings settings() {
+        if (frameSettings == null) frameSettings = settingsOverride != null ? settingsOverride : CanvasSettings.fromConfig();
+        return frameSettings;
+    }
+
+    /** The line settings of the frame being drawn. */
+    EdgeSettings edges() {
+        if (frameEdges == null) frameEdges = edgeOverride != null ? edgeOverride : EdgeSettings.fromConfig();
+        return frameEdges;
+    }
+
+    /** Leaves out the pack's decoration, which belongs to the real map and not to a sample. */
+    void setDecorHidden(boolean hidden) {
+        this.decorHidden = hidden;
     }
 
     private ViewLook look() {
@@ -239,6 +273,7 @@ final class GraphRenderer {
                    String focusedKey, Set<String> selected, Runnable overlay) {
         int right = Math.min(camera.viewX() + camera.viewW(), camera.clipRight());
         if (right <= camera.viewX()) return;
+        frameSettings = null;
         g.enableScissor(camera.viewX(), camera.viewY(), right, camera.viewY() + camera.viewH());
         g.fill(camera.viewX(), camera.viewY(), right, camera.viewY() + camera.viewH(), 0xFF000000 | bg.rgb());
         canvasColor = bg.rgb();
@@ -261,7 +296,7 @@ final class GraphRenderer {
             case "TEXTURE" -> drawBackgroundTexture(g, bg.texture());
             // The picture itself was drawn above, before the pan; the grid moves with the map.
             case "IMAGE" -> {
-                if (GraphConfig.GRAPH.imageGrid.get()) drawGrid(g);
+                if (settings().imageGrid()) drawGrid(g);
             }
             default -> { /* SOLID: the flat fill drawn above is the whole background */ }
         }
@@ -279,9 +314,9 @@ final class GraphRenderer {
             // Edges first so their lines pass behind the nodes.
             frameFont = font;
             frameLabelBoxes.clear();
-            decor.draw(g, font, net.bananemdnsa.historystages.data.graph.decor.DecorObject.Layer.BELOW_LINES, canvasColor);
+            if (!decorHidden) decor.draw(g, font, net.bananemdnsa.historystages.data.graph.decor.DecorObject.Layer.BELOW_LINES, canvasColor);
             drawEdges(g.pose().last().pose(), hoverKey);
-            decor.draw(g, font, net.bananemdnsa.historystages.data.graph.decor.DecorObject.Layer.ABOVE_LINES, canvasColor);
+            if (!decorHidden) decor.draw(g, font, net.bananemdnsa.historystages.data.graph.decor.DecorObject.Layer.ABOVE_LINES, canvasColor);
             drawStubChips(g, font, mouseX, mouseY);
 
             // Shapes and badges are batched; the item icons cannot be (renderItem draws on its
@@ -377,14 +412,14 @@ final class GraphRenderer {
     private ResolvedStyle style(StageGraphModel.Node node) {
         ResolvedStyle style = frameStyles.get(node);
         if (style == null) {
-            style = StageGraphConfig.styleFor(node.stageId(), node.individual(), node.state());
+            style = styles.style(node.stageId(), node.individual(), node.state());
             frameStyles.put(node, style);
         }
         return style;
     }
 
-    private static boolean animationsEnabled() {
-        return GraphConfig.GRAPH.animations.get();
+    private boolean animationsEnabled() {
+        return settings().animations();
     }
 
     /**
@@ -407,7 +442,7 @@ final class GraphRenderer {
         if (tex == null) return;
 
         float tile = net.bananemdnsa.historystages.data.graph.BackgroundFit.tile(
-                camera.cellSize(), GraphConfig.GRAPH.backgroundTileSize.get(), camera.zoom());
+                camera.cellSize(), settings().backgroundTileSize(), camera.zoom());
         if (tile < 1.0f) return; // below a pixel per tile there is nothing left to see
 
         // Floored like screenX/screenY: the fractional part of the pan is supplied by the pose
@@ -427,7 +462,7 @@ final class GraphRenderer {
         if (size == null) return; // the colour fill stays, never the missing-texture checkerboard
         float x0 = camera.viewX(), y0 = camera.viewY(), x1 = right, y1 = camera.viewY() + camera.viewH();
         float[] uv = net.bananemdnsa.historystages.data.graph.BackgroundFit.uv(x1 - x0, y1 - y0,
-                size.width(), size.height(), GraphConfig.GRAPH.backgroundFit.get() == GraphConfig.BackgroundFit.COVER);
+                size.width(), size.height(), settings().backgroundFit() == GraphConfig.BackgroundFit.COVER);
         NodeTextures.repeatingQuad(g, size.tex(), x0, y0, x1, y1, uv[0], uv[1], uv[2], uv[3]);
     }
 
@@ -547,7 +582,7 @@ final class GraphRenderer {
         int border = style.border();
         if (GraphPulse.breathes(node.state(),
                 net.bananemdnsa.historystages.data.StageManager.graphKey(node.stageId(), node.individual()), openLineTargets)
-                && GraphConfig.GRAPH.animations.get() && GraphConfig.GRAPH.pulseReachable.get()) {
+                && settings().animations() && settings().pulseReachable()) {
             float phase = GraphPulse.phase(net.minecraft.Util.getMillis());
             border = GraphPulse.borderColor(border, phase);
             bw = GraphPulse.borderWidth(bw, r, phase);
@@ -606,7 +641,7 @@ final class GraphRenderer {
         if (side < 6f) return;
         // A "???" stage keeps its creature secret, as it does its name.
         String creature = node.anonymous() ? null
-                : net.bananemdnsa.historystages.data.graph.GraphStageData.get().entityIcon(node.stageId(), node.individual());
+                : styles.creature(node.stageId(), node.individual());
         int cx = camera.screenX(node.pos().x());
         int cy = camera.screenY(node.pos().y());
         ResourceLocation still = null;
@@ -881,7 +916,7 @@ final class GraphRenderer {
                 && bundleCacheModel == model
                 && bundleCacheMode == mode
                 && bundleCacheTrunk == trunk
-                && bundleCacheZoom == camera.zoom()
+                && bundleCacheUnit == camera.cellSize() * camera.zoom()
                 && java.util.Arrays.equals(bundleCacheRadii, radii)
                 && bundleCacheEdges.equals(live);
         if (!fresh) {
@@ -920,7 +955,7 @@ final class GraphRenderer {
             bundleCacheModel = model;
             bundleCacheMode = mode;
             bundleCacheTrunk = trunk;
-            bundleCacheZoom = camera.zoom();
+            bundleCacheUnit = camera.cellSize() * camera.zoom();
             bundleCacheRadii = radii;
             bundleCacheEdges = List.copyOf(live);
         }
@@ -1535,6 +1570,37 @@ final class GraphRenderer {
             }
         }
         return null;
+    }
+
+    /** Whether a line runs within {@code reach} pixels of the point. */
+    boolean overLine(double mx, double my, double reach) {
+        if (model == null || !camera.within(mx, my)) return false;
+        for (StageGraphModel.Edge edge : model.edges()) {
+            StageGraphModel.Node from = model.nodes().get(edge.fromKey());
+            StageGraphModel.Node to = model.nodes().get(edge.toKey());
+            if (from == null || to == null) continue;
+            EdgePaths.Path path = buildPath(camera.screenX(from.pos().x()), camera.screenY(from.pos().y()),
+                    camera.screenX(to.pos().x()), camera.screenY(to.pos().y()), edges().routing());
+            float[] xs = path.xs(), ys = path.ys();
+            for (int i = 0; i < xs.length - 1; i++) {
+                double dx = xs[i + 1] - xs[i], dy = ys[i + 1] - ys[i];
+                double len2 = dx * dx + dy * dy;
+                double t = len2 == 0 ? 0 : Math.max(0, Math.min(1, ((mx - xs[i]) * dx + (my - ys[i]) * dy) / len2));
+                double ox = mx - xs[i] - t * dx, oy = my - ys[i] - t * dy;
+                if (ox * ox + oy * oy <= reach * reach) return true;
+            }
+        }
+        return false;
+    }
+
+    /** The stage's caption on screen ({x, y, w, h}), or null while it has none. */
+    int[] captionBox(StageGraphModel.Node node, Font font) {
+        String text = labelText(node);
+        if (text == null || !labelsShown()) return null;
+        float scale = camera.zoom() * labelScale();
+        int w = Math.round((font.width(text) + 6) * scale), h = Math.round(12 * scale);
+        int top = camera.screenY(node.pos().y()) + labelRadius(style(node)) + 2;
+        return new int[]{camera.screenX(node.pos().x()) - w / 2, top - Math.round(2 * scale), w, h};
     }
 
     // --- Culling ----------------------------------------------------------------------------

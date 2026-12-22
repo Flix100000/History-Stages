@@ -50,7 +50,7 @@ public record EdgeSettings(GraphConfig.EdgeRouting routing, int width, boolean a
         return 0xFF000000 | ResolvedStyle.parseColor(text, fallback & 0xFFFFFF);
     }
 
-    private static int intOr(String text, int fallback) {
+    static int intOr(String text, int fallback) {
         try {
             return text == null ? fallback : Integer.parseInt(text.trim());
         } catch (NumberFormatException e) {
@@ -58,13 +58,13 @@ public record EdgeSettings(GraphConfig.EdgeRouting routing, int width, boolean a
         }
     }
 
-    private static boolean boolOr(String text, boolean fallback) {
+    static boolean boolOr(String text, boolean fallback) {
         if ("true".equalsIgnoreCase(text)) return true;
         if ("false".equalsIgnoreCase(text)) return false;
         return fallback;
     }
 
-    private static <E extends Enum<E>> E enumOr(Class<E> type, String text, E fallback) {
+    static <E extends Enum<E>> E enumOr(Class<E> type, String text, E fallback) {
         if (text == null) return fallback;
         try {
             return Enum.valueOf(type, text.trim());

@@ -37,6 +37,8 @@ public class ColorInputScreen extends AbstractInputScreen {
     private static final int SWATCH_H = 16;
     private static final int PALETTE_H = 14;
     private static final int BLOCK_GAP = 6;
+    private static final int DOCK_MARGIN = 8;
+    private static final int DOCK_MIN_W = BUTTON_W * 2 + BUTTON_GAP + PAD * 2;
 
     /** Gap between a fixed swatch and its label, and between one labelled pair and the next. */
     private static final int FIXED_LABEL_GAP = 4;
@@ -139,6 +141,52 @@ public class ColorInputScreen extends AbstractInputScreen {
         this.previewShown = this.previewFrom;
     }
 
+    /** Set by {@link #docked}; null for the ordinary dialog in the middle of the screen. */
+    private Consumer<String> onLive;
+    private Runnable onAbort;
+
+    /**
+     * The same dialog at the left edge and without dimming, for a screen whose right half shows
+     * what the colour does.
+     *
+     * @param onLive   every colour on the way, so the preview can follow
+     * @param onCancel the author backed out; whatever {@code onLive} changed has to go back
+     */
+    public static ColorInputScreen docked(Screen parent, Component title, String initial, String defaultValue,
+                                          Consumer<String> onLive, Consumer<String> onDone, Runnable onCancel) {
+        ColorInputScreen screen = new ColorInputScreen(parent, title, initial, defaultValue, onDone);
+        screen.onLive = onLive;
+        screen.onAbort = onCancel;
+        return screen;
+    }
+
+    private boolean isDocked() {
+        return onLive != null;
+    }
+
+    @Override
+    protected int dialogX() {
+        return isDocked() ? DOCK_MARGIN : super.dialogX();
+    }
+
+    @Override
+    protected int backdropColor() {
+        return isDocked() ? 0 : super.backdropColor();
+    }
+
+    @Override
+    protected void onCancel() {
+        if (onAbort != null) onAbort.run();
+        super.onCancel();
+    }
+
+    /** The parent's preview is in full view, so what moves in it keeps moving. */
+    @Override
+    public void tick() {
+        super.tick();
+        if (isDocked() && parent != null) parent.tick();
+    }
+
     /** Distinct valid colours currently set anywhere in graph.toml, in declaration order. */
     private static List<Integer> collectPalette() {
         Set<Integer> seen = new LinkedHashSet<>();
@@ -153,7 +201,8 @@ public class ColorInputScreen extends AbstractInputScreen {
     protected int dialogWidth() {
         // Wider than the default 280: the hue bar takes a fixed slice off the content width,
         // and the SV area needs what is left to stay comfortably wider than it is tall.
-        return 300;
+        // Docked it keeps to the left half, down to what the two buttons need.
+        return isDocked() ? Math.max(DOCK_MIN_W, Math.min(300, this.width / 2 - DOCK_MARGIN)) : 300;
     }
 
     @Override
@@ -167,7 +216,8 @@ public class ColorInputScreen extends AbstractInputScreen {
                 .validator(v -> GraphColors.isValid(v)
                         ? null
                         : Component.translatable("editor.historystages.color.invalid"))
-                .initial(this.initial));
+                // Not the opening colour: a resized window builds the field again.
+                .initial(this.lastWritten));
     }
 
     /**
@@ -248,6 +298,7 @@ public class ColorInputScreen extends AbstractInputScreen {
     private void writeField() {
         lastWritten = GraphColors.format(currentRgb());
         box(0).setValue(lastWritten);
+        if (onLive != null) onLive.accept(lastWritten);
     }
 
     /**
@@ -260,8 +311,10 @@ public class ColorInputScreen extends AbstractInputScreen {
         if (value.equals(lastWritten)) return;
         lastWritten = value;
         if (!GraphColors.isValid(value)) return;
-        setHsvFromRgb(GraphColors.parse(value, 0));
+        int typed = GraphColors.parse(value, 0);
+        setHsvFromRgb(typed);
         beginPreviewFade();
+        if (onLive != null) onLive.accept(GraphColors.format(typed));
     }
 
     /**

@@ -20,6 +20,7 @@ import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -191,10 +192,14 @@ public record StageCardContent(Component title, String stageId, boolean individu
                 SectionKind.ITEMS, List.of(
                 sampleItem(Items.IRON_INGOT, 8, true), sampleItem(Items.FURNACE, 1, true),
                 sampleItem(Items.COAL, 16, false), sampleItem(Items.IRON_PICKAXE, 1, false)), true));
+        // Plain text entries: the only kind that wears the state marker whatever the other two look like.
+        blocks.add(new Section(Component.translatable("editor.historystages.graph.section.kills"),
+                SectionKind.OTHER, List.of(new Entry(EntityType.ZOMBIE.getDescription(), null, false, null,
+                false, "3/10", ItemStack.EMPTY, 1)), true));
         blocks.add(new Section(Component.translatable("editor.historystages.graph.section.unlocks"),
                 SectionKind.STAGES, List.of(
                 sampleStage("editor.historystages.look.sample.stage_c", NodeState.LOCKED, null),
-                sampleStage("editor.historystages.look.sample.stage_d", NodeState.LOCKED, null)), false));
+                sampleStage("editor.historystages.look.sample.stage_d", NodeState.BLOCKED, null)), false));
         return new StageCardContent(Component.translatable("editor.historystages.look.sample.title"),
                 "iron_age", false, NodeState.REACHABLE, new ItemStack(Items.IRON_INGOT),
                 "minecraft:iron_golem", Component.translatable("editor.historystages.look.sample.subtitle"),

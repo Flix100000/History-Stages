@@ -1,12 +1,14 @@
 package net.bananemdnsa.historystages.client.editor;
 
 import net.bananemdnsa.historystages.client.editor.graph.EdgePaths;
-import net.bananemdnsa.historystages.client.editor.graph.EdgeSettings;
-import net.bananemdnsa.historystages.client.editor.graph.LookPreview;
+import net.bananemdnsa.historystages.client.editor.graph.PreviewPane;
+import net.bananemdnsa.historystages.client.editor.graph.ViewScene;
 import net.bananemdnsa.historystages.client.editor.widget.StyledButton;
+import net.bananemdnsa.historystages.data.graph.ResolvedCanvasBackground;
 import net.bananemdnsa.historystages.data.graph.look.Look;
 import net.bananemdnsa.historystages.data.graph.look.LookKeys;
 import net.bananemdnsa.historystages.data.graph.look.LookResolver;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -14,7 +16,6 @@ import net.minecraft.network.chat.Component;
 /** The graph view players see: canvas, lines, names, title bar, buttons, sidebar and legend. */
 public class ViewLookScreen extends LookEditorScreen {
 
-    private final LookPreview preview = new LookPreview();
     private StyledButton nodeStyles;
 
     public ViewLookScreen(ConfigEditorScreen parent) {
@@ -44,10 +45,16 @@ public class ViewLookScreen extends LookEditorScreen {
     protected boolean applies(String leaf) {
         LookResolver.Resolved look = look();
         String background = value("canvas.background");
+        boolean legend = "true".equals(value("general.showLegend"));
         return switch (leaf) {
-            case "canvas.backgroundColor" -> "SOLID".equals(background);
+            case "canvas.backgroundColor" -> ResolvedCanvasBackground
+                    .resolve(background, value("canvas.backgroundTexture"), null, null).colorShows();
             case "canvas.backgroundTexture" -> "TEXTURE".equals(background) || "IMAGE".equals(background);
-            case "canvas.backgroundFit" -> "IMAGE".equals(background);
+            // Without a picture there is nothing to fit.
+            case "canvas.backgroundFit" -> "IMAGE".equals(background)
+                    && !ResolvedCanvasBackground.DEFAULT_TEXTURE.equals(value("canvas.backgroundTexture").trim())
+                    && !value("canvas.backgroundTexture").isBlank();
+            case "canvas.pulseReachable" -> "true".equals(value("canvas.animations"));
             case "canvas.backgroundTileSize" -> "TEXTURE".equals(background);
             case "canvas.gridSize", "gridColor" -> "GRID".equals(background)
                     || ("IMAGE".equals(background) && "true".equals(value("canvas.imageGrid")));
@@ -56,25 +63,18 @@ public class ViewLookScreen extends LookEditorScreen {
             case "tooltipBox" -> look.view().tooltipContent() != Look.TooltipContent.OFF;
             case "bundleLength" -> look.view().bundleLines() != Look.Bundling.OFF;
             case "edges.colorMet", "edges.colorNext", "edges.colorOpen" -> look.view().lineColors() == Look.LineColors.STATE;
+            // The other two kinds bring their own face.
+            case "buttonColor" -> look.view().buttonKind() == Look.ButtonKind.BAR;
             case "minimapCorner", "minimapSize" -> look.view().minimap();
-            case "borderKind", "borderColor", "corners", "shadow" -> look.view().legendBox() == Look.LegendBox.BOX;
+            // Side and width are the players' sidebar only; the rest styles the editor's as well.
+            case "sidebarSide", "sidebarWidth" -> "true".equals(value("general.showSidebar"));
+            case "general.legendOpen", "legendPos", "legendSize" -> legend;
+            // The minimap wears the legend's box.
+            case "legendBox" -> legend || look.view().minimap();
+            case "borderKind", "borderColor", "corners", "shadow" ->
+                    look.view().legendBox() == Look.LegendBox.BOX && (legend || look.view().minimap());
             default -> true;
         };
-    }
-
-    /** The lines tab in four parts, the way a pack author thinks about a line. */
-    private static final java.util.List<java.util.List<String>> LINE_SECTIONS = java.util.List.of(
-            java.util.List.of("editor.historystages.look.section.form", "edges.routing", "edges.width", "edges.arrowheads"),
-            java.util.List.of("editor.historystages.look.section.color", "lineColors",
-                    "edges.colorMet", "edges.colorNext", "edges.colorOpen"),
-            java.util.List.of("editor.historystages.look.section.stroke", "edges.styleMet", "edges.styleOpen",
-                    "edges.orGroupStyle"),
-            java.util.List.of("editor.historystages.look.section.behaviour", "hoverLines", "bundleLines", "bundleLength",
-                    "stubLength", "lineShadow"));
-
-    @Override
-    protected java.util.List<java.util.List<String>> sections(String tab) {
-        return "lines".equals(tab) ? LINE_SECTIONS : null;
     }
 
     @Override
@@ -87,20 +87,16 @@ public class ViewLookScreen extends LookEditorScreen {
 
     @Override
     protected boolean tiles(String leaf) {
-        return "edges.routing".equals(leaf);
-    }
-
-    @Override
-    protected boolean segmented(String leaf) {
-        return switch (leaf) {
-            case "lineColors", "bundleLines", "hoverLines", "edges.styleMet", "edges.styleOpen", "edges.orGroupStyle" -> true;
-            default -> false;
-        };
+        return "edges.routing".equals(leaf) || super.tiles(leaf);
     }
 
     /** A small drawing of each routing: one line in, two out, the way the map draws them. */
     @Override
     protected void drawTileIcon(GuiGraphics g, String leaf, String constant, int x, int y, int w, int h, int color) {
+        if (!"edges.routing".equals(leaf)) {
+            super.drawTileIcon(g, leaf, constant, x, y, w, h, color);
+            return;
+        }
         net.bananemdnsa.historystages.GraphConfig.EdgeRouting routing;
         try {
             routing = net.bananemdnsa.historystages.GraphConfig.EdgeRouting.valueOf(constant);
@@ -140,15 +136,17 @@ public class ViewLookScreen extends LookEditorScreen {
     }
 
     @Override
-    protected void renderPreview(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY, float partialTick) {
-        LookResolver.Resolved look = look();
-        if ("lines".equals(currentTab())) {
-            // The lines get the whole panel and the values being edited, saved or not.
-            preview.renderLines(g, this.font, look.view(), EdgeSettings.from(this::value), x, y, w, h,
-                    mouseX, mouseY, partialTick);
-            return;
-        }
-        preview.renderView(g, this.font, look.view(), look.base(), graphTitle(), x, y, w, h,
-                mouseX, mouseY, partialTick);
+    protected PreviewPane.Scene previewScene() {
+        ViewScene view = new ViewScene();
+        return new ViewPreview(view, null) {
+            @Override
+            public void render(GuiGraphics g, Font font, boolean saved, int x, int y, int w, int h,
+                               int mouseX, int mouseY, float partialTick) {
+                PreviewValues v = values(saved);
+                view.render(g, font, new ViewScene.Input(v.look().view(), v.look().base(), graphTitle(v), v::value,
+                                v.styles(), "lines".equals(currentTab()), "sidebar".equals(currentTab())),
+                        x, y, w, h, mouseX, mouseY, partialTick);
+            }
+        };
     }
 }

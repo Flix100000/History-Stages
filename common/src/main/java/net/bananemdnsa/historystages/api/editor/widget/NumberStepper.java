@@ -58,6 +58,7 @@ public class NumberStepper {
 
     /** Typed digits while the readout is being edited; null when it is not. */
     private String buffer = null;
+    private boolean typedZero;
     /** Value to fall back to when the edit is cancelled or committed empty. */
     private int valueBeforeEdit;
 
@@ -80,6 +81,15 @@ public class NumberStepper {
     public void setValue(int newValue) {
         this.value = clamp(newValue);
         this.buffer = null;
+    }
+
+    /**
+     * Lets a plain 0 be typed. Off by default, where a leading zero is ignored; a range that
+     * includes 0 as a meaningful value wants it on.
+     */
+    public NumberStepper allowTypedZero() {
+        this.typedZero = true;
+        return this;
     }
 
     /** True while the readout has keyboard focus, so the owner can leave ESC and typing alone. */
@@ -186,6 +196,10 @@ public class NumberStepper {
             return true;
         }
         if (c < '0' || c > '9') return false;
+        if (typedZero && (buffer.isEmpty() || buffer.equals("0"))) {
+            buffer = String.valueOf(c);
+            return true;
+        }
         // Capped at the digits the range can use, so the field cannot hold a number it would only
         // clamp away on commit.
         int digits = buffer.startsWith("-") ? String.valueOf(min).length() : String.valueOf(max).length();

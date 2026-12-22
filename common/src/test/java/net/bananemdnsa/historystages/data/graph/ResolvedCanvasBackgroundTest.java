@@ -68,4 +68,15 @@ class ResolvedCanvasBackgroundTest {
                 "mypack:textures/gui/backdrop.png", "#000000", null);
         assertEquals("mypack:textures/gui/backdrop.png", own.picture());
     }
+
+    @Test
+    void theColourShowsUnderTheGridAndWhereNoTextureCoversIt() {
+        String tex = "minecraft:textures/block/stone.png";
+        assertTrue(ResolvedCanvasBackground.resolve("GRID", tex, null, null).colorShows());
+        assertTrue(ResolvedCanvasBackground.resolve("SOLID", tex, null, null).colorShows());
+        assertFalse(ResolvedCanvasBackground.resolve("TEXTURE", tex, null, null).colorShows());
+        assertTrue(ResolvedCanvasBackground.resolve("TEXTURE", "", null, null).colorShows());
+        assertFalse(ResolvedCanvasBackground.resolve("IMAGE", tex, null, null).colorShows());
+        assertTrue(ResolvedCanvasBackground.resolve("IMAGE", ResolvedCanvasBackground.DEFAULT_TEXTURE, null, null).colorShows());
+    }
 }

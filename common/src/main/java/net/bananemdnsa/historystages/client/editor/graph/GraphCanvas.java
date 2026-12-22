@@ -124,9 +124,67 @@ public final class GraphCanvas {
         minimap.toggle(renderer.viewLook());
     }
 
-    /** No minimap on this canvas, whatever the look says. */
-    public void hideMinimap() {
-        minimap.hide();
+    /** Keeps the minimap off this canvas, whatever the look says; false lets the look decide again. */
+    public void setMinimapHidden(boolean hidden) {
+        minimap.setHidden(hidden);
+    }
+
+    /** See {@link GraphMinimap#setScaled}. */
+    public void setMinimapScaled(boolean scaled) {
+        minimap.setScaled(scaled);
+    }
+
+    /** The minimap as last drawn ({x, y, w, h}), or null while there is none. */
+    public int[] minimapBox() {
+        return minimap.lastBox();
+    }
+
+    // --- For a look editor's preview --------------------------------------------------------
+
+    /** Draws with these canvas settings instead of the config's; null goes back to the config. */
+    public void setSettings(CanvasSettings settings) {
+        renderer.setSettings(settings);
+    }
+
+    /** Null goes back to the saved styles. */
+    public void setStyleSource(GraphStyleSource source) {
+        renderer.setStyleSource(source);
+    }
+
+    public void setDecorHidden(boolean hidden) {
+        renderer.setDecorHidden(hidden);
+    }
+
+    public void pan(double dx, double dy) {
+        camera.pan(dx, dy, model);
+    }
+
+    /** The end of a pan: the map settles on whole pixels. */
+    public void settle() {
+        camera.snapCameraToPixel();
+    }
+
+    /** See {@link GraphCamera#view}. */
+    public float[] view() {
+        return camera.view();
+    }
+
+    public void setView(float[] view) {
+        camera.setView(view);
+    }
+
+    public void forceZoom(float zoom) {
+        camera.forceZoom(zoom);
+    }
+
+    public boolean overLine(double mx, double my) {
+        return renderer.overLine(mx, my, 4);
+    }
+
+    /** The stage's caption on screen ({x, y, w, h}), or null while it has none. */
+    public int[] captionBox(String key, Font font) {
+        StageGraphModel.Node node = model == null ? null : model.nodes().get(key);
+        return node == null ? null : renderer.captionBox(node, font);
     }
 
     /** Draws the lines with these settings instead of the config's; null goes back to the config. */

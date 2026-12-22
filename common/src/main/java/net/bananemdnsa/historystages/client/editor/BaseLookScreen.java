@@ -1,8 +1,11 @@
 package net.bananemdnsa.historystages.client.editor;
 
 import net.bananemdnsa.historystages.client.editor.graph.LookPreview;
+import net.bananemdnsa.historystages.client.editor.graph.PreviewPane;
+import net.bananemdnsa.historystages.client.editor.graph.ViewScene;
+import net.bananemdnsa.historystages.data.graph.look.Look;
 import net.bananemdnsa.historystages.data.graph.look.LookKeys;
-import net.bananemdnsa.historystages.data.graph.look.LookResolver;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 
@@ -12,7 +15,11 @@ import net.minecraft.client.gui.screens.Screen;
  */
 public class BaseLookScreen extends LookEditorScreen {
 
-    private final LookPreview preview = new LookPreview();
+    private static final int MARGIN = 6;
+    /** Leaves a strip of the map in view between the sidebar and the window. */
+    private static final float CARD_SHARE = 0.45f;
+
+    private final LookPreview card = new LookPreview();
 
     public BaseLookScreen(ConfigEditorScreen parent) {
         this(parent, parent);
@@ -23,16 +30,33 @@ public class BaseLookScreen extends LookEditorScreen {
     }
 
     @Override
-    protected void renderPreview(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY, float partialTick) {
-        LookResolver.Resolved look = look();
-        int split = h / 2;
-        preview.renderView(g, this.font, look.view(), look.base(), graphTitle(), x, y, w, split - 2,
-                mouseX, mouseY, partialTick);
-        preview.renderCard(g, this.font, look.window(), x, y + split + 2, w, h - split - 2, mouseX, mouseY);
+    protected PreviewPane.Scene previewScene() {
+        ViewScene view = new ViewScene();
+        return new ViewPreview(view, card) {
+            @Override
+            public void render(GuiGraphics g, Font font, boolean saved, int x, int y, int w, int h,
+                               int mouseX, int mouseY, float partialTick) {
+                PreviewValues v = values(saved);
+                boolean over = card.contains(mouseX, mouseY);
+                view.render(g, font, new ViewScene.Input(v.look().view(), v.look().base(), graphTitle(v), v::value,
+                        v.styles(), false, false), x, y, w, h, over ? -1 : mouseX, over ? -1 : mouseY, partialTick);
+
+                // On the side away from the sidebar, so both can be compared.
+                int[] map = view.mapRect();
+                int cardW = Math.min(map[2] - MARGIN * 2, Math.round(w * CARD_SHARE));
+                boolean left = v.look().view().sidebarSide() == Look.Side.RIGHT;
+                g.enableScissor(x, y, x + w, y + h);
+                PreviewPane.forgetDepth(g);
+                card.renderCard(g, font, v.look().window(), v.styles(), !"false".equals(v.value("canvas.animations")),
+                        left ? map[0] + MARGIN : map[0] + map[2] - MARGIN - cardW, map[1] + MARGIN,
+                        cardW, map[3] - MARGIN * 2, mouseX, mouseY);
+                g.disableScissor();
+            }
+        };
     }
 
     @Override
     protected String previewHoveredName() {
-        return preview.hoveredName();
+        return card.hoveredName();
     }
 }
