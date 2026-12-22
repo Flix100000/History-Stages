@@ -6,10 +6,12 @@ import net.bananemdnsa.historystages.client.editor.anim.Fade;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
 import net.bananemdnsa.historystages.client.editor.dialog.ColorInputScreen;
 import net.bananemdnsa.historystages.client.editor.graph.NodeShapes;
+import net.bananemdnsa.historystages.client.editor.graph.StyleLevels;
 import net.bananemdnsa.historystages.client.editor.widget.EditorTooltip;
 import net.bananemdnsa.historystages.client.editor.widget.StyledButton;
 import net.bananemdnsa.historystages.client.editor.widget.dropdown.EnumDropdown;
 import net.bananemdnsa.historystages.client.editor.widget.list.ConfigRowList;
+import net.bananemdnsa.historystages.client.editor.widget.list.RowFlash;
 import net.bananemdnsa.historystages.data.graph.GraphColors;
 import net.bananemdnsa.historystages.data.graph.ResolvedStyle;
 import net.minecraft.client.Minecraft;
@@ -45,20 +47,22 @@ public class GraphStyleScreen extends Screen {
 
     private static final int SWITCH_H = 16;
     private static final int SWITCH_GAP = 2;
-    private static final int COLLECTION_Y = 28;
-    private static final int STATE_Y = COLLECTION_Y + SWITCH_H + 4;
-    private static final int ROWS_TOP = STATE_Y + SWITCH_H + 8;
     /** Space kept clear at the bottom for the Back button. */
     private static final int BUTTON_BAND = 40;
     /** Widest the two switch bars get; they shrink with a narrow window rather than overflow. */
     private static final int SWITCH_BAR_MAX_W = 300;
 
+    /** Owns the rows and saves them; not necessarily the screen this one goes back to. */
     private final ConfigEditorScreen parent;
+    private final Screen returnTo;
+    /** The stage or preset this was reached from through the level bar, or null for no bar. */
+    private final StyleLevels.Trail trail;
+    private final StyleLevelBar levelBar = new StyleLevelBar();
     private final Map<String, List<ConfigEditorScreen.ConfigEntry>> blocks;
     private final ConfigRowList rows = new ConfigRowList();
 
     private String collection = COLLECTIONS.get(0);
-    private String state = STATES.get(0);
+    private String state;
 
     private final Map<String, Anim> switchHover = new HashMap<>();
     private final EditorTooltip tooltip = new EditorTooltip();
@@ -75,13 +79,57 @@ public class GraphStyleScreen extends Screen {
     private final Anim scrollThumbHover = new Anim();
     private boolean draggingScrollbar;
 
+    /** The setting {@link #focus} asked for, until the first layout can scroll to it. */
+    private String focusLeaf;
+    private final RowFlash flash = new RowFlash();
+
     /** Switch geometry, filled in {@link #init} and read by both render and click paths. */
     private final Map<String, int[]> switchRects = new HashMap<>();
 
     public GraphStyleScreen(ConfigEditorScreen parent) {
-        super(Component.translatable("editor.historystages.config.graph.style"));
+        this(parent, parent);
+    }
+
+    public GraphStyleScreen(ConfigEditorScreen parent, Screen returnTo) {
+        this(parent, returnTo, null, STATES.get(0));
+    }
+
+    GraphStyleScreen(ConfigEditorScreen parent, Screen returnTo, StyleLevels.Trail trail, String state) {
+        super(Component.translatable("editor.historystages.graph.style.title_all"));
         this.parent = parent;
+        this.returnTo = returnTo;
+        this.trail = trail;
+        this.state = state;
+        if (trail != null && trail.individual()) this.collection = "individual";
         this.blocks = parent.styleEntries();
+    }
+
+    /** Opens scrolled to this setting, lit up for a moment. */
+    void focus(String leaf) {
+        focusLeaf = leaf;
+    }
+
+    private void scrollToFocus() {
+        ConfigEditorScreen.ConfigEntry target = focusLeaf == null ? null : entry(focusLeaf);
+        focusLeaf = null;
+        if (target == null) return;
+        int middle = current().indexOf(target) * ConfigRowList.ENTRY_HEIGHT
+                - (rowsBottom - rowsTop() - ConfigRowList.ENTRY_HEIGHT) / 2;
+        scrollOffset = Math.max(0, Math.min(maxScroll, middle));
+        smoothScroll.set((float) scrollOffset);
+        flash.start(target.key);
+    }
+
+    private int collectionY() {
+        return trail == null ? 28 : StyleLevelBar.Y + StyleLevelBar.HEIGHT + 4;
+    }
+
+    private int stateY() {
+        return collectionY() + SWITCH_H + 4;
+    }
+
+    private int rowsTop() {
+        return stateY() + SWITCH_H + 8;
     }
 
     private List<ConfigEditorScreen.ConfigEntry> current() {
@@ -113,11 +161,12 @@ public class GraphStyleScreen extends Screen {
     @Override
     protected void init() {
         switchRects.clear();
-        layoutSwitches(COLLECTIONS, "c:", COLLECTION_Y);
-        layoutSwitches(STATES, "s:", STATE_Y);
+        layoutSwitches(COLLECTIONS, "c:", collectionY());
+        layoutSwitches(STATES, "s:", stateY());
 
         rowsBottom = this.height - BUTTON_BAND;
         updateMaxScroll();
+        scrollToFocus();
 
         this.addRenderableWidget(StyledButton.of(
                 Component.translatable("editor.historystages.back"),
@@ -132,7 +181,7 @@ public class GraphStyleScreen extends Screen {
 
     private void updateMaxScroll() {
         int contentHeight = current().size() * ConfigRowList.ENTRY_HEIGHT;
-        maxScroll = Math.max(0, contentHeight - (rowsBottom - ROWS_TOP));
+        maxScroll = Math.max(0, contentHeight - (rowsBottom - rowsTop()));
         scrollOffset = Math.min(scrollOffset, maxScroll);
     }
 
@@ -163,16 +212,20 @@ public class GraphStyleScreen extends Screen {
         g.fill(0, 0, this.width, this.height, 0xE0101010);
         g.drawCenteredString(this.font, this.title, this.width / 2, 10, 0xFFFFFF);
 
+        if (trail != null) {
+            levelBar.render(g, this.font, trail, StyleLevels.Level.ALL, 0, this.width, mouseX, mouseY);
+        }
         renderSwitches(g, COLLECTIONS, "c:", mouseX, mouseY);
         renderSwitches(g, STATES, "s:", mouseX, mouseY);
 
         String hoveredDesc = null;
-        g.enableScissor(contentLeft() - 6, ROWS_TOP, contentRight() + 6, rowsBottom);
+        g.enableScissor(contentLeft() - 6, rowsTop(), contentRight() + 6, rowsBottom);
         int y = rowTop(0);
         for (ConfigEditorScreen.ConfigEntry entry : current()) {
+            flash.render(g, entry.key, contentLeft(), y, contentRight(), y + ConfigRowList.ENTRY_HEIGHT);
             rows.renderRow(g, entry, contentLeft(), y, contentRight(), mouseX, mouseY);
             if (mouseX >= contentLeft() && mouseX <= contentRight()
-                    && mouseY >= Math.max(y, ROWS_TOP)
+                    && mouseY >= Math.max(y, rowsTop())
                     && mouseY < Math.min(y + ConfigRowList.ENTRY_HEIGHT, rowsBottom)) {
                 hoveredDesc = entry.descKey;
             }
@@ -181,22 +234,22 @@ public class GraphStyleScreen extends Screen {
         g.disableScissor();
 
         if (maxScroll > 0) {
-            int barH = Math.max(20, (rowsBottom - ROWS_TOP) * (rowsBottom - ROWS_TOP)
-                    / (maxScroll + rowsBottom - ROWS_TOP));
-            int barY = ROWS_TOP + Math.round(smoothScroll.value() / maxScroll
-                    * (rowsBottom - ROWS_TOP - barH));
+            int barH = Math.max(20, (rowsBottom - rowsTop()) * (rowsBottom - rowsTop())
+                    / (maxScroll + rowsBottom - rowsTop()));
+            int barY = rowsTop() + Math.round(smoothScroll.value() / maxScroll
+                    * (rowsBottom - rowsTop() - barH));
             boolean barHovered = mouseX >= scrollbarX() - 1 && mouseX <= scrollbarX() + 4
-                    && mouseY >= ROWS_TOP && mouseY <= rowsBottom;
+                    && mouseY >= rowsTop() && mouseY <= rowsBottom;
             float bh = Ease.outCubic(scrollThumbHover.ramp(barHovered || draggingScrollbar,
                     Timing.HOVER_IN_MS, Timing.HOVER_OUT_MS));
-            g.fill(scrollbarX(), ROWS_TOP, scrollbarX() + 3, rowsBottom, 0x20FFFFFF);
+            g.fill(scrollbarX(), rowsTop(), scrollbarX() + 3, rowsBottom, 0x20FFFFFF);
             g.fill(scrollbarX(), barY, scrollbarX() + 3, barY + barH,
                     Fade.mix(0x80FFFFFF, 0xFFFFCC00, bh));
         }
 
         // The panel spans the same band as the rows, so both grow and shrink with the window
         // together instead of one of them keeping a size the other no longer has.
-        renderPreview(g, contentRight() + 30, ROWS_TOP, rowsBottom - ROWS_TOP);
+        renderPreview(g, contentRight() + 30, rowsTop(), rowsBottom - rowsTop());
 
         // Unsaved-changes marker, the same one the config editor shows — the Save button here
         // would otherwise give no clue whether there is anything left to save.
@@ -220,16 +273,23 @@ public class GraphStyleScreen extends Screen {
             if (openDropdown.isExpanded()) hoveredDesc = null;
         }
 
-        boolean hasText = hoveredDesc != null
-                && net.minecraft.client.resources.language.I18n.exists(hoveredDesc);
-        tooltip.render(g, this.font, hasText ? hoveredDesc : null,
-                hasText ? Component.translatable(hoveredDesc).getString() : null,
-                mouseX, mouseY, this.width, this.height);
+        String tipKey = null;
+        String tipText = null;
+        StyleLevels.Level level = trail == null || openDropdown != null && openDropdown.isExpanded()
+                ? null : levelBar.at(mouseX, mouseY);
+        if (level != null) {
+            tipKey = "level:" + level;
+            tipText = StyleLevelBar.tooltip(level, trail);
+        } else if (hoveredDesc != null && net.minecraft.client.resources.language.I18n.exists(hoveredDesc)) {
+            tipKey = hoveredDesc;
+            tipText = Component.translatable(hoveredDesc).getString();
+        }
+        tooltip.render(g, this.font, tipKey, tipText, mouseX, mouseY, this.width, this.height);
     }
 
     /** Screen y of the row at {@code index}, with the current scroll applied. */
     private int rowTop(int index) {
-        return ROWS_TOP - Math.round(smoothScroll.value()) + index * ConfigRowList.ENTRY_HEIGHT;
+        return rowsTop() - Math.round(smoothScroll.value()) + index * ConfigRowList.ENTRY_HEIGHT;
     }
 
     private int contentLeft() {
@@ -242,8 +302,8 @@ public class GraphStyleScreen extends Screen {
     }
 
     private void updateScrollFromMouse(double mouseY) {
-        int track = rowsBottom - ROWS_TOP;
-        float ratio = (float) Math.max(0, Math.min(1, (mouseY - ROWS_TOP) / (double) track));
+        int track = rowsBottom - rowsTop();
+        float ratio = (float) Math.max(0, Math.min(1, (mouseY - rowsTop()) / (double) track));
         scrollOffset = Math.max(0, Math.min(maxScroll, Math.round(ratio * maxScroll)));
         // Snapped, not eased: while the thumb is held the list must track the cursor exactly,
         // or the thumb drifts away from the pointer.
@@ -346,6 +406,16 @@ public class GraphStyleScreen extends Screen {
             if (wasExpanded) return true;
         }
 
+        StyleLevels.Level level = trail == null || button != 0 ? null : levelBar.at(mouseX, mouseY);
+        if (level != null) {
+            if (level != StyleLevels.Level.ALL && StyleLevelBar.clickable(level, trail)) {
+                Minecraft.getInstance().getSoundManager()
+                        .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                parent.leaveSubEditor(this, () -> StyleLevelBar.open(level, trail, state, returnTo));
+            }
+            return true;
+        }
+
         for (Map.Entry<String, int[]> e : switchRects.entrySet()) {
             int[] r = e.getValue();
             if (mouseX < r[0] || mouseX >= r[0] + r[2]
@@ -367,14 +437,14 @@ public class GraphStyleScreen extends Screen {
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
 
         if (maxScroll > 0 && mouseX >= scrollbarX() - 1 && mouseX <= scrollbarX() + 4
-                && mouseY >= ROWS_TOP && mouseY <= rowsBottom) {
+                && mouseY >= rowsTop() && mouseY <= rowsBottom) {
             draggingScrollbar = true;
             updateScrollFromMouse(mouseY);
             return true;
         }
 
         // Outside the row band the rows are not drawn, so they must not be clickable either.
-        if (mouseY < ROWS_TOP || mouseY >= rowsBottom) return false;
+        if (mouseY < rowsTop() || mouseY >= rowsBottom) return false;
 
         int y = rowTop(0);
         for (ConfigEditorScreen.ConfigEntry entry : current()) {
@@ -449,7 +519,7 @@ public class GraphStyleScreen extends Screen {
     @Override
     public void onClose() {
         openDropdown = null;
-        this.minecraft.setScreen(parent);
+        parent.leaveSubEditor(this, returnTo);
     }
 
     @Override

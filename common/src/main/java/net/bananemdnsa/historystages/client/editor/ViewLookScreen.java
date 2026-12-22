@@ -8,6 +8,7 @@ import net.bananemdnsa.historystages.data.graph.look.Look;
 import net.bananemdnsa.historystages.data.graph.look.LookKeys;
 import net.bananemdnsa.historystages.data.graph.look.LookResolver;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /** The graph view players see: canvas, lines, names, title bar, buttons, sidebar and legend. */
@@ -17,7 +18,11 @@ public class ViewLookScreen extends LookEditorScreen {
     private StyledButton nodeStyles;
 
     public ViewLookScreen(ConfigEditorScreen parent) {
-        super(parent, LookKeys.Editor.VIEW);
+        this(parent, parent);
+    }
+
+    public ViewLookScreen(ConfigEditorScreen parent, Screen returnTo) {
+        super(parent, returnTo, LookKeys.Editor.VIEW);
     }
 
     @Override
@@ -26,7 +31,7 @@ public class ViewLookScreen extends LookEditorScreen {
         // Same parent, so the node style editor's Save still covers everything.
         nodeStyles = this.addRenderableWidget(StyledButton.of(
                 Component.translatable("editor.historystages.look.node_styles"),
-                btn -> this.minecraft.setScreen(new GraphStyleScreen(parent)), right - w, y, w, 18));
+                btn -> this.minecraft.setScreen(new GraphStyleScreen(parent, this)), right - w, y, w, 18));
     }
 
     @Override

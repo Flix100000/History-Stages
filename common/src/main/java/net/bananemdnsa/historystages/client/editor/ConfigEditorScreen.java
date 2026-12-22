@@ -1,5 +1,7 @@
 package net.bananemdnsa.historystages.client.editor;
 
+import net.bananemdnsa.historystages.data.graph.look.Look;
+import net.bananemdnsa.historystages.api.editor.widget.SearchBar;
 import net.bananemdnsa.historystages.platform.Services;
 import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
@@ -87,7 +89,10 @@ public class ConfigEditorScreen extends Screen {
 
     private final Screen parent;
 
-    // Tab state: 0 = Client, 1 = Common
+    /** Built by {@link #detached}: never shown, only holds the values of an editor opened elsewhere. */
+    private boolean detached;
+
+    // Tab state: 0 = Client, 1 = Common, 2 = Graph
     private int activeTab = 1;
 
     // Scrolling
@@ -145,6 +150,13 @@ public class ConfigEditorScreen extends Screen {
      */
     private final Map<LookKeys.Editor, List<ConfigEntry>> lookEntries = new EnumMap<>(LookKeys.Editor.class);
 
+    /** Lives as long as the screen, so the query is still there after a visit to a sub-editor. */
+    private final SearchBar searchBar = new SearchBar("").setLightStyle(true).onChange(text -> onSearchChanged());
+    /** What the query found, laid out as ordinary sections; empty while nothing is searched. */
+    private List<ConfigSection> hitSections = List.of();
+    private int[] hitsPerTab = new int[0];
+    private String lastQuery = "";
+
     /** Hover tooltip, including its own appear-delay bookkeeping. */
     private final EditorTooltip tooltip = new EditorTooltip();
 
@@ -169,14 +181,60 @@ public class ConfigEditorScreen extends Screen {
     private int tabY;
 
     // Layout constants
-    private static final int HEADER_HEIGHT = 50;
+    private static final int HEADER_HEIGHT = 72;
+    private static final int SEARCH_Y = 25;
     private static final int TAB_HEIGHT = 16;
     private static final int TAB_PAD = 8;
     private static final float SMALL_SCALE = 0.85f;
+    private static final int GRAPH_TAB = 2;
+    private static final String PLACE_SEPARATOR = " › ";
 
     public ConfigEditorScreen(Screen parent) {
         super(Component.translatable("editor.historystages.config_title"));
         this.parent = parent;
+        searchBar.setFocused(false);
+    }
+
+    /** The config editor opened on its Graph tab. */
+    static ConfigEditorScreen onGraphTab(Screen parent) {
+        ConfigEditorScreen screen = new ConfigEditorScreen(parent);
+        screen.activeTab = 2;
+        return screen;
+    }
+
+    /**
+     * An editor nobody sees, for opening a look or node style editor straight from the stage graph.
+     * Those edit this class's rows and save through it, so they need one even without the config
+     * screen on the way there.
+     */
+    static ConfigEditorScreen detached(Screen parent) {
+        ConfigEditorScreen screen = new ConfigEditorScreen(parent);
+        screen.detached = true;
+        screen.buildEntries();
+        return screen;
+    }
+
+    /**
+     * Leaves a sub-editor of this screen. Behind the visible config editor unsaved values live on
+     * there, so nothing is asked. A detached one is gone afterwards, and its edits with it.
+     */
+    void leaveSubEditor(Screen from, Screen returnTo) {
+        // Another sub-editor works on the same rows, so going back to it loses nothing either.
+        if (returnTo instanceof LookEditorScreen) Minecraft.getInstance().setScreen(returnTo);
+        else leaveSubEditor(from, () -> returnTo);
+    }
+
+    /** {@code next} is only asked for once leaving is settled, so it reads the data as of then. */
+    void leaveSubEditor(Screen from, java.util.function.Supplier<Screen> next) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!detached || !hasChanges()) {
+            mc.setScreen(next.get());
+            return;
+        }
+        mc.setScreen(new ConfirmDialog(from,
+                Component.translatable("editor.historystages.unsaved_warning_title"),
+                Component.translatable("editor.historystages.unsaved_warning"),
+                () -> mc.setScreen(next.get())));
     }
 
     /** Set once a session, so a resize or a second visit to the screen does not repeat the notice. */
@@ -199,14 +257,20 @@ public class ConfigEditorScreen extends Screen {
                         LegacyConfigMigration.carriedCount()));
     }
 
-    @Override
-    protected void init() {
+    /** Builds the rows and makes this the editor that follows incoming config syncs. */
+    private void buildEntries() {
         // Build once per instance, not once per init(): init() also runs on every window resize,
         // and rebuilding there would throw away whatever the admin has typed but not saved yet.
         // Staying stale is instead handled by onGameplayConfigSynced().
         if (visualSections == null) buildConfigEntries();
         if (graphSections == null) buildGraphEntries();
         if (addonSections == null) buildAddonConfigEntries();
+        active = new java.lang.ref.WeakReference<>(this);
+    }
+
+    @Override
+    protected void init() {
+        buildEntries();
 
         showMigrationNoticeOnce();
 
@@ -225,10 +289,8 @@ public class ConfigEditorScreen extends Screen {
         // but the guard is cheap) falls back to Common rather than rendering nothing.
         if (activeTab >= tabKeys.length) activeTab = 1;
 
-        active = new java.lang.ref.WeakReference<>(this);
-
         // Compute tab positions
-        tabY = 30;
+        tabY = 52;
         tabX = new int[tabKeys.length];
         tabW = new int[tabKeys.length];
         // 100px per tab is what the three built-in tabs have always split 300px three ways;
@@ -243,6 +305,12 @@ public class ConfigEditorScreen extends Screen {
             tabW[i] = tabWidthEach;
             x += tabWidthEach + gap;
         }
+
+        searchBar.setPlaceholder(Component.translatable("editor.historystages.config.search.placeholder").getString());
+        int searchW = Math.min(tabTotalWidth, this.width - 20);
+        searchBar.setPosition(this.width / 2 - searchW / 2, SEARCH_Y, searchW);
+        // Again on every init: the names being searched change with the language.
+        findHits();
 
         // Back button
         this.addRenderableWidget(StyledButton.of(
@@ -270,6 +338,116 @@ public class ConfigEditorScreen extends Screen {
                 }, this.width - 70, this.height - 30, 60, 20));
 
         updateMaxScroll();
+    }
+
+    private boolean searching() {
+        return ConfigSearch.isSearch(searchBar.getText());
+    }
+
+    private void onSearchChanged() {
+        // A space typed or an empty field cleared finds the same rows, so the list stays put.
+        String query = searchBar.getText().trim();
+        if (query.equals(lastQuery)) return;
+        lastQuery = query;
+        // Its row may be gone from the list or somewhere else in it.
+        closeDropdown();
+        findHits();
+        scrollOffset = 0;
+        smoothScroll.set(0.0f);
+        updateMaxScroll();
+    }
+
+    private void findHits() {
+        configRows.setMarkedText(searchBar.getText());
+        hitSections = List.of();
+        hitsPerTab = new int[tabKeys.length];
+        if (!searching()) return;
+
+        Map<ConfigSearch.Row, ConfigEntry> entries = new HashMap<>();
+        Map<ConfigSearch.Row, String> titles = new HashMap<>();
+        List<ConfigSearch.Row> rows = new ArrayList<>();
+        for (int tab = 0; tab < tabKeys.length; tab++) {
+            String tabName = Component.translatable(tabKeys[tab]).getString();
+            for (ConfigSection section : sectionsOf(tab)) {
+                for (ConfigEntry entry : section.entries) {
+                    addSearchRow(rows, entries, titles, tab, tabName, List.of(section.title()), entry,
+                            entry.path != null ? entry.path : entry.key, null);
+                }
+            }
+            if (tab == GRAPH_TAB) addSubEditorRows(rows, entries, titles, tabName);
+        }
+
+        List<ConfigSearch.Row> hits = ConfigSearch.find(searchBar.getText(), rows);
+        Map<String, ConfigSection> byPlace = new LinkedHashMap<>();
+        for (ConfigSearch.Row hit : hits) {
+            byPlace.computeIfAbsent(titles.get(hit), ConfigSection::titled).add(entries.get(hit));
+        }
+        hitSections = new ArrayList<>(byPlace.values());
+        hitsPerTab = ConfigSearch.countPerTab(hits, tabKeys.length);
+    }
+
+    private static void addSearchRow(List<ConfigSearch.Row> rows, Map<ConfigSearch.Row, ConfigEntry> entries,
+                                     Map<ConfigSearch.Row, String> titles, int tab, String tabName,
+                                     List<String> headings, ConfigEntry entry, String key, String group) {
+        ConfigSearch.Row row = new ConfigSearch.Row(tab, String.join(" ", headings),
+                Component.translatable(entry.labelKey).getString(), key, group);
+        rows.add(row);
+        entries.put(row, entry);
+        titles.put(row, tabName + PLACE_SEPARATOR + String.join(PLACE_SEPARATOR, headings));
+    }
+
+    /** The rows that only exist inside the look and node style editors. Clicking one opens its editor there. */
+    private void addSubEditorRows(List<ConfigSearch.Row> rows, Map<ConfigSearch.Row, ConfigEntry> entries,
+                                  Map<ConfigSearch.Row, String> titles, String tabName) {
+        String look = Component.translatable("editor.historystages.config.graph.section.look").getString();
+        for (Map.Entry<LookKeys.Editor, List<ConfigEntry>> e : lookEntries.entrySet()) {
+            LookKeys.Editor editor = e.getKey();
+            String editorName = Component.translatable("editor.historystages.config.graph.look."
+                    + editor.name().toLowerCase(java.util.Locale.ROOT)).getString();
+            for (ConfigEntry owner : e.getValue()) {
+                String lookTab = LookKeys.tab(owner.path);
+                if (lookTab == null) continue;
+                ConfigEntry link = ConfigEntry.linkTo(owner, () -> openLookEditor(editor, owner.path));
+                link.summary = () -> lookValue(owner);
+                link.summaryIsColor = owner.type == ConfigType.COLOR;
+                addSearchRow(rows, entries, titles, GRAPH_TAB, tabName, List.of(look, editorName,
+                        Component.translatable("editor.historystages.look.tab." + lookTab).getString()),
+                        link, owner.path, null);
+            }
+        }
+        String style = Component.translatable("editor.historystages.config.graph.section.style").getString();
+        for (List<ConfigEntry> block : styleEntries.values()) {
+            for (ConfigEntry owner : block) {
+                String leaf = owner.path.substring(owner.path.lastIndexOf('.') + 1);
+                addSearchRow(rows, entries, titles, GRAPH_TAB, tabName, List.of(style),
+                        ConfigEntry.linkTo(owner, () -> openStyleEditor(leaf)), owner.path, "style." + leaf);
+            }
+        }
+    }
+
+    private static String lookValue(ConfigEntry owner) {
+        if (LookKeys.clearable(owner.path) && Look.isInherit(owner.value)) {
+            return Component.translatable(LookKeys.inheritable(owner.path)
+                    ? "editor.historystages.look.inherit_tag"
+                    : "editor.historystages.look.node_style_tag").getString();
+        }
+        return ConfigRowList.valueText(owner);
+    }
+
+    private void openLookEditor(LookKeys.Editor editor, String path) {
+        LookEditorScreen screen = switch (editor) {
+            case BASE -> new BaseLookScreen(this);
+            case VIEW -> new ViewLookScreen(this);
+            case WINDOW -> new WindowLookScreen(this);
+        };
+        screen.focus(path);
+        this.minecraft.setScreen(screen);
+    }
+
+    private void openStyleEditor(String leaf) {
+        GraphStyleScreen screen = new GraphStyleScreen(this);
+        screen.focus(leaf);
+        this.minecraft.setScreen(screen);
     }
 
     private void buildConfigEntries() {
@@ -1089,7 +1267,11 @@ public class ConfigEditorScreen extends Screen {
     }
 
     private List<ConfigSection> getActiveSections() {
-        return switch (activeTab) {
+        return searching() ? hitSections : sectionsOf(activeTab);
+    }
+
+    private List<ConfigSection> sectionsOf(int tab) {
+        return switch (tab) {
             case 0 -> visualSections;
             case 2 -> graphSections;
             // Only reachable once tabKeys actually has a fourth entry — see init().
@@ -1116,7 +1298,10 @@ public class ConfigEditorScreen extends Screen {
     }
 
     private void switchTab(int tab) {
-        if (activeTab != tab) {
+        boolean leavesSearch = searching();
+        searchBar.setFocused(false);
+        if (!searchBar.getText().isEmpty()) searchBar.setText("");
+        if (activeTab != tab || leavesSearch) {
             activeTab = tab;
             // Its row is on the tab we just left.
             closeDropdown();
@@ -1170,13 +1355,17 @@ public class ConfigEditorScreen extends Screen {
         // Title
         guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, 10, 0xFFFFFF);
 
+        searchBar.render(guiGraphics, this.font, mouseX, mouseY);
+
         // Separator above tabs
         guiGraphics.fill(10, tabY - 2, this.width - 10, tabY - 1, 0xFF555555);
 
         // Render custom tabs (styled like stage tabs)
         String hoveredTabTooltip = null;
+        boolean searching = searching();
         for (int i = 0; i < tabKeys.length; i++) {
-            boolean active = (i == activeTab);
+            // The hits come from every tab, so none of them is the one on show.
+            boolean active = i == activeTab && !searching;
             boolean hovered = mouseX >= tabX[i] && mouseX < tabX[i] + tabW[i]
                     && mouseY >= tabY && mouseY < tabY + TAB_HEIGHT;
 
@@ -1190,6 +1379,10 @@ public class ConfigEditorScreen extends Screen {
             }
 
             String label = Component.translatable(tabKeys[i]).getString();
+            if (searching) {
+                label = Component.translatable("editor.historystages.config.search.tab_count",
+                        label, hitsPerTab[i]).getString();
+            }
             int textColor = active ? 0xFFFFFF : Fade.mix(0xFF999999, 0xFFDDDDDD, th);
             drawSmallText(guiGraphics, label, tabX[i] + TAB_PAD, tabY + 4, textColor);
 
@@ -1227,11 +1420,17 @@ public class ConfigEditorScreen extends Screen {
         int tooltipMouseX = mouseX;
         int tooltipMouseY = mouseY;
 
+        if (searching && sections.isEmpty()) {
+            guiGraphics.drawCenteredString(this.font,
+                    Component.translatable("editor.historystages.config.search.empty"),
+                    this.width / 2, listTop + 20, 0xFF999999);
+        }
+
         for (ConfigSection section : sections) {
             // Section header
             guiGraphics.fill(contentLeft, y, contentRight, y + ConfigRowList.SECTION_HEADER_HEIGHT, 0x30FFFFFF);
             guiGraphics.drawString(this.font,
-                    Component.translatable(section.titleKey).getString(),
+                    section.title(),
                     contentLeft + 5, y + 7, 0xFFCC00, false);
             y += ConfigRowList.SECTION_HEADER_HEIGHT;
 
@@ -1315,7 +1514,8 @@ public class ConfigEditorScreen extends Screen {
         // through it. Same treatment the stage editor gives its own pickers.
         if (itemPickerOverlay != null) {
             guiGraphics.pose().pushPose();
-            guiGraphics.pose().translate(0, 0, 200);
+            // Past the search bar, which lifts its own text by 300.
+            guiGraphics.pose().translate(0, 0, 400);
             guiGraphics.fill(0, 0, this.width, this.height, 0x80000000);
             itemPickerOverlay.render(guiGraphics, this.font, mouseX, mouseY);
             guiGraphics.pose().popPose();
@@ -1357,6 +1557,9 @@ public class ConfigEditorScreen extends Screen {
             syncPickerState();
             return consumed || closePicker();
         }
+
+        if (searchBar.mouseClicked(mouseX, mouseY)) return true;
+        searchBar.setFocused(false);
 
         // Check tab clicks
         if (mouseY >= tabY && mouseY < tabY + TAB_HEIGHT) {
@@ -1497,7 +1700,9 @@ public class ConfigEditorScreen extends Screen {
             case ENUM -> openEnumDropdown(entry, contentLeft, rowY);
             case COLOR -> this.minecraft.setScreen(new ColorInputScreen(this, entry));
             case SUBSCREEN -> {
-                if ("scroll_tooltip.lines".equals(entry.key)) {
+                if (entry.opens != null) {
+                    entry.opens.run();
+                } else if ("scroll_tooltip.lines".equals(entry.key)) {
                     this.minecraft.setScreen(new ScrollTooltipScreen(this, entry));
                 } else if ("slot_lock.tooltipLines".equals(entry.key)) {
                     this.minecraft.setScreen(new SlotTooltipScreen(this, entry));
@@ -1660,7 +1865,17 @@ public class ConfigEditorScreen extends Screen {
             return consumed;
         }
         if (keyCode == 256) { // ESC
-            tryClose();
+            if (searchBar.isFocused() || !searchBar.getText().isEmpty()) {
+                searchBar.setFocused(false);
+                searchBar.setText("");
+            } else {
+                tryClose();
+            }
+            return true;
+        }
+        if (searchBar.isFocused()) {
+            searchBar.keyPressed(keyCode);
+            // Nothing goes on to super: the button clicked last would take a typed space as a press.
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
@@ -1670,6 +1885,7 @@ public class ConfigEditorScreen extends Screen {
     public boolean charTyped(char c, int modifiers) {
         syncPickerState();
         if (itemPickerOverlay != null) return itemPickerOverlay.charTyped(c);
+        if (searchBar.charTyped(c)) return true;
         return super.charTyped(c, modifiers);
     }
 
@@ -1931,10 +2147,25 @@ public class ConfigEditorScreen extends Screen {
         public boolean varies;
 
         /**
-         * Where an {@link #inherited} value comes from, when that is worth saying — the per-stage
-         * style editor sets it for values a style preset supplies. Null draws no tag.
+         * Where an {@link #inherited} value comes from, when that is worth saying. Null draws no tag.
          */
         public String inheritTag;
+
+        /**
+         * A longer wording of {@link #inheritTag} for rows with the room. Setting it also lets the
+         * tag give way entirely where even the short one would run into the value.
+         */
+        public String inheritTagFull;
+
+        /**
+         * On a search hit that belongs to a sub-editor: opens that editor at the setting. Null on
+         * every other row.
+         */
+        Runnable opens;
+        /** The setting's current value as text, for such a hit. Null where there is no single one. */
+        public java.util.function.Supplier<String> summary;
+        /** True when {@link #summary} may be a colour worth a swatch. */
+        public boolean summaryIsColor;
 
         /**
          * A Client or Common row. {@code key} is the dotted toml path the value travels and is
@@ -2013,6 +2244,15 @@ public class ConfigEditorScreen extends Screen {
             return entry;
         }
 
+        /** A search hit standing in for {@code owner}, which only its own editor can edit. */
+        static ConfigEntry linkTo(ConfigEntry owner, Runnable opens) {
+            ConfigEntry entry = new ConfigEntry(owner.key, ConfigType.SUBSCREEN, "", false, "",
+                    owner.labelKey, owner.descKey,
+                    Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, null, List.of(), null);
+            entry.opens = opens;
+            return entry;
+        }
+
         /**
          * A row for an addon-registered {@link AddonConfigField}. The {@link #visual} flag does not
          * decide anything here: an addon row lives on its own tab, and which half of the save it
@@ -2059,11 +2299,24 @@ public class ConfigEditorScreen extends Screen {
     }
 
     static class ConfigSection {
-        final String titleKey;
+        private final Component title;
         final List<ConfigEntry> entries = new ArrayList<>();
 
         ConfigSection(String titleKey) {
-            this.titleKey = titleKey;
+            this(Component.translatable(titleKey));
+        }
+
+        private ConfigSection(Component title) {
+            this.title = title;
+        }
+
+        /** A section headed by finished text instead of a lang key. */
+        static ConfigSection titled(String text) {
+            return new ConfigSection(Component.literal(text));
+        }
+
+        String title() {
+            return title.getString();
         }
 
         void add(ConfigEntry entry) {

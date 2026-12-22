@@ -13,6 +13,7 @@ import net.bananemdnsa.historystages.client.editor.widget.EditorTooltip;
 import net.bananemdnsa.historystages.client.editor.widget.StyledButton;
 import net.bananemdnsa.historystages.client.editor.widget.dropdown.EnumDropdown;
 import net.bananemdnsa.historystages.client.editor.widget.list.ConfigRowList;
+import net.bananemdnsa.historystages.client.editor.widget.list.RowFlash;
 import net.bananemdnsa.historystages.client.editor.widget.list.SearchableTextureList;
 import net.bananemdnsa.historystages.data.graph.look.LookEntryBinding;
 import net.bananemdnsa.historystages.data.graph.look.LookKeys;
@@ -77,7 +78,9 @@ public abstract class LookEditorScreen extends Screen {
         }
     }
 
+    /** Owns the rows and saves them; not necessarily the screen this one goes back to. */
     protected final ConfigEditorScreen parent;
+    private final Screen returnTo;
     private final LookKeys.Editor editor;
     private final List<String> tabs;
     private final List<Row> rows = new ArrayList<>();
@@ -98,14 +101,19 @@ public abstract class LookEditorScreen extends Screen {
     private double scrollOffset;
     private final Anim smoothScroll = new Anim();
 
+    /** The row {@link #focus} asked for, until the first layout can scroll to it. */
+    private String focusPath;
+    private final RowFlash flash = new RowFlash();
+
     /** Bumped on every edit, so the preview resolves again only when something changed. */
     private long changes;
     private long resolvedAt = -1;
     private LookResolver.Resolved resolved;
 
-    protected LookEditorScreen(ConfigEditorScreen parent, LookKeys.Editor editor) {
+    protected LookEditorScreen(ConfigEditorScreen parent, Screen returnTo, LookKeys.Editor editor) {
         super(Component.translatable("editor.historystages.look.title." + editor.name().toLowerCase(java.util.Locale.ROOT)));
         this.parent = parent;
+        this.returnTo = returnTo;
         this.editor = editor;
         this.tabs = LookKeys.tabs(editor);
         this.tab = tabs.get(0);
@@ -118,6 +126,27 @@ public abstract class LookEditorScreen extends Screen {
             baseOwners.put(e.path.substring(basePrefix.length()), e);
         }
         sync();
+    }
+
+    /** Opens on the tab of this setting, scrolled to its row. A row hidden right now leaves just the tab. */
+    void focus(String path) {
+        for (Row r : rows) {
+            if (!r.path.equals(path)) continue;
+            tab = r.tab;
+            focusPath = path;
+        }
+    }
+
+    private void scrollToFocus() {
+        if (focusPath == null) return;
+        for (Item item : items()) {
+            if (item.row() == null || !item.row().path.equals(focusPath)) continue;
+            int middle = item.top() - (rowsBottom - rowsTop - item.height()) / 2;
+            scrollOffset = Math.max(0, Math.min(maxScroll, middle));
+            smoothScroll.set((float) scrollOffset);
+            flash.start(focusPath);
+        }
+        focusPath = null;
     }
 
     // --- Values ------------------------------------------------------------------------------
@@ -399,6 +428,7 @@ public abstract class LookEditorScreen extends Screen {
         for (Row r : rows) shown.add(r.shown);
         rowList.fitLabelColumn(shown);
         updateMaxScroll();
+        scrollToFocus();
 
         int y = this.height - 30;
         this.addRenderableWidget(StyledButton.of(Component.translatable("editor.historystages.look.done"),
@@ -491,6 +521,7 @@ public abstract class LookEditorScreen extends Screen {
             int left = contentLeft() + item.indent();
             int h = item.height();
             if (item.indent() > 0) g.fill(contentLeft() + 4, y, contentLeft() + 5, y + h, 0x30FFFFFF);
+            flash.render(g, r.path, contentLeft(), y, contentRight(), y + h);
             int[][] segs = segmentRects(r, left, y);
             if (tiles(r.leaf) && r.shown.enumConstants != null) {
                 renderOwnRow(g, r, left, y, h, mx, my);
@@ -509,7 +540,7 @@ public abstract class LookEditorScreen extends Screen {
                 if (!live) {
                     tipKey = "na:" + r.path;
                     tipText = Component.translatable("editor.historystages.look.not_applicable").getString();
-                } else if (ConfigRowList.overInheritTag(r.shown, contentRight(), y, mx, my)) {
+                } else if (rowList.overInheritTag(r.shown, left, contentRight(), y, mx, my)) {
                     tipKey = "inherit:" + r.path;
                     tipText = Component.translatable(tagKey(r) + ".tooltip").getString();
                 } else if (I18n.exists(r.shown.descKey)) {
@@ -776,7 +807,9 @@ public abstract class LookEditorScreen extends Screen {
     public void onClose() {
         openDropdown = null;
         picker = null;
-        this.minecraft.setScreen(parent);
+        // A dialog's result may not have reached the entries yet, and only those count as unsaved.
+        sync();
+        parent.leaveSubEditor(this, returnTo);
     }
 
     @Override

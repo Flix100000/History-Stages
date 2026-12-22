@@ -114,8 +114,8 @@ public class StageGraphScreen extends Screen {
     private static final int REARRANGE_BUTTON_X = BACK_BUTTON_X + BACK_BUTTON_W + 6;
     private static final int REARRANGE_BUTTON_W = 90;
 
-    private static final int PRESETS_BUTTON_X = REARRANGE_BUTTON_X + REARRANGE_BUTTON_W + 6;
-    private static final int PRESETS_BUTTON_W = 70;
+    private static final int LOOK_BUTTON_X = REARRANGE_BUTTON_X + REARRANGE_BUTTON_W + 6;
+    private static final int LOOK_BUTTON_W = 70;
 
     /** Undo, redo and "?" sit right in the top bar, away from Re-arrange on the left. */
     private static final int ICON_BUTTON_W = 18;
@@ -134,6 +134,8 @@ public class StageGraphScreen extends Screen {
     /** Null whenever {@code [general] showLegend} is off — this screen owns that decision too. */
     private GraphLegend legend;
     private StageGraphModel model;
+    /** The configured title. Read on every init, since it can be changed from the look menu. */
+    private Component mapTitle;
 
     /** Fresh instance per open, exactly as {@code StageOverviewScreen} does it. Editor mode only. */
     private ContextMenu contextMenu;
@@ -216,6 +218,7 @@ public class StageGraphScreen extends Screen {
         super(resolveTitle());
         this.parent = parent;
         this.mode = mode;
+        this.mapTitle = this.title;
     }
 
     /**
@@ -241,6 +244,7 @@ public class StageGraphScreen extends Screen {
         net.bananemdnsa.historystages.client.editor.graph.AuraTextures.clear();
         net.bananemdnsa.historystages.client.editor.graph.TextureSizes.clear();
         boolean editorView = mode == Mode.EDITOR;
+        mapTitle = resolveTitle();
         model = buildModel();
         appliedLook = LookConfig.get();
         ViewLook look = appliedLook.view();
@@ -374,18 +378,18 @@ public class StageGraphScreen extends Screen {
 
             // Next to Re-arrange when the title leaves room for it, otherwise in front of the
             // undo group — at a large GUI scale the left group runs into the centred title.
-            int titleLeft = this.width / 2 - this.font.width(this.title) / 2;
-            // Presets and Decor move as a pair, so neither ends up under the title alone.
-            boolean leftFits = PRESETS_BUTTON_X + PRESETS_BUTTON_W + 6 + DECOR_BUTTON_W + 4 <= titleLeft;
-            int presetsX = leftFits
-                    ? PRESETS_BUTTON_X
-                    : iconX - ICON_BUTTON_GAP - DECOR_BUTTON_W - ICON_BUTTON_GAP - PRESETS_BUTTON_W;
+            int titleLeft = this.width / 2 - this.font.width(mapTitle) / 2;
+            // Look and Decor move as a pair, so neither ends up under the title alone.
+            boolean leftFits = LOOK_BUTTON_X + LOOK_BUTTON_W + 6 + DECOR_BUTTON_W + 4 <= titleLeft;
+            int lookX = leftFits
+                    ? LOOK_BUTTON_X
+                    : iconX - ICON_BUTTON_GAP - DECOR_BUTTON_W - ICON_BUTTON_GAP - LOOK_BUTTON_W;
             this.addRenderableWidget(StyledButton.of(
-                    Component.translatable("editor.historystages.graph.preset.manage"),
-                    btn -> this.minecraft.setScreen(new StylePresetsScreen(this)),
-                    presetsX, BACK_BUTTON_Y, PRESETS_BUTTON_W, BACK_BUTTON_H));
+                    Component.translatable("editor.historystages.graph.look_menu").append(" \u25BE"),
+                    btn -> openLookMenu(btn.getX(), BACK_BUTTON_Y + BACK_BUTTON_H + 2),
+                    lookX, BACK_BUTTON_Y, LOOK_BUTTON_W, BACK_BUTTON_H));
             int decorX = leftFits
-                    ? PRESETS_BUTTON_X + PRESETS_BUTTON_W + 6
+                    ? LOOK_BUTTON_X + LOOK_BUTTON_W + 6
                     : iconX - ICON_BUTTON_GAP - DECOR_BUTTON_W;
             decorButton = this.addRenderableWidget(StyledButton.of(
                     Component.translatable("editor.historystages.graph.decor.mode"),
@@ -615,7 +619,7 @@ public class StageGraphScreen extends Screen {
         }
 
         float scale = l.titleSize() == Look.TitleSize.LARGE ? 1.5f : 1f;
-        int titleW = Math.round(this.font.width(this.title) * scale);
+        int titleW = Math.round(this.font.width(mapTitle) * scale);
         boolean left = mode == Mode.PLAYER && l.titleAlign() == Look.Align.LEFT;
         int titleX;
         if (left) {
@@ -627,7 +631,7 @@ public class StageGraphScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(titleX, titleY, 0);
         g.pose().scale(scale, scale, 1f);
-        g.drawString(this.font, this.title, 0, 0, 0xFF000000 | l.titleColor(), true);
+        g.drawString(this.font, mapTitle, 0, 0, 0xFF000000 | l.titleColor(), true);
         g.pose().popPose();
 
         progressRect = null;
@@ -891,7 +895,14 @@ public class StageGraphScreen extends Screen {
         if (shortcutsOpen && shortcutPanel.contains(mouseX, mouseY)) return true;
         if (sidebar != null && sidebar.mouseClicked(mouseX, mouseY, button)) return true;
         if (legend != null && legend.mouseClicked(mouseX, mouseY, button)) return true;
-        if (mode == Mode.EDITOR && button == 1 && tryOpenContextMenu(mouseX, mouseY)) return true;
+        if (mode == Mode.EDITOR && button == 1) {
+            if (tryOpenContextMenu(mouseX, mouseY)) return true;
+            if (onEmptyCanvas(mouseX, mouseY)) {
+                playClick();
+                openLookMenu((int) mouseX, (int) mouseY);
+                return true;
+            }
+        }
         if (handleCanvasClick(mouseX, mouseY, button)) return true;
         return super.mouseClicked(mouseX, mouseY, button);
     }
@@ -903,55 +914,97 @@ public class StageGraphScreen extends Screen {
         StageGraphModel.Node node = model.nodes().get(hit);
         if (node == null) return false;
 
-        contextMenu = new ContextMenu();
-        contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.edit_stage").getString(),
-                () -> openStageEditor(node));
-        contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.edit_info").getString(),
-                () -> this.minecraft.setScreen(new StageInfoTextScreen(this, node.stageId(), node.individual())));
         // On a selected node the menu speaks for the whole selection, as a drag does.
         Set<String> selected = canvas.selection();
         Set<String> targets = selected.contains(hit) ? Set.copyOf(selected) : Set.of(hit);
-        contextMenu.addEntry(Component.translatable(targets.size() == 1
+
+        ContextMenu texts = new ContextMenu();
+        texts.addEntry(Component.translatable("editor.historystages.graph.context.edit_info").getString(),
+                () -> this.minecraft.setScreen(new StageInfoTextScreen(this, node.stageId(), node.individual())));
+        texts.addEntry(Component.translatable(targets.size() == 1
                         ? "editor.historystages.graph.context.edit_subtitle"
                         : "editor.historystages.graph.context.edit_subtitle.many", targets.size()).getString(),
                 () -> this.minecraft.setScreen(new net.bananemdnsa.historystages.client.editor.dialog.StageSubtitleTextScreen(
                         this, node.stageId(), node.individual(), targets.size(),
                         text -> saveShowcase(targets, SaveStageShowcasePacket.Field.SUBTITLE, text))));
-        contextMenu.addEntry(Component.translatable(targets.size() == 1
+
+        ContextMenu looks = new ContextMenu();
+        looks.addEntry(Component.translatable("editor.historystages.graph.context.edit_style").getString(),
+                () -> this.minecraft.setScreen(new StageStyleScreen(this, node.stageId(), node.individual())));
+        looks.addEntry(Component.translatable(targets.size() == 1
                         ? "editor.historystages.graph.context.choose_creature"
                         : "editor.historystages.graph.context.choose_creature.many", targets.size()).getString(),
                 () -> openCreaturePicker(targets));
         if (anyHasCreature(targets)) {
-            contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.remove_creature").getString(),
+            looks.addEntry(Component.translatable("editor.historystages.graph.context.remove_creature").getString(),
                     () -> saveShowcase(targets, SaveStageShowcasePacket.Field.ENTITY_ICON, ""));
         }
-        contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.edit_style").getString(),
-                () -> this.minecraft.setScreen(new StageStyleScreen(this, node.stageId(), node.individual())));
-        if (hasEdges(hit)) {
-            contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.edges").getString(),
-                    () -> openEdgesPopup(hit, node));
-        }
-        contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.copy_style").getString(),
-                () -> copyStyle(node));
-        if (!StageStyleClipboard.isEmpty()) {
-            contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.paste_style").getString(),
-                    () -> pasteStyle(node));
-        }
-        contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.select_branch").getString(),
-                () -> canvas.select(GraphBranch.withDependents(hit, StageManager.graphPrerequisites(),
-                        key -> model.nodes().containsKey(key))));
-        contextMenu.addEntry(targets.size() == 1
+        looks.addEntry(targets.size() == 1
                         ? Component.translatable("editor.historystages.graph.context.assign_preset").getString()
                         : Component.translatable("editor.historystages.graph.context.assign_preset.many", targets.size()).getString(),
                 () -> this.minecraft.setScreen(new StylePresetPickerScreen(this, targets.size(),
                         presetId -> assignPreset(targets, presetId),
                         () -> this.minecraft.setScreen(new StylePresetsScreen(this)))));
+        looks.addSeparator();
+        looks.addEntry(Component.translatable("editor.historystages.graph.context.copy_style").getString(),
+                () -> copyStyle(node));
+        if (!StageStyleClipboard.isEmpty()) {
+            looks.addEntry(Component.translatable("editor.historystages.graph.context.paste_style").getString(),
+                    () -> pasteStyle(node));
+        }
+
+        contextMenu = new ContextMenu();
+        contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.edit_stage").getString(),
+                () -> openStageEditor(node));
         contextMenu.addSeparator();
+        contextMenu.addSubmenu(Component.translatable("editor.historystages.graph.context.texts").getString(), null, texts);
+        contextMenu.addSubmenu(Component.translatable("editor.historystages.graph.context.look").getString(), null, looks);
+        if (hasEdges(hit)) {
+            contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.edges").getString(),
+                    () -> openEdgesPopup(hit, node));
+        }
+        contextMenu.addSeparator();
+        contextMenu.addEntry(Component.translatable("editor.historystages.graph.context.select_branch").getString(),
+                () -> canvas.select(GraphBranch.withDependents(hit, StageManager.graphPrerequisites(),
+                        key -> model.nodes().containsKey(key))));
         contextMenu.addDangerEntry(Component.translatable("editor.historystages.graph.context.remove").getString(),
                 () -> removeFromGraph(targets));
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        playClick();
         contextMenu.show((int) mouseX, (int) mouseY, this.font);
         return true;
+    }
+
+    private static void playClick() {
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+    }
+
+    /** On the map itself: no stage, and none of the panels that float over it or stand beside it. */
+    private boolean onEmptyCanvas(double mouseX, double mouseY) {
+        return mouseY >= TOP_BAR_H
+                && canvas.nodeAt(mouseX, mouseY) == null
+                && !canvas.isOverMinimap(mouseX, mouseY)
+                && (sidebar == null || !sidebar.containsPoint(mouseX, mouseY) && !sidebar.overHandle(mouseX, mouseY))
+                && (legend == null || !legend.containsPoint(mouseX, mouseY));
+    }
+
+    /** Everything that changes how the map looks for all stages at once. */
+    private void openLookMenu(int x, int y) {
+        contextMenu = new ContextMenu();
+        contextMenu.addEntry(Component.translatable("editor.historystages.config.graph.look.base").getString(),
+                () -> this.minecraft.setScreen(new BaseLookScreen(ConfigEditorScreen.detached(this), this)));
+        contextMenu.addEntry(Component.translatable("editor.historystages.config.graph.look.view").getString(),
+                () -> this.minecraft.setScreen(new ViewLookScreen(ConfigEditorScreen.detached(this), this)));
+        contextMenu.addEntry(Component.translatable("editor.historystages.config.graph.look.window").getString(),
+                () -> this.minecraft.setScreen(new WindowLookScreen(ConfigEditorScreen.detached(this), this)));
+        contextMenu.addSeparator();
+        contextMenu.addEntry(Component.translatable("editor.historystages.config.graph.style").getString(),
+                () -> this.minecraft.setScreen(new GraphStyleScreen(ConfigEditorScreen.detached(this), this)));
+        contextMenu.addEntry(Component.translatable("editor.historystages.graph.preset.manage").getString(),
+                () -> this.minecraft.setScreen(new StylePresetsScreen(this)));
+        contextMenu.addSeparator();
+        contextMenu.addEntry(Component.translatable("editor.historystages.graph.look_menu.settings").getString(),
+                () -> this.minecraft.setScreen(ConfigEditorScreen.onGraphTab(this)));
+        contextMenu.show(x, y, this.font);
     }
 
     private boolean hasEdges(String key) {

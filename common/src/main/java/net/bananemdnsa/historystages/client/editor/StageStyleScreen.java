@@ -8,9 +8,11 @@ import net.bananemdnsa.historystages.client.editor.dialog.ColorInputScreen;
 import net.bananemdnsa.historystages.client.editor.dialog.StylePresetNameScreen;
 import net.bananemdnsa.historystages.api.editor.widget.PickerOverlay;
 import net.bananemdnsa.historystages.client.editor.graph.CanvasBackgrounds;
+import net.bananemdnsa.historystages.client.editor.graph.LookConfig;
 import net.bananemdnsa.historystages.client.editor.graph.NodeShapes;
 import net.bananemdnsa.historystages.client.editor.graph.NodeTextures;
 import net.bananemdnsa.historystages.client.editor.graph.StageGraphConfig;
+import net.bananemdnsa.historystages.client.editor.graph.StyleLevels;
 import net.bananemdnsa.historystages.client.editor.widget.ConfirmDialog;
 import net.bananemdnsa.historystages.client.editor.widget.EditorTooltip;
 import net.bananemdnsa.historystages.client.editor.widget.StyledButton;
@@ -61,8 +63,8 @@ import java.util.Map;
  *
  * <p>The same screen edits a style preset ({@link #forPreset}): no background tab, no preset
  * row, and the rows inherit from graph.toml's global blocks, since a preset serves both trees.
- * For a stage, a preset sits between graph.toml and the stage's own values, and a row whose
- * value the preset supplies says so with a tag.
+ * For a stage, a preset sits between graph.toml and the stage's own values. An inherited row
+ * names its source with a tag, and the {@link StyleLevelBar} leads to the editors of those levels.
  */
 public class StageStyleScreen extends Screen {
 
@@ -107,9 +109,11 @@ public class StageStyleScreen extends Screen {
     private final String collection;
     /** The preset being edited, or null when this screen edits a stage. */
     private final String presetId;
+    /** What the level bar was opened for; in stage mode {@link #trail()} is the live one. */
+    private final StyleLevels.Trail openedFor;
+    private final StyleLevelBar levelBar = new StyleLevelBar();
     /** Stage mode only: picks the buffer's preset. Rebuilt in {@link #init()}. */
     private EnumDropdown presetDropdown;
-    private StyledButton editPresetButton;
 
     /** The edit buffer: a deep copy, so cancelling really cancels. */
     private final GraphStageData.Entry buffer;
@@ -117,7 +121,10 @@ public class StageStyleScreen extends Screen {
     private String initialJson;
 
     /** Current graph.toml values by dotted path, for working out what a row inherits. */
-    private final Map<String, String> graphValues = GraphConfigCodec.collect();
+    private Map<String, String> graphValues = GraphConfigCodec.collect();
+    /** The synced data the inherited rows were last read from; other instances mean a sync came in. */
+    private Object seenLook = LookConfig.get();
+    private Object seenStages = GraphStageData.get();
 
     /**
      * The label column is narrower than the config tabs' 180: these rows share their width with
@@ -159,31 +166,49 @@ public class StageStyleScreen extends Screen {
     private int scrollGrabOffset;
 
     public StageStyleScreen(Screen parent, String stageId, boolean individual) {
-        this(parent, Component.translatable("editor.historystages.graph.style.title"), stageId, individual,
-                null, GraphStageData.get().tree(individual).get(stageId));
+        this(parent, Component.translatable("editor.historystages.graph.style.title_named",
+                        StyleLevelBar.stageName(stageId, individual)),
+                new StyleLevels.Trail(stageId, individual, null), false,
+                GraphStageData.get().tree(individual).get(stageId));
+    }
+
+    /** The stage level of {@code trail}, reached through the level bar. */
+    static StageStyleScreen forStage(Screen parent, StyleLevels.Trail trail, String tab) {
+        StageStyleScreen screen = new StageStyleScreen(parent, trail.stageId(), trail.individual());
+        screen.tab = tab;
+        return screen;
     }
 
     /** Edits a style preset instead of a stage. */
     public static StageStyleScreen forPreset(Screen parent, String presetId) {
+        return forPreset(parent, new StyleLevels.Trail(null, false, presetId), TAB_ALL);
+    }
+
+    /** The preset level of {@code trail}. A tab a preset lacks falls back in {@link #init()}. */
+    static StageStyleScreen forPreset(Screen parent, StyleLevels.Trail trail, String tab) {
+        String presetId = trail.presetId();
         GraphStageData.Preset preset = GraphStageData.get().presets().get(presetId);
         GraphStageData.Entry loaded = new GraphStageData.Entry();
         if (preset != null) {
             loaded.style = preset.style == null ? null : preset.style.copy();
             loaded.styles = preset.styles == null ? null : preset.styles.copy();
         }
-        return new StageStyleScreen(parent,
+        StageStyleScreen screen = new StageStyleScreen(parent,
                 Component.translatable("editor.historystages.graph.preset.edit_title",
                         preset == null ? presetId : preset.name),
-                null, false, presetId, loaded);
+                trail, true, loaded);
+        screen.tab = tab;
+        return screen;
     }
 
-    private StageStyleScreen(Screen parent, Component title, String stageId, boolean individual,
-                             String presetId, GraphStageData.Entry loaded) {
+    private StageStyleScreen(Screen parent, Component title, StyleLevels.Trail openedFor, boolean preset,
+                             GraphStageData.Entry loaded) {
         super(title);
         this.parent = parent;
-        this.stageId = stageId;
-        this.individual = individual;
-        this.presetId = presetId;
+        this.openedFor = openedFor;
+        this.stageId = preset ? null : openedFor.stageId();
+        this.individual = !preset && openedFor.individual();
+        this.presetId = preset ? openedFor.presetId() : null;
         // A preset serves both trees; the global blocks are what it is shown against.
         this.collection = individual ? "individual" : "global";
 
@@ -200,6 +225,35 @@ public class StageStyleScreen extends Screen {
 
     private boolean presetMode() {
         return presetId != null;
+    }
+
+    private StyleLevels.Level level() {
+        return presetMode() ? StyleLevels.Level.PRESET : StyleLevels.Level.STAGE;
+    }
+
+    /** Follows the preset row at once, saved or not. */
+    private StyleLevels.Trail trail() {
+        return presetMode() ? openedFor : new StyleLevels.Trail(stageId, individual, buffer.preset);
+    }
+
+    private void switchLevel(StyleLevels.Level target) {
+        syncRowsIntoBuffer();
+        openDropdown = null;
+        StyleLevels.Trail next = trail();
+        if (!presetMode() && target == StyleLevels.Level.ALL) {
+            // An unsaved preset choice is discarded on the way, so it must not travel along.
+            GraphStageData.Entry saved = GraphStageData.get().tree(individual).get(stageId);
+            next = new StyleLevels.Trail(stageId, individual, saved == null ? null : saved.preset);
+        }
+        StyleLevels.Trail trail = next;
+        Runnable go = () -> this.minecraft.setScreen(StyleLevelBar.open(target, trail, tab, parent));
+        if (!hasChanges()) {
+            go.run();
+            return;
+        }
+        this.minecraft.setScreen(new ConfirmDialog(this,
+                Component.translatable("editor.historystages.unsaved_warning_title"),
+                Component.translatable("editor.historystages.unsaved_warning"), go));
     }
 
     /** A preset has no background: that is a per-stage unlock event, not part of a look. */
@@ -338,35 +392,56 @@ public class StageStyleScreen extends Screen {
                 : graphValues.get(stylePath(state.name().toLowerCase(Locale.ROOT), leaf));
     }
 
-    /**
-     * True when the value a row inherits is the preset's: on the all-states tab only when the
-     * preset sets it for every state, on a state tab when the stage's own all-states block does
-     * not already cover it.
-     */
-    private boolean inheritsFromPreset(String leaf) {
-        if (presetMode() || onBackgroundTab() || buffer.preset == null) return false;
+    /** Which level an inherited row's value comes from, or null when there is no single one. */
+    private StyleLevels.Origin originOf(String leaf) {
+        if (onBackgroundTab()) return StyleLevels.Origin.GRAPH_VIEW;
         if (TAB_ALL.equals(tab)) {
+            int fromPreset = 0;
             for (NodeState state : NodeState.values()) {
-                if (StageStyleFields.get(presetLayer(state), leaf) == null) return false;
+                if (StageStyleFields.get(presetLayer(state), leaf) != null) fromPreset++;
             }
-            return true;
+            return StyleLevels.originOnAllStates(fromPreset, NodeState.values().length);
         }
-        if (StageStyleFields.get(buffer.style, leaf) != null) return false;
         NodeState state = NodeState.valueOf(tab.toUpperCase(Locale.ROOT));
-        return StageStyleFields.get(presetLayer(state), leaf) != null;
+        return StyleLevels.originOnState(StageStyleFields.get(buffer.style, leaf) != null,
+                StageStyleFields.get(presetLayer(state), leaf) != null);
     }
 
-    /** Tooltip key for the preset tag on a row; the text names the preset. */
-    private static final String PRESET_TAG_TOOLTIP = "editor.historystages.graph.preset.tag.tooltip";
-
-    private String presetTagTooltip() {
+    private String presetName() {
         GraphStageData.Preset preset = buffer.preset == null ? null : GraphStageData.get().presets().get(buffer.preset);
-        return Component.translatable(PRESET_TAG_TOOLTIP, preset == null ? "" : preset.name).getString();
+        return preset == null ? "" : preset.name;
     }
 
-    private String presetTag(String leaf) {
-        return inheritsFromPreset(leaf)
-                ? Component.translatable("editor.historystages.graph.preset.tag").getString() : null;
+    /** Sets or drops the tag naming an inherited row's source. A row that varies has none. */
+    private void tagOrigin(ConfigEditorScreen.ConfigEntry entry) {
+        StyleLevels.Origin origin = entry.inherited && !entry.varies ? originOf(leafOf(entry)) : null;
+        entry.inheritTag = null;
+        entry.inheritTagFull = null;
+        if (origin == null) return;
+        String shortKey = switch (origin) {
+            case PRESET -> "editor.historystages.graph.preset.tag";
+            case ALL_STAGES -> "editor.historystages.config.graph.style";
+            case OWN_ALL_STATES -> "editor.historystages.graph.style.tab.all";
+            case GRAPH_VIEW -> "editor.historystages.config.graph.look.view";
+        };
+        entry.inheritTag = Component.translatable(shortKey).getString();
+        entry.inheritTagFull = switch (origin) {
+            case PRESET -> Component.translatable("editor.historystages.graph.origin.preset", presetName()).getString();
+            case ALL_STAGES -> Component.translatable("editor.historystages.graph.origin.all_stages").getString();
+            case OWN_ALL_STATES -> Component.translatable("editor.historystages.graph.origin.all_states").getString();
+            case GRAPH_VIEW -> entry.inheritTag;
+        };
+    }
+
+    private String originTooltip(ConfigEditorScreen.ConfigEntry entry) {
+        StyleLevels.Origin origin = originOf(leafOf(entry));
+        if (origin == null) return null;
+        return switch (origin) {
+            case PRESET -> Component.translatable("editor.historystages.graph.preset.tag.tooltip", presetName()).getString();
+            case ALL_STAGES -> Component.translatable("editor.historystages.graph.origin.all_stages.tooltip").getString();
+            case OWN_ALL_STATES -> Component.translatable("editor.historystages.graph.origin.all_states.tooltip").getString();
+            case GRAPH_VIEW -> Component.translatable("editor.historystages.graph.origin.graph_view.tooltip").getString();
+        };
     }
 
     private String stylePath(String state, String leaf) {
@@ -428,7 +503,7 @@ public class StageStyleScreen extends Screen {
                     key.enumConstants(), key.enumType());
             entry.inherited = own == null;
             entry.varies = own == null && inherited == null;
-            entry.inheritTag = own == null ? presetTag(leaf) : null;
+            tagOrigin(entry);
             currentRows.add(entry);
             rowOffsets.add(contentHeight);
             contentHeight += ConfigRowList.ENTRY_HEIGHT;
@@ -537,13 +612,18 @@ public class StageStyleScreen extends Screen {
         entry.inherited = false;
         // The row now owns a value of its own, so there is nothing left for it to vary between.
         entry.varies = false;
-        entry.inheritTag = null;
+        tagOrigin(entry);
     }
 
     /** Puts a row back to inheriting and re-reads what it now shows. */
     private void clearRow(ConfigEditorScreen.ConfigEntry entry) {
+        setOwnValue(leafOf(entry), null);
+        entry.inherited = true;
+        readInherited(entry);
+    }
+
+    private void readInherited(ConfigEditorScreen.ConfigEntry entry) {
         String leaf = leafOf(entry);
-        setOwnValue(leaf, null);
         String inherited = inheritedValue(leaf);
         entry.varies = inherited == null;
         if (inherited != null) {
@@ -552,8 +632,23 @@ public class StageStyleScreen extends Screen {
             GraphKey key = keyFor(leaf);
             if (key != null) entry.value = seedValue(key, leaf);
         }
-        entry.inherited = true;
-        entry.inheritTag = presetTag(leaf);
+        tagOrigin(entry);
+    }
+
+    /**
+     * Follows a sync that arrived while this screen is open, such as the answer to a save on the
+     * "all stages" level. Updates the rows in place: an open dropdown or picker holds on to one.
+     */
+    private void followSync() {
+        Object look = LookConfig.get();
+        Object stages = GraphStageData.get();
+        if (look == seenLook && stages == seenStages) return;
+        seenLook = look;
+        seenStages = stages;
+        graphValues = GraphConfigCodec.collect();
+        for (ConfigEditorScreen.ConfigEntry entry : currentRows) {
+            if (entry.inherited) readInherited(entry);
+        }
     }
 
     // --- Lifecycle ----------------------------------------------------------------------------
@@ -625,7 +720,7 @@ public class StageStyleScreen extends Screen {
     }
 
     /**
-     * "Preset [dropdown] [Edit preset] [Save as preset…]" above the tabs. The dropdown only
+     * "Preset [dropdown] [Save as preset]" above the tabs. The dropdown only
      * changes the buffer — picking a preset is an edit like any row, saved with the rest.
      */
     private void initPresetRow() {
@@ -643,35 +738,24 @@ public class StageStyleScreen extends Screen {
                     syncRowsIntoBuffer();
                     buffer.preset = picked.isEmpty() ? null : picked;
                     rebuildRows();
-                    refreshPresetButtons();
                 });
 
         // Wide enough for their labels: "Als Vorlage speichern" ran over its neighbour at 110.
-        int editW = Math.max(90, this.font.width(
-                Component.translatable("editor.historystages.graph.preset.edit")) + 14);
         int saveAsW = Math.max(110, this.font.width(
                 Component.translatable("editor.historystages.graph.preset.save_as")) + 14);
-        int total = labelW + 6 + presetDropdown.getWidth() + 4 + editW + 4 + saveAsW;
+        int total = labelW + 6 + presetDropdown.getWidth() + 4 + saveAsW;
         int x = this.width / 2 - total / 2;
         presetLabelX = x;
         x += labelW + 6;
         presetDropdown.setPosition(x, PRESET_ROW_Y);
         x += presetDropdown.getWidth() + 4;
 
-        editPresetButton = this.addRenderableWidget(StyledButton.of(
-                Component.translatable("editor.historystages.graph.preset.edit"),
-                btn -> {
-                    syncRowsIntoBuffer();
-                    this.minecraft.setScreen(StageStyleScreen.forPreset(this, buffer.preset));
-                }, x, PRESET_ROW_Y, editW, EnumDropdown.BUTTON_HEIGHT));
-        x += editW + 4;
         this.addRenderableWidget(StyledButton.of(
                 Component.translatable("editor.historystages.graph.preset.save_as"),
                 btn -> this.minecraft.setScreen(new StylePresetNameScreen(this,
                         Component.translatable("editor.historystages.graph.preset.save_as.title"),
                         null, null, this::saveAsPreset)),
                 x, PRESET_ROW_Y, saveAsW, EnumDropdown.BUTTON_HEIGHT));
-        refreshPresetButtons();
     }
 
     private int presetLabelX;
@@ -680,13 +764,6 @@ public class StageStyleScreen extends Screen {
         if (id.isEmpty()) return Component.translatable("editor.historystages.graph.preset.none");
         GraphStageData.Preset preset = GraphStageData.get().presets().get(id);
         return Component.literal(preset == null ? id : preset.name);
-    }
-
-    private void refreshPresetButtons() {
-        if (editPresetButton != null) {
-            editPresetButton.active = buffer.preset != null
-                    && GraphStageData.get().presets().containsKey(buffer.preset);
-        }
     }
 
     /**
@@ -804,15 +881,16 @@ public class StageStyleScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        followSync();
         smoothScroll.approach((float) scrollOffset, Timing.SCROLL_HALF_LIFE_MS);
         smoothScroll.settle((float) scrollOffset, 0.5f);
 
         g.fill(0, 0, this.width, this.height, 0xE0101010);
-        g.drawCenteredString(this.font, this.title, this.width / 2, 10, 0xFFFFFF);
-        if (stageId != null) {
-            ConfigEditorScreen.drawSmallText(g, stageId, this.width / 2 - this.font.width(stageId) / 4,
-                    24, 0xFF999999);
-        }
+        g.drawCenteredString(this.font, StyleLevelBar.clip(this.font, this.title.getString(), this.width - 20),
+                this.width / 2, 10, 0xFFFFFF);
+        levelBar.render(g, this.font, trail(), level(),
+                StyleLevels.ownValues(buffer.style, buffer.styles, presetMode() ? null : buffer.background),
+                this.width, mouseX, mouseY);
         if (presetDropdown != null) {
             g.drawString(this.font, Component.translatable("editor.historystages.graph.preset.label"),
                     presetLabelX, PRESET_ROW_Y + 5, 0xFFCCCCCC, false);
@@ -821,7 +899,13 @@ public class StageStyleScreen extends Screen {
 
         renderTabs(g, mouseX, mouseY);
 
-        String hoveredDesc = null;
+        String tipKey = null;
+        String tipText = null;
+        StyleLevels.Level hoveredLevel = levelBar.at(mouseX, mouseY);
+        if (hoveredLevel != null) {
+            tipKey = "level:" + hoveredLevel;
+            tipText = StyleLevelBar.tooltip(hoveredLevel, trail());
+        }
         g.enableScissor(contentLeft() - 6, rowsTop(), contentRight() + 6, rowsBottom);
         renderSectionHeaders(g);
         for (int i = 0; i < currentRows.size(); i++) {
@@ -831,8 +915,9 @@ public class StageStyleScreen extends Screen {
             if (mouseX >= contentLeft() && mouseX <= contentRight()
                     && mouseY >= Math.max(y, rowsTop())
                     && mouseY < Math.min(y + ConfigRowList.ENTRY_HEIGHT, rowsBottom)) {
-                hoveredDesc = ConfigRowList.overInheritTag(entry, contentRight(), y, mouseX, mouseY)
-                        ? PRESET_TAG_TOOLTIP : entry.descKey;
+                boolean overTag = rows.overInheritTag(entry, contentLeft(), contentRight(), y, mouseX, mouseY);
+                tipKey = (overTag ? "origin:" : "row:") + entry.key;
+                tipText = overTag ? originTooltip(entry) : rowTooltip(entry);
             }
         }
         g.disableScissor();
@@ -869,11 +954,11 @@ public class StageStyleScreen extends Screen {
         if (openDropdown != null) {
             openDropdown.renderButton(g, this.font, mouseX, mouseY);
             openDropdown.renderPopup(g, this.font, mouseX, mouseY);
-            if (openDropdown.isExpanded()) hoveredDesc = null;
+            if (openDropdown.isExpanded()) tipKey = null;
         }
         if (presetDropdown != null) {
             presetDropdown.renderPopup(g, this.font, mouseX, mouseY);
-            if (presetDropdown.isExpanded()) hoveredDesc = null;
+            if (presetDropdown.isExpanded()) tipKey = null;
         }
 
         if (pickerOpen()) {
@@ -884,16 +969,19 @@ public class StageStyleScreen extends Screen {
             g.fill(0, 0, this.width, this.height, 0x80000000);
             texturePicker.render(g, this.font, mouseX, mouseY);
             g.pose().popPose();
-            hoveredDesc = null;
+            tipKey = null;
         }
 
-        boolean hasText = hoveredDesc != null
-                && net.minecraft.client.resources.language.I18n.exists(hoveredDesc);
-        String text = !hasText ? null
-                : PRESET_TAG_TOOLTIP.equals(hoveredDesc) ? presetTagTooltip()
-                : Component.translatable(hoveredDesc).getString();
-        tooltip.render(g, this.font, hasText ? hoveredDesc : null, text,
-                mouseX, mouseY, this.width, this.height);
+        tooltip.render(g, this.font, tipKey, tipText, mouseX, mouseY, this.width, this.height);
+    }
+
+    /** The row's description, plus the value's source where the row had no room for its tag. */
+    private String rowTooltip(ConfigEditorScreen.ConfigEntry entry) {
+        String desc = net.minecraft.client.resources.language.I18n.exists(entry.descKey)
+                ? Component.translatable(entry.descKey).getString() : null;
+        if (entry.inheritTagFull == null
+                || rows.visibleInheritTag(entry, contentLeft(), contentRight()) != null) return desc;
+        return desc == null ? entry.inheritTagFull : desc + "\n" + entry.inheritTagFull;
     }
 
     private String tabLabel(String option) {
@@ -1155,6 +1243,16 @@ public class StageStyleScreen extends Screen {
             if (presetDropdown.mouseClicked(mouseX, mouseY)) return true;
             // A click beside an open popup only closes it.
             if (wasExpanded) return true;
+        }
+
+        StyleLevels.Level target = button == 0 ? levelBar.at(mouseX, mouseY) : null;
+        if (target != null) {
+            if (target != level() && StyleLevelBar.clickable(target, trail())) {
+                Minecraft.getInstance().getSoundManager()
+                        .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                switchLevel(target);
+            }
+            return true;
         }
 
         for (Map.Entry<String, int[]> e : switchRects.entrySet()) {

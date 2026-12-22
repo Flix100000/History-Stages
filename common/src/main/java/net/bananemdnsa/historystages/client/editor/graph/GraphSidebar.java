@@ -819,7 +819,7 @@ public final class GraphSidebar {
         return rightSide() ? x - HANDLE_W : x + width;
     }
 
-    private boolean overHandle(double mx, double my) {
+    public boolean overHandle(double mx, double my) {
         int hx = handleX();
         int hy = y + (height - HANDLE_H) / 2;
         return mx >= hx && mx < hx + HANDLE_W && my >= hy && my < hy + HANDLE_H;

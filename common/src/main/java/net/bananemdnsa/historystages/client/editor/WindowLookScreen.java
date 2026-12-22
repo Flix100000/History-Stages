@@ -5,6 +5,7 @@ import net.bananemdnsa.historystages.data.graph.look.Look;
 import net.bananemdnsa.historystages.data.graph.look.LookKeys;
 import net.bananemdnsa.historystages.data.graph.look.WindowLook;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 
 /** The stage window: the card a player opens from a stage on the map. */
 public class WindowLookScreen extends LookEditorScreen {
@@ -12,7 +13,11 @@ public class WindowLookScreen extends LookEditorScreen {
     private final LookPreview preview = new LookPreview();
 
     public WindowLookScreen(ConfigEditorScreen parent) {
-        super(parent, LookKeys.Editor.WINDOW);
+        this(parent, parent);
+    }
+
+    public WindowLookScreen(ConfigEditorScreen parent, Screen returnTo) {
+        super(parent, returnTo, LookKeys.Editor.WINDOW);
     }
 
     @Override

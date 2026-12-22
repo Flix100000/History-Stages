@@ -4,6 +4,7 @@ import net.bananemdnsa.historystages.api.editor.widget.Badge;
 import net.bananemdnsa.historystages.api.editor.widget.ToggleControl;
 import net.bananemdnsa.historystages.api.editor.widget.ToggleGeometry;
 import net.bananemdnsa.historystages.client.editor.ConfigEditorScreen;
+import net.bananemdnsa.historystages.client.editor.ConfigSearch;
 import net.bananemdnsa.historystages.client.editor.anim.Anim;
 import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Fade;
@@ -88,6 +89,13 @@ public class ConfigRowList {
                 constant -> enumLabel(entry, constant), DROPDOWN_MIN_WIDTH);
     }
 
+    /** What a search found; marked in the labels. Empty marks nothing. */
+    private String markedText = "";
+
+    public void setMarkedText(String text) {
+        this.markedText = text;
+    }
+
     /** Width reserved for the label column before the value control starts. */
     private int labelColumnWidth = DEFAULT_LABEL_COLUMN;
 
@@ -151,11 +159,50 @@ public class ConfigRowList {
         return y + (ENTRY_HEIGHT - Badge.HEIGHT) / 2;
     }
 
+    /** The wording of the row's inherit tag that fits beside its value, or null for no tag. */
+    public String visibleInheritTag(ConfigEditorScreen.ConfigEntry entry, int left, int right) {
+        if (!entry.inherited || entry.inheritTag == null) return null;
+        if (entry.inheritTagFull == null) return entry.inheritTag;
+        Font font = Minecraft.getInstance().font;
+        int room = right - 6 - (controlX(entry, left) + controlWidth(entry, font) + 6);
+        if (Badge.width(font, entry.inheritTagFull) <= room) return entry.inheritTagFull;
+        return Badge.width(font, entry.inheritTag) <= room ? entry.inheritTag : null;
+    }
+
+    /** Width of the drawn value for the types a style row can have. */
+    private static int controlWidth(ConfigEditorScreen.ConfigEntry entry, Font font) {
+        return switch (entry.type) {
+            case BOOLEAN -> ToggleControl.width(font);
+            case ENUM -> dropdownWidth(entry);
+            case COLOR -> 16 + font.width(entry.value);
+            case TEXTURE -> 20 + font.width(textureLabel(entry.value));
+            default -> font.width(entry.value);
+        };
+    }
+
+    /** A row's value as plain text, for where its control is not drawn. */
+    public static String valueText(ConfigEditorScreen.ConfigEntry entry) {
+        return switch (entry.type) {
+            case BOOLEAN -> Component.translatable(Boolean.parseBoolean(entry.value)
+                    ? "editor.historystages.display.on" : "editor.historystages.display.off").getString();
+            case ENUM -> enumLabel(entry, entry.value).getString();
+            case TEXTURE -> textureLabel(entry.value);
+            default -> entry.value;
+        };
+    }
+
+    private static String textureLabel(String value) {
+        return value.isEmpty()
+                ? Component.translatable("editor.historystages.config.texture_none").getString()
+                : value.replace("textures/block/", "").replace("textures/item/", "").replace("textures/graph/aura/", "").replace(".png", "");
+    }
+
     /** True when the cursor is on the row's inherit tag, so the screen can explain it. */
-    public static boolean overInheritTag(ConfigEditorScreen.ConfigEntry entry, int right, int y,
-                                         double mouseX, double mouseY) {
-        if (!entry.inherited || entry.inheritTag == null) return false;
-        int w = Badge.width(Minecraft.getInstance().font, entry.inheritTag);
+    public boolean overInheritTag(ConfigEditorScreen.ConfigEntry entry, int left, int right, int y,
+                                  double mouseX, double mouseY) {
+        String tag = visibleInheritTag(entry, left, right);
+        if (tag == null) return false;
+        int w = Badge.width(Minecraft.getInstance().font, tag);
         return Badge.contains(right - 6 - w, inheritTagY(y), w, mouseX, mouseY);
     }
 
@@ -218,12 +265,19 @@ public class ConfigRowList {
         // Label. An inherited row is dimmed as a whole — the value it shows belongs to
         // graph.toml, not to this stage, and the difference has to be visible at a glance.
         String label = Component.translatable(entry.labelKey).getString();
-        guiGraphics.drawString(font, label, textLeft(entry, left) + 8 + Math.round(hp * 2.0f), y + 8,
+        int labelX = textLeft(entry, left) + 8 + Math.round(hp * 2.0f);
+        for (int[] mark : ConfigSearch.marks(label, markedText)) {
+            int from = labelX + font.width(label.substring(0, mark[0]));
+            guiGraphics.fill(from - 1, y + 6, from + font.width(label.substring(mark[0], mark[1])), y + 18,
+                    0x60FFCC00);
+        }
+        guiGraphics.drawString(font, label, labelX, y + 8,
                 entry.inherited
                         ? Fade.mix(INHERITED_TEXT, INHERITED_TEXT_HOVER, hp)
                         : Fade.mix(0xFFCCCCCC, 0xFFFFFFFF, hp), false);
 
-        if (entry.inherited && entry.inheritTag != null) drawInheritTag(guiGraphics, font, entry.inheritTag, right, y);
+        String tag = visibleInheritTag(entry, left, right);
+        if (tag != null) drawInheritTag(guiGraphics, font, tag, right, y);
 
         // Value control — positioned further left for better readability
         int controlX = controlX(entry, left);
@@ -333,9 +387,26 @@ public class ConfigRowList {
             case SUBSCREEN -> {
                 boolean subHovered = mouseX >= controlX && mouseX <= right - 5
                         && mouseY >= y + 2 && mouseY < y + ENTRY_HEIGHT - 2;
-                guiGraphics.drawString(font,
-                        Component.translatable("editor.historystages.config.open_subscreen").getString(),
-                        controlX, y + 8, subHovered ? 0xFFCC00 : 0xDDDDDD, false);
+                int color = subHovered ? 0xFFCC00 : 0xDDDDDD;
+                String hint = Component.translatable("editor.historystages.config.open_subscreen").getString();
+                int x = controlX;
+                String value = entry.summary == null ? "" : entry.summary.get();
+                if (entry.summaryIsColor && value.startsWith("#")) {
+                    guiGraphics.fill(x - 1, y + 6, x + 11, y + 18, 0xFF555555);
+                    guiGraphics.fill(x, y + 7, x + 10, y + 17, 0xFF000000 | GraphColors.parse(value, 0));
+                    x += 16;
+                }
+                if (!value.isEmpty()) {
+                    // The hint gives way before the value does.
+                    int room = right - 5 - x;
+                    if (font.width(value) + 6 + font.width(hint) > room) hint = "";
+                    if (font.width(value) > room) {
+                        value = font.plainSubstrByWidth(value, Math.max(0, room - 10)) + "...";
+                    }
+                    guiGraphics.drawString(font, value, x, y + 8, color, false);
+                    x += font.width(value) + 6;
+                }
+                guiGraphics.drawString(font, hint, x, y + 8, color, false);
             }
             case TEXTURE -> {
                 // Same shape as the ITEM row: the thing itself, then its id. A texture path
@@ -358,10 +429,7 @@ public class ConfigRowList {
                         guiGraphics.blit(controlX, y + 4, 0, 16, 16, sprite);
                     }
                 }
-                String shown = entry.value.isEmpty()
-                        ? Component.translatable("editor.historystages.config.texture_none").getString()
-                        : entry.value.replace("textures/block/", "").replace("textures/item/", "").replace("textures/graph/aura/", "").replace(".png", "");
-                guiGraphics.drawString(font, shown, controlX + 20, y + 8,
+                guiGraphics.drawString(font, textureLabel(entry.value), controlX + 20, y + 8,
                         texHovered ? 0xFFCC00 : 0xDDDDDD, false);
             }
             case COLOR -> {

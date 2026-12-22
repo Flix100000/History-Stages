@@ -4,6 +4,7 @@ import net.bananemdnsa.historystages.client.editor.graph.LookPreview;
 import net.bananemdnsa.historystages.data.graph.look.LookKeys;
 import net.bananemdnsa.historystages.data.graph.look.LookResolver;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 
 /**
  * The base style: accent, box, border, text and button looks that the graph view and the stage
@@ -14,7 +15,11 @@ public class BaseLookScreen extends LookEditorScreen {
     private final LookPreview preview = new LookPreview();
 
     public BaseLookScreen(ConfigEditorScreen parent) {
-        super(parent, LookKeys.Editor.BASE);
+        this(parent, parent);
+    }
+
+    public BaseLookScreen(ConfigEditorScreen parent, Screen returnTo) {
+        super(parent, returnTo, LookKeys.Editor.BASE);
     }
 
     @Override

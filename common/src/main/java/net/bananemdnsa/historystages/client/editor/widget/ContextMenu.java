@@ -167,6 +167,9 @@ public class ContextMenu {
         ContextMenu sub = entries.get(index).submenu;
         int ey = entryY(index) - PADDING;
         sub.show(x + menuWidth - 2, ey, font);
+        // Pushed up only as far as needed. Flipped above its entry, as show() does for a menu at
+        // the cursor, it could only be reached across the other entries, which close it.
+        sub.y = MenuPlacement.clamp(ey, sub.menuHeight, Minecraft.getInstance().getWindow().getGuiScaledHeight());
         // No room on the right: open to the left instead.
         int screenW = Minecraft.getInstance().getWindow().getGuiScaledWidth();
         if (x + menuWidth - 2 + sub.menuWidth > screenW) sub.x = Math.max(0, x - sub.menuWidth + 2);
@@ -180,7 +183,8 @@ public class ContextMenu {
         if (fade < 0.02f) return;
 
         // A submenu opens while its entry is pointed at and stays while the pointer is on it.
-        int hoveredIndex = entryAt(mouseX, mouseY);
+        // Where the two overlap the submenu wins, since it is drawn on top.
+        int hoveredIndex = overSub(mouseX, mouseY) ? openSub : entryAt(mouseX, mouseY);
         if (hoveredIndex >= 0 && entries.get(hoveredIndex).submenu != null) {
             openSubmenu(hoveredIndex, font);
         } else if (openSub >= 0 && hoveredIndex >= 0 && !overSub(mouseX, mouseY)) {
