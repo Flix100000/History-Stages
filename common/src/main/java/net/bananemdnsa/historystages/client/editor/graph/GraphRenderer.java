@@ -93,6 +93,7 @@ final class GraphRenderer {
     private final Anim hoverAnim = new Anim();
 
     private final GraphCamera camera;
+    private final DecorRenderer decor;
     private ViewLook look;
     /** The stage under the cursor in the last drawn frame, for the screen's hover tooltip. */
     private String lastHoverKey;
@@ -136,6 +137,7 @@ final class GraphRenderer {
 
     GraphRenderer(GraphCamera camera) {
         this.camera = camera;
+        this.decor = new DecorRenderer(camera);
     }
 
     /** Editor view only: players have no use for knowing a stage is a pure stepping stone. */
@@ -158,6 +160,19 @@ final class GraphRenderer {
 
     void setMarkEmpty(boolean markEmpty) {
         this.markEmpty = markEmpty;
+    }
+
+    /** Decoration mode: stages fade back so the decoration under them can be worked on. */
+    private boolean dimStages;
+    private static final float DIM_STAGES = 0.35f;
+
+    void setDimStages(boolean dim) {
+        this.dimStages = dim;
+    }
+
+    /** Editor view: decoration a player cannot see yet is drawn faded rather than left out. */
+    void setDecorEditor(boolean editor) {
+        decor.setEditor(editor);
     }
 
     /**
@@ -187,6 +202,7 @@ final class GraphRenderer {
 
     void setModel(StageGraphModel model) {
         this.model = model;
+        decor.setModel(model);
         // Once per model, not per frame: which stages still have a prerequisite line open.
         List<GraphPulse.Line> lines = new ArrayList<>();
         for (StageGraphModel.Edge edge : model.edges()) lines.add(new GraphPulse.Line(edge.toKey(), edge.satisfied()));
@@ -263,7 +279,9 @@ final class GraphRenderer {
             // Edges first so their lines pass behind the nodes.
             frameFont = font;
             frameLabelBoxes.clear();
+            decor.draw(g, font, net.bananemdnsa.historystages.data.graph.decor.DecorObject.Layer.BELOW_LINES, canvasColor);
             drawEdges(g.pose().last().pose(), hoverKey);
+            decor.draw(g, font, net.bananemdnsa.historystages.data.graph.decor.DecorObject.Layer.ABOVE_LINES, canvasColor);
             drawStubChips(g, font, mouseX, mouseY);
 
             // Shapes and badges are batched; the item icons cannot be (renderItem draws on its
@@ -271,6 +289,12 @@ final class GraphRenderer {
             // them after every shape changes nothing on screen.
             long now = net.minecraft.Util.getMillis();
             boolean animate = animationsEnabled();
+            if (dimStages) {
+                // Batches and text honour the shader colour's alpha; item models do not blend,
+                // so their icons stay solid, which still leaves the stage readable.
+                QuadBatch.setAlphaScale(DIM_STAGES);
+                com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, DIM_STAGES);
+            }
             for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
                 if (nodeOffScreen(e.getValue())) continue;
                 drawAura(g, e.getValue(), now, animate);
@@ -301,6 +325,11 @@ final class GraphRenderer {
                     if (nodeOffScreen(e.getValue())) continue;
                     drawLabel(g, font, e.getValue());
                 }
+            }
+            if (dimStages) {
+                g.flush();
+                QuadBatch.setAlphaScale(1f);
+                com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
             }
             if (markEmpty) {
                 for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {

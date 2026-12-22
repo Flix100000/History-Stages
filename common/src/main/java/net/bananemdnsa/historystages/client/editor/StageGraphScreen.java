@@ -151,12 +151,20 @@ public class StageGraphScreen extends Screen {
     private boolean showFrameTime;
     /** "Choose creature" overlay; built on first use, aimed at {@link #creatureTargets}. */
     private net.bananemdnsa.historystages.client.editor.widget.list.SearchableEntityList creaturePicker;
-    private boolean creatureChosen;
     private Set<String> creatureTargets = Set.of();
     private final GraphShortcutPanel shortcutPanel = new GraphShortcutPanel();
     private boolean shortcutsOpen;
     /** Editor mode only; null in the player view. */
     private StyledButton undoButton;
+
+    // --- Decoration mode ---
+    private static final int DECOR_BUTTON_W = 50;
+    /** Kept across rebuilds and detours through dialogs: the author is still decorating. */
+    private boolean decorMode;
+    private net.bananemdnsa.historystages.client.editor.graph.DecorEditor decorEditor;
+    private net.bananemdnsa.historystages.client.editor.graph.DecorPropertiesPanel decorPanel;
+    private net.bananemdnsa.historystages.api.editor.widget.PickerOverlay decorPicker;
+    private StyledButton decorButton;
     private StyledButton redoButton;
     private StyledButton helpButton;
     private StyledButton zoomInButton;
@@ -271,6 +279,11 @@ public class StageGraphScreen extends Screen {
             canvas.setModel(model);
         }
         canvas.setLook(look);
+        if (editorView && decorEditor == null) {
+            decorEditor = new net.bananemdnsa.historystages.client.editor.graph.DecorEditor(canvas, decorHost());
+            decorPanel = new net.bananemdnsa.historystages.client.editor.graph.DecorPropertiesPanel(decorEditor);
+        }
+        canvas.setDecorMode(editorView && decorMode);
         // Back from the detail window: its ring only said which stage the window was about.
         if (detailKey != null && !keepView) {
             if (detailKey.equals(canvas.focusedKey())) canvas.highlight(null);
@@ -362,13 +375,22 @@ public class StageGraphScreen extends Screen {
             // Next to Re-arrange when the title leaves room for it, otherwise in front of the
             // undo group — at a large GUI scale the left group runs into the centred title.
             int titleLeft = this.width / 2 - this.font.width(this.title) / 2;
-            int presetsX = PRESETS_BUTTON_X + PRESETS_BUTTON_W + 4 <= titleLeft
+            // Presets and Decor move as a pair, so neither ends up under the title alone.
+            boolean leftFits = PRESETS_BUTTON_X + PRESETS_BUTTON_W + 6 + DECOR_BUTTON_W + 4 <= titleLeft;
+            int presetsX = leftFits
                     ? PRESETS_BUTTON_X
-                    : iconX - ICON_BUTTON_GAP - PRESETS_BUTTON_W;
+                    : iconX - ICON_BUTTON_GAP - DECOR_BUTTON_W - ICON_BUTTON_GAP - PRESETS_BUTTON_W;
             this.addRenderableWidget(StyledButton.of(
                     Component.translatable("editor.historystages.graph.preset.manage"),
                     btn -> this.minecraft.setScreen(new StylePresetsScreen(this)),
                     presetsX, BACK_BUTTON_Y, PRESETS_BUTTON_W, BACK_BUTTON_H));
+            int decorX = leftFits
+                    ? PRESETS_BUTTON_X + PRESETS_BUTTON_W + 6
+                    : iconX - ICON_BUTTON_GAP - DECOR_BUTTON_W;
+            decorButton = this.addRenderableWidget(StyledButton.of(
+                    Component.translatable("editor.historystages.graph.decor.mode"),
+                    btn -> toggleDecorMode(),
+                    decorX, BACK_BUTTON_Y, DECOR_BUTTON_W, BACK_BUTTON_H));
         }
     }
 
@@ -397,6 +419,14 @@ public class StageGraphScreen extends Screen {
      */
     private void placeRegions(int sidebarW) {
         int contentHeight = contentHeight();
+        if (decorActive()) {
+            // The stage list folds away and the properties panel takes its place on the left.
+            int panelW = net.bananemdnsa.historystages.client.editor.graph.DecorPropertiesPanel.WIDTH;
+            canvas.setBounds(panelW, TOP_BAR_H, Math.max(0, this.width - panelW), contentHeight);
+            decorPanel.setBounds(0, TOP_BAR_H, panelW, contentHeight);
+            if (legend != null) legend.setBounds(panelW, TOP_BAR_H, Math.max(0, this.width - panelW), contentHeight);
+            return;
+        }
         boolean right = sidebarRight();
         boolean under = sidebar != null && mode == Mode.PLAYER && appliedLook.view().sidebarOpacity() < 100;
         if (sidebar != null && right) sidebar.setX(this.width - sidebarW);
@@ -479,7 +509,10 @@ public class StageGraphScreen extends Screen {
         // is where the canvas viewport starts, so both it and the legend are re-bounded every
         // frame; setBounds only moves the viewport and leaves pan and zoom untouched, so the map
         // holds still and simply reveals more area on the left.
-        if (sidebar != null) {
+        if (decorActive()) {
+            decorEditor.tick();
+            placeRegions(0);
+        } else if (sidebar != null) {
             placeRegions(sidebar.advanceWidth());
         }
 
@@ -487,7 +520,10 @@ public class StageGraphScreen extends Screen {
         frameTimer.begin();
         canvas.render(g, this.font, mouseX, mouseY, partialTick);
         frameTimer.end();
-        if (sidebar != null) {
+        if (decorActive()) {
+            decorEditor.renderOverlay(g, this.font);
+            decorPanel.render(g, this.font, mouseX, mouseY);
+        } else if (sidebar != null) {
             sidebar.setDraggingFromTray(canvas.draggedUnplaced());
             if (mode == Mode.EDITOR) {
                 String hint = null;
@@ -513,9 +549,19 @@ public class StageGraphScreen extends Screen {
             creaturePicker.render(g, this.font, mouseX, mouseY);
             g.pose().popPose();
         }
+        if (decorPickerOpen()) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 600);
+            decorPicker.render(g, this.font, mouseX, mouseY);
+            g.pose().popPose();
+        }
 
-        if (undoButton != null) undoButton.active = history.canUndo();
-        if (redoButton != null) redoButton.active = history.canRedo();
+        if (undoButton != null) undoButton.active = decorActive() ? decorEditor.canUndo() : history.canUndo();
+        if (redoButton != null) redoButton.active = decorActive() ? decorEditor.canRedo() : history.canRedo();
+        if (decorButton != null) {
+            Component label = Component.translatable("editor.historystages.graph.decor.mode");
+            decorButton.setMessage(decorMode ? label.copy().withStyle(ChatFormatting.GOLD) : label);
+        }
         Component help = Component.translatable("editor.historystages.graph.button.help");
         helpButton.setMessage(shortcutsOpen ? help.copy().withStyle(ChatFormatting.GOLD) : help);
 
@@ -543,7 +589,7 @@ public class StageGraphScreen extends Screen {
             g.pose().translate(0, 0, 450);
             contextMenu.render(g, this.font, mouseX, mouseY);
             g.pose().popPose();
-        } else if (!renderNodeTooltip(g, mouseX, mouseY)) {
+        } else if (decorActive() || !renderNodeTooltip(g, mouseX, mouseY)) {
             renderButtonTooltip(g, mouseX, mouseY);
         }
     }
@@ -827,10 +873,20 @@ public class StageGraphScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (creaturePickerOpen()) return creaturePicker.mouseClicked(mouseX, mouseY);
+        if (decorPickerOpen()) return decorPicker.mouseClicked(mouseX, mouseY);
         if (edgesPopup.isVisible()) return edgesPopup.mouseClicked(mouseX, mouseY, button);
         if (contextMenu != null && contextMenu.isVisible()) {
             contextMenu.mouseClicked(mouseX, mouseY, button);
             return true;
+        }
+        if (decorActive()) {
+            if (shortcutsOpen && shortcutPanel.contains(mouseX, mouseY)) return true;
+            if (decorPanel.mouseClicked(mouseX, mouseY, button)) return true;
+            if (legend != null && legend.mouseClicked(mouseX, mouseY, button)) return true;
+            if (decorEditor.mouseClicked(mouseX, mouseY, button)) return true;
+            // Stages stay put in this mode: the canvas only pans.
+            if (canvas.mouseClicked(mouseX, mouseY, button)) return true;
+            return super.mouseClicked(mouseX, mouseY, button);
         }
         if (shortcutsOpen && shortcutPanel.contains(mouseX, mouseY)) return true;
         if (sidebar != null && sidebar.mouseClicked(mouseX, mouseY, button)) return true;
@@ -1026,18 +1082,10 @@ public class StageGraphScreen extends Screen {
     private void openCreaturePicker(Set<String> graphKeys) {
         creatureTargets = graphKeys;
         if (creaturePicker == null) {
-            creaturePicker = new net.bananemdnsa.historystages.client.editor.widget.list.SearchableEntityList(id -> {
-                // The picker hands over one id per ticked entry on confirm; a stage shows one
-                // creature, so the first one wins and the rest are ignored.
-                if (creatureChosen) return;
-                creatureChosen = true;
-                saveShowcase(creatureTargets, SaveStageShowcasePacket.Field.ENTITY_ICON, id);
-                creaturePicker.hide();
-            });
-            // The same picker as everywhere else in the editor: tabs, selection and an Add button.
-            creaturePicker.setMultiSelect(true);
+            // Single choice: a click on a creature picks it and closes the picker.
+            creaturePicker = new net.bananemdnsa.historystages.client.editor.widget.list.SearchableEntityList(
+                    id -> saveShowcase(creatureTargets, SaveStageShowcasePacket.Field.ENTITY_ICON, id));
         }
-        creatureChosen = false;
         creaturePicker.show(this.width / 2, this.height / 2, this.width);
     }
 
@@ -1130,7 +1178,13 @@ public class StageGraphScreen extends Screen {
         // Before the canvas: a scrollbar drag starts inside the sidebar but travels well past
         // its edges, and must not turn into a pan the moment the cursor leaves the strip.
         if (creaturePickerOpen()) return creaturePicker.mouseDragged(mouseX, mouseY);
+        if (decorPickerOpen()) return decorPicker.mouseDragged(mouseX, mouseY);
         if (edgesPopup.isVisible()) return edgesPopup.mouseDragged(mouseX, mouseY);
+        if (decorActive()) {
+            if (decorEditor.mouseDragged(mouseX, mouseY, button)) return true;
+            if (canvas.mouseDragged(mouseX, mouseY, button, dragX, dragY)) return true;
+            return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        }
         if (sidebar != null && sidebar.mouseDragged(mouseY)) return true;
         if (canvas.mouseDragged(mouseX, mouseY, button, dragX, dragY)) return true;
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -1139,7 +1193,14 @@ public class StageGraphScreen extends Screen {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (creaturePickerOpen() && creaturePicker.mouseReleased()) return true;
+        if (decorPickerOpen() && decorPicker.mouseReleased()) return true;
         if (edgesPopup.mouseReleased()) return true;
+        if (decorActive()) {
+            pressedOnCanvas = false;
+            if (decorEditor.mouseReleased(button)) return true;
+            if (canvas.mouseReleased(mouseX, mouseY, button)) return true;
+            return super.mouseReleased(mouseX, mouseY, button);
+        }
         if (sidebar != null) sidebar.mouseReleased();
         boolean handled = canvas.mouseReleased(mouseX, mouseY, button);
 
@@ -1165,8 +1226,14 @@ public class StageGraphScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (creaturePickerOpen()) return creaturePicker.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        if (decorPickerOpen()) return decorPicker.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         if (edgesPopup.isVisible()) return edgesPopup.mouseScrolled(mouseX, mouseY, scrollY);
         if (shortcutsOpen && shortcutPanel.contains(mouseX, mouseY)) return true;
+        if (decorActive()) {
+            if (decorPanel.mouseScrolled(mouseX, mouseY, scrollY)) return true;
+            if (canvas.mouseScrolled(mouseX, mouseY, scrollY)) return true;
+            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
         if (sidebar != null && sidebar.mouseScrolled(mouseX, mouseY, scrollY)) return true;
         if (canvas.mouseScrolled(mouseX, mouseY, scrollY)) return true;
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -1175,6 +1242,11 @@ public class StageGraphScreen extends Screen {
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
         if (creaturePickerOpen()) return creaturePicker.charTyped(codePoint);
+        if (decorPickerOpen()) return decorPicker.charTyped(codePoint);
+        if (decorActive()) {
+            if (decorPanel.charTyped(codePoint)) return true;
+            return super.charTyped(codePoint, modifiers);
+        }
         if (sidebar != null && sidebar.charTyped(codePoint)) return true;
         return super.charTyped(codePoint, modifiers);
     }
@@ -1202,10 +1274,32 @@ public class StageGraphScreen extends Screen {
             return true;
         }
         if (creaturePickerOpen()) return creaturePicker.keyPressed(keyCode);
+        if (decorPickerOpen()) return decorPicker.keyPressed(keyCode);
         if (edgesPopup.isVisible()) return edgesPopup.keyPressed(keyCode);
         if (keyCode == GLFW.GLFW_KEY_F9) {
             showFrameTime = !showFrameTime;
             return true;
+        }
+        if (decorActive()) {
+            if (decorPanel.keyPressed(keyCode)) return true;
+            if (decorPanel.isEditing()) return true;
+            if (decorEditor.keyPressed(keyCode)) return true;
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE && shortcutsOpen) {
+                shortcutsOpen = false;
+                return true;
+            }
+            // Esc with nothing left to cancel leaves the mode before it leaves the graph.
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                toggleDecorMode();
+                return true;
+            }
+            boolean menuOpen = contextMenu != null && contextMenu.isVisible();
+            if (!menuOpen && !decorEditor.isGesture()) {
+                GraphKeys.Action action = GraphKeys.resolve(keyCode, GLFW.glfwGetKeyName(keyCode, scanCode),
+                        hasControlDown(), hasShiftDown());
+                if (action != null && runDecorShortcut(action)) return true;
+            }
+            return super.keyPressed(keyCode, scanCode, modifiers);
         }
         if (sidebar != null && sidebar.keyPressed(keyCode)) return true;
         boolean typing = sidebar != null && sidebar.isSearchFocused();
@@ -1285,6 +1379,13 @@ public class StageGraphScreen extends Screen {
     @Override
     public void onClose() {
         this.minecraft.setScreen(parent);
+    }
+
+    /** Also runs when a dialog opens on top, so nothing half-done is left behind. */
+    @Override
+    public void removed() {
+        if (decorEditor != null) decorEditor.leave();
+        super.removed();
     }
 
     @Override
@@ -1416,18 +1517,138 @@ public class StageGraphScreen extends Screen {
         return out;
     }
 
+    // --- Decoration mode ----------------------------------------------------------------------
+
+    private boolean decorActive() {
+        return decorMode && mode == Mode.EDITOR && decorEditor != null;
+    }
+
+    private boolean decorPickerOpen() {
+        return decorPicker != null && decorPicker.isVisible();
+    }
+
+    private void toggleDecorMode() {
+        if (decorEditor != null) decorEditor.leave();
+        decorMode = !decorMode;
+        canvas.clearSelection();
+        canvas.setDecorMode(decorActive());
+        if (contextMenu != null) contextMenu.hide();
+    }
+
+    /** In the decoration mode only the view keys and undo/redo mean anything. */
+    private boolean runDecorShortcut(GraphKeys.Action action) {
+        switch (action) {
+            case UNDO -> travel(true);
+            case REDO -> travel(false);
+            case FIT -> canvas.fitToContent();
+            case ZOOM_IN -> canvas.zoomBy(1);
+            case ZOOM_OUT -> canvas.zoomBy(-1);
+            case ZOOM_RESET -> canvas.resetZoom();
+            case MINIMAP -> canvas.toggleMinimap();
+            case HELP -> shortcutsOpen = !shortcutsOpen;
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private net.bananemdnsa.historystages.client.editor.graph.DecorEditor.Host decorHost() {
+        return new net.bananemdnsa.historystages.client.editor.graph.DecorEditor.Host() {
+            @Override
+            public void openTexturePicker(java.util.function.Consumer<String> onPick) {
+                net.bananemdnsa.historystages.client.editor.graph.AuraPicker auras = new net.bananemdnsa.historystages.client.editor.graph.AuraPicker("", path -> {
+                    decorPicker = null;
+                    onPick.accept(path);
+                }, () -> {
+                    net.bananemdnsa.historystages.client.editor.widget.list.SearchableTextureList list =
+                            new net.bananemdnsa.historystages.client.editor.widget.list.SearchableTextureList(texture -> {
+                                decorPicker = null;
+                                onPick.accept(texture);
+                            }, List.of("textures/block", "textures/item"), List.of(
+                                    Component.translatable("editor.historystages.graph.aura.tab.blocks").getString(),
+                                    Component.translatable("editor.historystages.graph.aura.tab.items").getString()));
+                    decorPicker = list;
+                    list.show(width / 2, height / 2, width);
+                }, () -> {
+                    decorPicker = null;
+                    minecraft.setScreen(new net.bananemdnsa.historystages.client.editor.dialog.DecorTexturePathScreen(
+                            StageGraphScreen.this, "", onPick));
+                });
+                decorPicker = auras;
+                auras.show(width / 2, height / 2, width);
+            }
+
+            @Override
+            public void openItemPicker(java.util.function.Consumer<String> onPick) {
+                net.bananemdnsa.historystages.client.editor.widget.list.SearchableItemList list =
+                        new net.bananemdnsa.historystages.client.editor.widget.list.SearchableItemList(id -> {
+                            decorPicker = null;
+                            onPick.accept(id);
+                        });
+                decorPicker = list;
+                list.show(width / 2, height / 2, width);
+            }
+
+            @Override
+            public void openCreaturePicker(java.util.function.Consumer<String> onPick) {
+                net.bananemdnsa.historystages.client.editor.widget.list.SearchableEntityList list =
+                        new net.bananemdnsa.historystages.client.editor.widget.list.SearchableEntityList(id -> {
+                            decorPicker = null;
+                            onPick.accept(id);
+                        });
+                decorPicker = list;
+                list.show(width / 2, height / 2, width);
+            }
+
+            @Override
+            public void openTextDialog(String current, java.util.function.Consumer<String> onDone) {
+                minecraft.setScreen(new net.bananemdnsa.historystages.api.editor.widget.FormattedTextScreen(
+                        StageGraphScreen.this,
+                        Component.translatable("editor.historystages.graph.decor.text.title"),
+                        current,
+                        Component.translatable("editor.historystages.graph.decor.text.hint").getString(),
+                        List.of(), onDone));
+            }
+
+            @Override
+            public void openColorDialog(Component title, String current, String defaultValue,
+                                        java.util.function.Consumer<String> onDone) {
+                minecraft.setScreen(new net.bananemdnsa.historystages.client.editor.dialog.ColorInputScreen(
+                        StageGraphScreen.this, title, current, defaultValue, onDone));
+            }
+
+            @Override
+            public void showContextMenu(ContextMenu menu, int x, int y) {
+                contextMenu = menu;
+                Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                menu.show(x, y, font);
+            }
+        };
+    }
+
     /** Undo when {@code backwards}, redo otherwise. */
     private void travel(boolean backwards) {
+        if (decorActive()) {
+            net.bananemdnsa.historystages.data.graph.decor.DecorHistory.Result decor =
+                    backwards ? decorEditor.undo() : decorEditor.redo();
+            if (decor == net.bananemdnsa.historystages.data.graph.decor.DecorHistory.Result.DISCARDED) showHistoryDiscarded();
+            return;
+        }
         GraphLayoutHistory.Result result = backwards ? history.undo(applier) : history.redo(applier);
         switch (result) {
             case DONE -> {
                 canvas.clearSelection();
                 reloadModel();
             }
-            case DISCARDED -> EditorToastHandler.show(EditorToast.Level.INFO,
-                    Component.translatable("editor.historystages.graph.history.discarded.title"),
-                    Component.translatable("editor.historystages.graph.history.discarded.message"));
+            case DISCARDED -> showHistoryDiscarded();
             case NOTHING -> { }
         }
+    }
+
+    private static void showHistoryDiscarded() {
+        EditorToastHandler.show(EditorToast.Level.INFO,
+                Component.translatable("editor.historystages.graph.history.discarded.title"),
+                Component.translatable("editor.historystages.graph.history.discarded.message"));
     }
 }

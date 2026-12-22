@@ -239,8 +239,24 @@ final class GraphInteraction {
 
     // --- Input --------------------------------------------------------------------------------
 
+    /** Decoration mode: any press pans, no stage is picked up or selected. */
+    private boolean panOnly;
+
+    void setPanOnly(boolean panOnly) {
+        this.panOnly = panOnly;
+        if (panOnly) {
+            clearDrag();
+            band = null;
+        }
+    }
+
     boolean mouseClicked(double mx, double my, int button) {
         if (!camera.within(mx, my)) return false;
+        if (panOnly) {
+            if (button != 0 && button != 2) return false;
+            panning = true;
+            return true;
+        }
 
         // Middle mouse always pans, even with a node under the cursor. Left-drag on empty space
         // pans too, but that is unusable in the editor once the map is dense — there is barely

@@ -30,6 +30,7 @@ public final class TextureSizes {
     }
 
     public static void clear() {
+        DecorRenderer.clearTextureCache();
         CACHE.clear();
     }
 

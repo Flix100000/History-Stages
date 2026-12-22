@@ -53,6 +53,9 @@ public class ClientDisconnectHandler {
         // Undo steps are snapshots of the last server's graph; replayed on the next one they
         // would send that layout there.
         GraphLayoutHistory.CLIENT.clear();
+        net.bananemdnsa.historystages.data.graph.decor.DecorHistory.CLIENT.clear();
+        net.bananemdnsa.historystages.data.graph.decor.DecorPending.CLIENT.clear();
+        net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.set(null);
         // The server pushed its config values into our specs and never wrote our file, so our own
         // settings are only a memory away. Without this they would stay until the game restarts,
         // and the visual ones are visible the moment the next singleplayer world opens.

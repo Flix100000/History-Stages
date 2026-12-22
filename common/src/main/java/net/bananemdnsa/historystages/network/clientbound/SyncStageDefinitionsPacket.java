@@ -57,7 +57,8 @@ public record SyncStageDefinitionsPacket(Map<String, StageEntry> stages,
                                          String graphStages,
                                          boolean graphGlobalFrozen,
                                          boolean graphIndividualFrozen,
-                                         String disguises) implements CustomPacketPayload {
+                                         String disguises,
+                                         String graphDecor) implements CustomPacketPayload {
     private static final Gson GSON = new Gson();
     private static final java.lang.reflect.Type MAP_TYPE = new TypeToken<Map<String, StageEntry>>() {}.getType();
     private static final java.lang.reflect.Type PATH_MAP_TYPE = new TypeToken<Map<String, String>>() {}.getType();
@@ -73,7 +74,9 @@ public record SyncStageDefinitionsPacket(Map<String, StageEntry> stages,
                 GraphStageData.toJson(GraphStageData.get()),
                 GraphLayoutData.get().globalFrozen(),
                 GraphLayoutData.get().individualFrozen(),
-                DisguiseRuleSet.toJson(DisguiseData.get()));
+                DisguiseRuleSet.toJson(DisguiseData.get()),
+                net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.toCompactJson(
+                        net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.get()));
     }
 
     public SyncStageDefinitionsPacket(Map<String, StageEntry> stages, Map<String, StageEntry> individualStages) {
@@ -86,7 +89,9 @@ public record SyncStageDefinitionsPacket(Map<String, StageEntry> stages,
                 GraphStageData.toJson(GraphStageData.get()),
                 GraphLayoutData.get().globalFrozen(),
                 GraphLayoutData.get().individualFrozen(),
-                DisguiseRuleSet.toJson(DisguiseData.get()));
+                DisguiseRuleSet.toJson(DisguiseData.get()),
+                net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.toCompactJson(
+                        net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.get()));
     }
 
     public static final CustomPacketPayload.Type<SyncStageDefinitionsPacket> TYPE =
@@ -121,6 +126,7 @@ public record SyncStageDefinitionsPacket(Map<String, StageEntry> stages,
         buffer.writeBoolean(msg.graphGlobalFrozen);
         buffer.writeBoolean(msg.graphIndividualFrozen);
         PacketJson.write(buffer, msg.disguises != null ? msg.disguises : "{}", MAX_JSON_CHARS, "disguises");
+        PacketJson.write(buffer, msg.graphDecor != null ? msg.graphDecor : "{}", MAX_JSON_CHARS, "graph decoration");
     }
 
     private static SyncStageDefinitionsPacket decode(FriendlyByteBuf buffer) {
@@ -141,9 +147,10 @@ public record SyncStageDefinitionsPacket(Map<String, StageEntry> stages,
         boolean graphGlobalFrozen = buffer.readBoolean();
         boolean graphIndividualFrozen = buffer.readBoolean();
         String disguises = PacketJson.read(buffer, MAX_JSON_CHARS, "disguises");
+        String graphDecor = PacketJson.read(buffer, MAX_JSON_CHARS, "graph decoration");
         return new SyncStageDefinitionsPacket(stages, individualStages, stagePaths,
                 individualStagePaths, folders, individualFolders, graphLayout, graphStages,
-                graphGlobalFrozen, graphIndividualFrozen, disguises);
+                graphGlobalFrozen, graphIndividualFrozen, disguises, graphDecor);
     }
 
     public static void handle(SyncStageDefinitionsPacket msg, IPayloadContext ctx) {
@@ -156,6 +163,11 @@ public record SyncStageDefinitionsPacket(Map<String, StageEntry> stages,
             GraphLayoutData.setFromSync(layout.global(), layout.individual(),
                     msg.graphGlobalFrozen, msg.graphIndividualFrozen);
             GraphStageData.set(GraphStageData.fromJson(msg.graphStages));
+            net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.Snapshot decor =
+                    net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.fromJson(msg.graphDecor);
+            if (net.bananemdnsa.historystages.data.graph.decor.DecorPending.CLIENT.accept(decor.objects())) {
+                net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.set(decor);
+            }
             DisguiseData.set(DisguiseRuleSet.fromJson(msg.disguises).set());
             StageManager.rebuildDualPhase();
             EditorDataCache.setStages(new HashMap<>(msg.stages));

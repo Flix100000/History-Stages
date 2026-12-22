@@ -79,13 +79,20 @@ final class QuadBatch {
         buf.addVertex(matrix, tlX, tlY, 0f).setUv(u0, v0).setColor(r, g, b, a);
     }
 
+    /** Multiplies every batch's alpha; the decoration mode dims the stages with it. */
+    private static float alphaScale = 1f;
+
+    static void setAlphaScale(float scale) {
+        alphaScale = scale;
+    }
+
     /** Draws everything collected so far and empties the batch. */
     void flush() {
         if (open.isEmpty()) return;
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+        RenderSystem.setShaderColor(1f, 1f, 1f, alphaScale);
         for (Map.Entry<ResourceLocation, BufferBuilder> e : open.entrySet()) {
             MeshData mesh = e.getValue().build();
             if (mesh == null) continue; // nothing was added for this texture

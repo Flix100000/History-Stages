@@ -62,6 +62,7 @@ public final class GraphCanvas {
         this.minimap = new GraphMinimap(camera, renderer);
         renderer.setMarkEmpty(editor);
         renderer.setGhostHiddenEdges(editor);
+        renderer.setDecorEditor(editor);
         setModel(model);
     }
 
@@ -194,6 +195,53 @@ public final class GraphCanvas {
 
     public int screenX(int gridX) {
         return camera.screenX(gridX);
+    }
+
+    // --- Decoration: fractional grid positions, same mapping the renderer uses --------------
+
+    /** Screen pixels per grid cell at the current zoom. */
+    public float cellPx() {
+        return camera.cellSize() * camera.zoom();
+    }
+
+    public float decorScreenX(double gridX) {
+        return (float) (camera.panX() + gridX * cellPx());
+    }
+
+    public float decorScreenY(double gridY) {
+        return (float) (camera.panY() + gridY * cellPx());
+    }
+
+    public double decorGridX(double screenX) {
+        return (screenX - camera.panX()) / cellPx();
+    }
+
+    public double decorGridY(double screenY) {
+        return (screenY - camera.panY()) / cellPx();
+    }
+
+    public boolean within(double mx, double my) {
+        return camera.within(mx, my);
+    }
+
+    /** Clips to the map; the caller pairs it with {@code disableScissor}. */
+    public void enableMapScissor(GuiGraphics g) {
+        g.enableScissor(camera.viewX(), camera.viewY(), camera.viewX() + camera.viewW(), camera.viewY() + camera.viewH());
+    }
+
+    /** Top centre of the map, where the decoration mode shows its pick hint. */
+    public int decorHintX() {
+        return camera.viewX() + camera.viewW() / 2;
+    }
+
+    public int decorHintY() {
+        return camera.viewY() + 6;
+    }
+
+    /** Decoration mode: stages hold still and dim, the map only pans. */
+    public void setDecorMode(boolean on) {
+        interaction.setPanOnly(on);
+        renderer.setDimStages(on);
     }
 
     public int screenY(int gridY) {

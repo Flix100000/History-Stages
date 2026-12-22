@@ -12,6 +12,7 @@ public final class GraphSettingsPaths {
 
     public static final String LAYOUT_FILE = "graph_layout.json";
     public static final String STAGES_FILE = "graph_stages.json";
+    public static final String DECOR_FILE = "graph_decor.json";
 
     private GraphSettingsPaths() {}
 

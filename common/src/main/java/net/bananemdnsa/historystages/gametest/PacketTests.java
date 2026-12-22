@@ -162,7 +162,8 @@ public class PacketTests {
                 Map.of("gametest:stage_0", "early/ores"), Map.of(),
                 Set.of("early", "early/ores"), Set.of(),
                 "{\"global\":{}}", "{\"descriptions\":{}}", true, false,
-                "{\"minecraft:emerald_ore\":{\"as\":\"minecraft:stone\"}}");
+                "{\"minecraft:emerald_ore\":{\"as\":\"minecraft:stone\"}}",
+                "{\"objects\":[]}");
     }
 
     @GameTest(template = HsGameTest.EMPTY)

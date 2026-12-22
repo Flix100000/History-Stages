@@ -161,6 +161,7 @@ public class StageManager {
         // reload get their graph positions refreshed from this one place.
         net.bananemdnsa.historystages.data.graph.GraphLayoutData.load();
         net.bananemdnsa.historystages.data.graph.GraphStageData.load();
+        net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.load();
         recomputeGraphLayout();
 
         for (String problem : net.bananemdnsa.historystages.data.disguise.DisguiseData.load()) {
