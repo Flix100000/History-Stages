@@ -21,6 +21,10 @@ public final class GraphShortcutPanel {
     private static final String[] EDITOR_ONLY = {"undo", "redo", "select", "remove"};
     private static final String[] EDITOR_MOUSE = {"drag", "ctrl_click", "ctrl_drag"};
 
+    private static final String[] DECOR_VIEW = {"fit", "zoom", "minimap", "esc"};
+    private static final String[] DECOR_KEYS = {"undo", "redo", "decor_all", "decor_copy", "decor_nudge", "decor_lock", "decor_delete"};
+    private static final String[] DECOR_MOUSE = {"decor_click", "decor_band", "decor_edit", "decor_alt", "decor_shift"};
+
     private static final int BODY = 0xFF1A1A1A;
     private static final int FRAME = 0xFF333333;
     private static final int GOLD = 0xFFFFCC00;
@@ -46,10 +50,13 @@ public final class GraphShortcutPanel {
     private int keyColumnW;
 
     /** Builds the content for the current mode and anchors the panel's top-right corner. */
-    public void layout(Font font, int right, int top, boolean editor) {
+    public void layout(Font font, int right, int top, boolean editor, boolean decor) {
         sections.clear();
-        sections.add(section("everywhere", EVERYWHERE));
-        if (editor) {
+        sections.add(section("everywhere", decor ? DECOR_VIEW : EVERYWHERE));
+        if (decor) {
+            sections.add(section("decor", DECOR_KEYS));
+            sections.add(section("mouse", DECOR_MOUSE));
+        } else if (editor) {
             sections.add(section("editor", EDITOR_ONLY));
             sections.add(section("mouse", EDITOR_MOUSE));
         }

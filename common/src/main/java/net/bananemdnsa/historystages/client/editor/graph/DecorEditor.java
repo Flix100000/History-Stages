@@ -3,12 +3,17 @@ package net.bananemdnsa.historystages.client.editor.graph;
 import com.mojang.math.Axis;
 import net.bananemdnsa.historystages.client.ClientPacketHandler;
 import net.bananemdnsa.historystages.client.editor.widget.ContextMenu;
+import net.bananemdnsa.historystages.data.StageManager;
 import net.bananemdnsa.historystages.data.graph.GraphPos;
+import net.bananemdnsa.historystages.data.graph.decor.DecorAlign;
+import net.bananemdnsa.historystages.data.graph.decor.DecorClipboard;
 import net.bananemdnsa.historystages.data.graph.decor.DecorGesture;
 import net.bananemdnsa.historystages.data.graph.decor.DecorHistory;
 import net.bananemdnsa.historystages.data.graph.decor.DecorLayout;
 import net.bananemdnsa.historystages.data.graph.decor.DecorObject;
 import net.bananemdnsa.historystages.data.graph.decor.DecorPending;
+import net.bananemdnsa.historystages.data.graph.decor.DecorResize;
+import net.bananemdnsa.historystages.data.graph.decor.DecorSnap;
 import net.bananemdnsa.historystages.data.graph.decor.DecorValidator;
 import net.bananemdnsa.historystages.data.graph.decor.DecorVisibility;
 import net.bananemdnsa.historystages.data.graph.decor.GraphDecorData;
@@ -20,13 +25,17 @@ import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
 /**
  * The decoration mode of the graph editor: selecting, dragging, resizing and turning decoration
- * objects, their context menus, and the stage pick used for pinning and conditions.
+ * objects, their context menus, the stage pick used for pinning and conditions, and the look at
+ * the map as a player would see it.
  *
  * <p>Every edit is applied locally at once, so the map follows the mouse. History and the save
  * packet only happen once a gesture is finished (mouse released, dialog closed, arrow keys left
@@ -44,7 +53,12 @@ public final class DecorEditor {
 
         void openTextDialog(String current, Consumer<String> onDone);
 
-        void openColorDialog(Component title, String current, String defaultValue, Consumer<String> onDone);
+        /** {@code onLive} gets every colour on the way; {@code onCancel} has to take those back. */
+        void openColorDialog(Component title, String current, String defaultValue,
+                             Consumer<String> onLive, Consumer<String> onDone, Runnable onCancel);
+
+        /** The player view was switched, or stages in it: the map has to be built again. */
+        void playerViewChanged();
 
         void showContextMenu(ContextMenu menu, int x, int y);
     }
@@ -59,24 +73,54 @@ public final class DecorEditor {
     /** Arrow keys pressed within this time of each other are one step. */
     private static final long NUDGE_IDLE_MS = 400;
 
+    /** Pixels a press may move and still be a click. */
+    private static final int CLICK_SLOP = 3;
+    private static final long DOUBLE_CLICK_MS = 300;
+    /** Pixels within which an edge or centre sticks to a line. */
+    private static final double SNAP_REACH = 5;
+    private static final int SELECT_LOCKED = 0xFF8A7F99;
+    private static final int GUIDE = 0xFF44CCFF;
+    private static final int BAND_FILL = 0x22C9A0FF;
+
     /** Copy and paste across openings of the graph. */
-    private static DecorObject clipboard;
+    private static DecorClipboard clipboard;
+    /** Stays as the author left it until the game is closed. */
+    private static boolean snapping = true;
 
     private final GraphCanvas canvas;
     private final Host host;
     private final DecorHistory history = DecorHistory.CLIENT;
 
-    private String selectedId;
+    private final Set<String> selection = new LinkedHashSet<>();
+    /** Switched off in the list until the graph is closed; players still see them. */
+    private final Set<String> hidden = new HashSet<>();
     private PickTarget picking;
 
-    // Drag state. A gesture without a grab is a run of arrow keys that has not been saved yet.
-    private enum Grab { NONE, MOVE, RESIZE, ROTATE }
+    /** A gesture without a grab is a run of arrow keys that has not been saved yet. */
+    private enum Grab { NONE, MOVE, RESIZE, ROTATE, COLOUR }
 
     private Grab grab = Grab.NONE;
     private int handleX, handleY;
     private double pressX, pressY;
+    /** False until the mouse has left the spot it was pressed on. */
+    private boolean moved;
     private DecorGesture gesture;
     private long nudgedAt;
+
+    /** What a drag sticks to, collected once when it begins. */
+    private double[] snapX = {}, snapY = {};
+    private double guideX = Double.NaN, guideY = Double.NaN;
+
+    /** Selection frame {x, y, x, y} while one is being dragged out. */
+    private double[] band;
+    /** A press on empty map: the canvas pans, and only a press that stays put clears the selection. */
+    private boolean emptyPress;
+    private String lastClicked;
+    private long lastClickAt;
+    private double mouseX, mouseY;
+
+    /** The stages the imagined player has, or null while the author looks at the map as an author. */
+    private Set<String> playerUnlocks;
 
     public DecorEditor(GraphCanvas canvas, Host host) {
         this.canvas = canvas;
@@ -89,8 +133,142 @@ public final class DecorEditor {
         return GraphDecorData.get().objects();
     }
 
-    public DecorObject selected() {
-        return selectedId == null ? null : find(selectedId);
+    /** The selected objects in list order; those deleted meanwhile are left out. */
+    public List<DecorObject> selected() {
+        if (selection.isEmpty()) return List.of();
+        List<DecorObject> out = new ArrayList<>();
+        for (DecorObject o : objects()) if (selection.contains(o.id())) out.add(o);
+        return out;
+    }
+
+    /** The selected object while it is the only one, or null. */
+    private DecorObject single() {
+        List<DecorObject> all = selected();
+        return all.size() == 1 ? all.get(0) : null;
+    }
+
+    public boolean isSelected(String id) {
+        return selection.contains(id);
+    }
+
+    private void selectOnly(String id) {
+        selection.clear();
+        selection.add(id);
+    }
+
+    private void toggleSelected(String id) {
+        if (!selection.remove(id)) selection.add(id);
+    }
+
+    public void selectAll() {
+        finishGesture();
+        selection.clear();
+        for (DecorObject o : objects()) if (!o.extra().locked() && !hidden.contains(o.id())) selection.add(o.id());
+    }
+
+    /** A click in the list. Unlike one on the map it reaches locked and hidden objects. */
+    public void clickInList(String id) {
+        finishGesture();
+        picking = null;
+        if (Screen.hasControlDown() || Screen.hasShiftDown()) {
+            toggleSelected(id);
+            return;
+        }
+        selectOnly(id);
+        DecorObject o = find(id);
+        double[] pos = o == null ? null : DecorLayout.position(o, this::stagePos);
+        if (pos != null) canvas.reveal(pos[0], pos[1]);
+    }
+
+    public void menuInList(String id, double mx, double my) {
+        finishGesture();
+        picking = null;
+        if (!selection.contains(id)) selectOnly(id);
+        openMenu(true, mx, my);
+    }
+
+    public boolean isHidden(String id) {
+        return hidden.contains(id);
+    }
+
+    public void toggleHidden(String id) {
+        finishGesture();
+        if (!hidden.remove(id)) hidden.add(id);
+        canvas.setHiddenDecor(hidden);
+    }
+
+    public void toggleLocked(String id) {
+        edit(id, o -> o.withLocked(!o.extra().locked()));
+    }
+
+    /** Locks everything selected, or unlocks it when all of it is locked already. */
+    private void toggleSelectionLock() {
+        boolean lock = !allLocked();
+        editSelected(o -> o.withLocked(lock));
+    }
+
+    private boolean allLocked() {
+        for (DecorObject o : selected()) if (!o.extra().locked()) return false;
+        return true;
+    }
+
+    public boolean snapping() {
+        return snapping;
+    }
+
+    public void toggleSnapping() {
+        snapping = !snapping;
+    }
+
+    // --- player view -------------------------------------------------------------------------
+
+    public boolean playerView() {
+        return playerUnlocks != null;
+    }
+
+    public void setPlayerView(boolean on) {
+        if (on == playerView()) return;
+        if (grab != Grab.NONE) cancelGesture();
+        else finishGesture();
+        picking = null;
+        band = null;
+        if (on) {
+            Set<String> now = new HashSet<>();
+            for (String key : allStages()) if (GraphUnlocks.isUnlocked(key)) now.add(key);
+            playerUnlocks = now;
+        } else {
+            playerUnlocks = null;
+        }
+        canvas.setDecorAsPlayer(on);
+        GraphUnlocks.preview(playerUnlocks);
+        host.playerViewChanged();
+    }
+
+    /** Graph keys of every stage there is, on the map or not. */
+    List<String> allStages() {
+        List<String> out = new ArrayList<>();
+        for (String id : StageManager.getStages().keySet()) out.add(StageManager.graphKey(id, false));
+        for (String id : StageManager.getIndividualStages().keySet()) out.add(StageManager.graphKey(id, true));
+        return out;
+    }
+
+    boolean playerHas(String key) {
+        return playerUnlocks != null && playerUnlocks.contains(key);
+    }
+
+    void togglePlayerStage(String key) {
+        if (playerUnlocks == null) return;
+        if (!playerUnlocks.remove(key)) playerUnlocks.add(key);
+        GraphUnlocks.preview(playerUnlocks);
+        host.playerViewChanged();
+    }
+
+    void setPlayerStages(boolean all) {
+        if (playerUnlocks == null) return;
+        playerUnlocks.clear();
+        if (all) playerUnlocks.addAll(allStages());
+        GraphUnlocks.preview(playerUnlocks);
+        host.playerViewChanged();
     }
 
     private DecorObject find(String id) {
@@ -103,7 +281,7 @@ public final class DecorEditor {
     }
 
     public void startPick(PickTarget target) {
-        if (selected() != null) picking = target;
+        if (!selected().isEmpty()) picking = target;
     }
 
     /** From or until which stage: the next stage clicked on the map decides. */
@@ -118,11 +296,13 @@ public final class DecorEditor {
         return grab != Grab.NONE;
     }
 
-    /** Objects pinned to a stage the map does not have. */
-    public List<DecorObject> orphans() {
-        List<DecorObject> out = new ArrayList<>();
-        for (DecorObject o : objects()) if (o.pin() != null && stagePos(o.pin()) == null) out.add(o);
-        return out;
+    int cellSize() {
+        return canvas.cellSize();
+    }
+
+    /** Pinned to a stage that is not on the map, so it is drawn nowhere. */
+    boolean isOrphan(DecorObject o) {
+        return o.pin() != null && stagePos(o.pin()) == null;
     }
 
     double[] stagePos(String key) {
@@ -133,12 +313,14 @@ public final class DecorEditor {
         return new double[]{p.x(), p.y()};
     }
 
-    /** The map's label for a stage key, or the key itself when the map does not know it. */
+    /** The stage's name as the author sees it, or the key itself when there is no such stage. */
     String stageLabel(String key) {
-        StageGraphModel model = canvas.model();
-        StageGraphModel.Node node = model == null ? null : model.nodes().get(key);
-        if (node == null) return key;
-        return node.label() == null || node.label().isEmpty() ? node.stageId() : node.label();
+        if (key == null || key.length() < 3) return "";
+        String id = key.substring(2);
+        var entry = key.startsWith("i:") ? StageManager.getIndividualStages().get(id) : StageManager.getStages().get(id);
+        if (entry == null) return key;
+        String name = entry.getDisplayName();
+        return name == null || name.isEmpty() ? id : name;
     }
 
     // --- editing -----------------------------------------------------------------------------
@@ -155,7 +337,41 @@ public final class DecorEditor {
         commit(before, DecorGesture.replace(before, change.apply(current)));
     }
 
+    /** The same finished edit for everything selected: one undo step, one packet. */
+    public void editSelected(UnaryOperator<DecorObject> change) {
+        finishGesture();
+        List<DecorObject> now = selected();
+        if (now.isEmpty()) return;
+        DecorGesture all = new DecorGesture(now);
+        all.updateAll(change);
+        List<DecorObject> before = objects();
+        commit(before, all.after(before));
+    }
+
+    /** Shows a colour while its dialog is still open; nothing is saved yet. */
+    void colourLive(UnaryOperator<DecorObject> change) {
+        if (grab != Grab.COLOUR) {
+            finishGesture();
+            List<DecorObject> now = selected();
+            if (now.isEmpty()) return;
+            gesture = new DecorGesture(now);
+            grab = Grab.COLOUR;
+        }
+        gesture.updateAll(change);
+        setLocal(gesture.after(objects()));
+    }
+
+    void colourDone(UnaryOperator<DecorObject> change) {
+        colourCancelled();
+        editSelected(change);
+    }
+
+    void colourCancelled() {
+        if (grab == Grab.COLOUR) cancelGesture();
+    }
+
     private void commit(List<DecorObject> before, List<DecorObject> after) {
+        if (before.equals(after)) return;
         setLocal(after);
         history.record(before, after);
         send(after);
@@ -184,7 +400,9 @@ public final class DecorEditor {
         if (travel.result() == DecorHistory.Result.DONE) {
             setLocal(travel.list());
             send(travel.list());
-            if (selected() == null) selectedId = null;
+            Set<String> left = new HashSet<>();
+            for (DecorObject o : travel.list()) left.add(o.id());
+            selection.retainAll(left);
         }
         return travel.result();
     }
@@ -197,67 +415,95 @@ public final class DecorEditor {
         return history.canRedo();
     }
 
-    private void add(DecorObject o) {
+    private void add(List<DecorObject> added) {
         finishGesture();
         List<DecorObject> before = objects();
-        if (before.size() >= DecorValidator.MAX_OBJECTS) {
+        if (before.size() + added.size() > DecorValidator.MAX_OBJECTS) {
             net.bananemdnsa.historystages.client.editor.toast.EditorToastHandler.show(
                     net.bananemdnsa.historystages.client.editor.toast.EditorToast.Level.ERROR,
                     Component.translatable("editor.historystages.graph.toast.decor_too_many.title"),
                     Component.translatable("editor.historystages.graph.toast.decor_too_many.message"));
             return;
         }
+        List<DecorObject> fresh = DecorClipboard.withFreshIds(added, before);
         List<DecorObject> after = new ArrayList<>(before);
-        after.add(o);
-        commit(before, after);
-        selectedId = o.id();
-    }
-
-    public void delete(String id) {
-        finishGesture();
-        List<DecorObject> before = objects();
-        List<DecorObject> after = new ArrayList<>(before);
-        after.removeIf(o -> o.id().equals(id));
-        commit(before, after);
-        if (id.equals(selectedId)) selectedId = null;
-    }
-
-    private void duplicate(DecorObject o) {
-        add(o.withId(freshId()).withPos(o.x() + 0.5, o.y() + 0.5));
-    }
-
-    /** Moves an object to the end (front) or the start (back) of the list; draw order follows. */
-    private void reorder(String id, boolean front) {
-        finishGesture();
-        DecorObject o = find(id);
-        if (o == null) return;
-        List<DecorObject> before = objects();
-        List<DecorObject> after = new ArrayList<>(before);
-        after.removeIf(x -> x.id().equals(o.id()));
-        if (front) after.add(o);
-        else after.add(0, o);
-        commit(before, after);
-    }
-
-    public void unpin(DecorObject o) {
-        edit(o.id(), this::unpinned);
-    }
-
-    private String freshId() {
-        int n = 1;
-        for (DecorObject o : objects()) {
-            if (o.id().startsWith("d")) {
-                try {
-                    n = Math.max(n, Integer.parseInt(o.id().substring(1)) + 1);
-                } catch (NumberFormatException ignored) {
-                    // a hand-written id; it simply does not take part in the numbering
-                }
-            }
+        after.addAll(fresh);
+        selection.clear();
+        for (DecorObject o : fresh) {
+            selection.add(o.id());
+            // The id may have belonged to a hidden object that was deleted.
+            if (hidden.remove(o.id())) canvas.setHiddenDecor(hidden);
         }
-        return "d" + n;
+        commit(before, after);
+    }
+
+    private void deleteSelected() {
+        finishGesture();
+        List<DecorObject> before = objects();
+        List<DecorObject> after = new ArrayList<>(before);
+        after.removeIf(o -> selection.contains(o.id()));
+        selection.clear();
+        commit(before, after);
+    }
+
+    private void duplicate() {
+        finishGesture();
+        List<DecorObject> now = selected();
+        if (!now.isEmpty()) add(DecorClipboard.of(now, this::stagePos).shifted(0.5, 0.5, this::stagePos));
+    }
+
+    private void copy() {
+        List<DecorObject> now = selected();
+        if (!now.isEmpty()) clipboard = DecorClipboard.of(now, this::stagePos);
+    }
+
+    private void paste(double gridX, double gridY) {
+        if (clipboard != null) add(clipboard.at(gridX, gridY, this::stagePos));
+    }
+
+    /** Moves the selection to the end (front) or the start (back) of the list; draw order follows. */
+    private void reorder(boolean front) {
+        finishGesture();
+        List<DecorObject> now = selected();
+        List<DecorObject> before = objects();
+        List<DecorObject> after = new ArrayList<>(before);
+        after.removeAll(now);
+        after.addAll(front ? after.size() : 0, now);
+        commit(before, after);
+    }
+
+    /** Locked objects stay where they are, and the others line up with them. */
+    void align(DecorAlign how) {
+        finishGesture();
+        List<DecorObject> placed = new ArrayList<>();
+        List<double[]> boxes = new ArrayList<>();
+        for (DecorObject o : selected()) {
+            double[] box = box(o);
+            if (box == null) continue;
+            placed.add(o);
+            boxes.add(box);
+        }
+        if (placed.size() < 2) return;
+        double[][] moves = how.moves(boxes);
+        List<DecorObject> before = objects(), after = before;
+        for (int i = 0; i < moves.length; i++) {
+            DecorObject o = placed.get(i);
+            if (!o.extra().locked()) after = DecorGesture.replace(after, o.withPos(o.x() + moves[i][0], o.y() + moves[i][1]));
+        }
+        commit(before, after);
+    }
+
+    public void unpinSelected() {
+        editSelected(this::unpinned);
     }
 
     // --- geometry ----------------------------------------------------------------------------
+
+    /** The upright box an object covers on the map, {minX, minY, maxX, maxY} in cells; null for an orphan. */
+    private double[] box(DecorObject o) {
+        double[] pos = DecorLayout.position(o, this::stagePos);
+        return pos == null ? null : DecorLayout.bounds(pos[0], pos[1], o.w(), o.h(), o.rotation());
+    }
 
     /** Screen centre of an object, or null for an orphan. */
     private float[] centre(DecorObject o) {
@@ -285,7 +531,7 @@ public final class DecorEditor {
         for (DecorObject.Layer layer : new DecorObject.Layer[]{DecorObject.Layer.ABOVE_LINES, DecorObject.Layer.BELOW_LINES}) {
             for (int i = list.size() - 1; i >= 0; i--) {
                 DecorObject o = list.get(i);
-                if (o.layer() != layer) continue;
+                if (o.layer() != layer || o.extra().locked() || hidden.contains(o.id())) continue;
                 float[] c = centre(o);
                 if (c == null) continue;
                 double[] l = local(o, c, mx, my);
@@ -299,30 +545,84 @@ public final class DecorEditor {
     // --- input -------------------------------------------------------------------------------
 
     public boolean mouseClicked(double mx, double my, int button) {
-        if (isGesture()) return true; // a second button during a drag
+        if (isGesture() || band != null) return true; // a second button during a drag
         finishGesture();
-        if (!canvas.within(mx, my)) return false;
+        emptyPress = false;
+        // The minimap lies over the decoration, so a click on it is the minimap's.
+        if (!canvas.within(mx, my) || canvas.isOverMinimap(mx, my)) return false;
+        pressX = mx;
+        pressY = my;
+        if (playerView()) {
+            emptyPress = button == 0;
+            return button == 1;
+        }
         if (picking != null) {
             if (button == 0) finishPick(canvas.nodeAt(mx, my));
             else picking = null;
             return true;
         }
-        DecorObject sel = selected();
-        if (button == 0 && sel != null && grabHandle(sel, mx, my)) return true;
+        DecorObject sel = single();
+        if (button == 0 && sel != null && !sel.extra().locked() && !hidden.contains(sel.id()) && grabHandle(sel, mx, my)) return true;
         DecorObject hit = objectAt(mx, my);
         if (button == 1) {
-            if (hit != null) selectedId = hit.id();
-            openMenu(hit, mx, my);
+            if (hit != null && !selection.contains(hit.id())) selectOnly(hit.id());
+            openMenu(hit != null, mx, my);
             return true;
         }
         if (button != 0) return false;
+        if (Screen.hasShiftDown() || Screen.hasControlDown()) {
+            lastClicked = null;
+            if (hit != null) toggleSelected(hit.id());
+            else band = new double[]{mx, my, mx, my};
+            return true;
+        }
         if (hit == null) {
-            selectedId = null;
+            emptyPress = true;
             return false; // the canvas pans
         }
-        selectedId = hit.id();
-        beginGesture(Grab.MOVE, hit, mx, my);
+        long now = System.currentTimeMillis();
+        boolean twice = hit.id().equals(lastClicked) && now - lastClickAt < DOUBLE_CLICK_MS;
+        lastClicked = twice ? null : hit.id();
+        lastClickAt = now;
+        if (!selection.contains(hit.id())) selectOnly(hit.id());
+        if (twice) {
+            selectOnly(hit.id());
+            editMain(hit);
+            return true;
+        }
+        List<DecorObject> group = new ArrayList<>();
+        group.add(hit);
+        for (DecorObject o : selected()) if (o != hit && !o.extra().locked()) group.add(o);
+        beginGesture(Grab.MOVE, group, mx, my);
+        collectSnapLines(group);
         return true;
+    }
+
+    /** Centres of the stages, centres and edges of the decoration that stays where it is. */
+    private void collectSnapLines(List<DecorObject> dragged) {
+        Set<String> ids = new HashSet<>();
+        for (DecorObject o : dragged) ids.add(o.id());
+        Set<Double> xs = new HashSet<>(), ys = new HashSet<>();
+        if (canvas.model() != null) {
+            for (StageGraphModel.Node node : canvas.model().nodes().values()) {
+                xs.add((double) node.pos().x());
+                ys.add((double) node.pos().y());
+            }
+        }
+        for (DecorObject o : objects()) {
+            // A locked backdrop is not something to line up with; its edges would only be in the way.
+            if (ids.contains(o.id()) || o.extra().locked() || hidden.contains(o.id())) continue;
+            double[] b = box(o);
+            if (b == null) continue;
+            xs.addAll(List.of(b[0], (b[0] + b[2]) / 2, b[2]));
+            ys.addAll(List.of(b[1], (b[1] + b[3]) / 2, b[3]));
+        }
+        snapX = xs.stream().mapToDouble(Double::doubleValue).toArray();
+        snapY = ys.stream().mapToDouble(Double::doubleValue).toArray();
+    }
+
+    private static boolean snapNow() {
+        return snapping && !Screen.hasAltDown();
     }
 
     private boolean grabHandle(DecorObject o, double mx, double my) {
@@ -331,7 +631,7 @@ public final class DecorEditor {
         double hw = o.w() * canvas.cellPx() / 2, hh = o.h() * canvas.cellPx() / 2;
         float[] rot = toScreen(o, c, 0, -hh - ROTATE_ARM);
         if (near(rot, mx, my)) {
-            beginGesture(Grab.ROTATE, o, mx, my);
+            beginGesture(Grab.ROTATE, List.of(o), mx, my);
             return true;
         }
         for (int hx = -1; hx <= 1; hx++) {
@@ -340,7 +640,7 @@ public final class DecorEditor {
                 if (near(toScreen(o, c, hx * hw, hy * hh), mx, my)) {
                     handleX = hx;
                     handleY = hy;
-                    beginGesture(Grab.RESIZE, o, mx, my);
+                    beginGesture(Grab.RESIZE, List.of(o), mx, my);
                     return true;
                 }
             }
@@ -352,24 +652,55 @@ public final class DecorEditor {
         return Math.abs(p[0] - mx) <= HANDLE_REACH && Math.abs(p[1] - my) <= HANDLE_REACH;
     }
 
-    private void beginGesture(Grab kind, DecorObject o, double mx, double my) {
+    private void beginGesture(Grab kind, List<DecorObject> group, double mx, double my) {
         grab = kind;
-        gesture = new DecorGesture(o);
+        gesture = new DecorGesture(group);
+        moved = false;
         pressX = mx;
         pressY = my;
     }
 
     public boolean mouseDragged(double mx, double my, int button) {
+        if (band != null && button == 0) {
+            band[2] = mx;
+            band[3] = my;
+            return true;
+        }
+        if (emptyPress && far(mx, my)) emptyPress = false;
         if (grab == Grab.NONE || button != 0) return false;
+        // Without this a mere click would already pull the object onto the grid.
+        if (!moved && !far(mx, my)) return true;
+        moved = true;
         DecorObject o = gesture.origin();
-        gesture.update(switch (grab) {
-            case MOVE -> o.withPos(o.x() + (mx - pressX) / canvas.cellPx(), o.y() + (my - pressY) / canvas.cellPx());
-            case ROTATE -> rotated(o, mx, my);
-            case RESIZE -> resized(o, mx, my);
-            case NONE -> o;
-        });
+        switch (grab) {
+            case MOVE -> move(o, (mx - pressX) / canvas.cellPx(), (my - pressY) / canvas.cellPx());
+            case ROTATE -> gesture.update(rotated(o, mx, my));
+            case RESIZE -> gesture.update(resized(o, mx, my));
+            default -> { }
+        }
         setLocal(gesture.after(objects()));
         return true;
+    }
+
+    private boolean far(double mx, double my) {
+        return Math.hypot(mx - pressX, my - pressY) > CLICK_SLOP;
+    }
+
+    /** The grabbed object does the snapping; everything else moves by the same distance. */
+    private void move(DecorObject lead, double dx, double dy) {
+        guideX = guideY = Double.NaN;
+        double[] b = box(lead);
+        if (b != null && snapNow()) {
+            double x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2;
+            DecorSnap.Result r = DecorSnap.move(x + dx, y + dy, (b[2] - b[0]) / 2, (b[3] - b[1]) / 2,
+                    snapX, snapY, SNAP_REACH / canvas.cellPx());
+            dx = r.x() - x;
+            dy = r.y() - y;
+            guideX = r.guideX();
+            guideY = r.guideY();
+        }
+        double mx = dx, my = dy;
+        gesture.updateAll(o -> o.withPos(o.x() + mx, o.y() + my));
     }
 
     private DecorObject rotated(DecorObject o, double mx, double my) {
@@ -381,50 +712,53 @@ public final class DecorEditor {
         return o.withRotation(deg < 0 ? deg + 360 : deg);
     }
 
-    /**
-     * The grabbed handle follows the mouse while the opposite side stays put, worked out in the
-     * object's own turned frame. Icons stay square.
-     */
     private DecorObject resized(DecorObject o, double mx, double my) {
         float[] c = centre(o);
         if (c == null) return o;
         double cell = canvas.cellPx();
         double[] l = local(o, c, mx, my);
-        double hw = o.w() * cell / 2, hh = o.h() * cell / 2;
-        double cx = 0, cy = 0, w = o.w() * cell, h = o.h() * cell;
-        if (handleX != 0) {
-            double fixed = -handleX * hw;
-            w = Math.abs(l[0] - fixed);
-            cx = (l[0] + fixed) / 2;
-        }
-        if (handleY != 0) {
-            double fixed = -handleY * hh;
-            h = Math.abs(l[1] - fixed);
-            cy = (l[1] + fixed) / 2;
-        }
-        boolean icon = o.kind() == DecorObject.Kind.ITEM || o.kind() == DecorObject.Kind.ENTITY;
-        double gw = clampSize(w / cell, icon), gh = clampSize(h / cell, icon);
-        if (icon) {
-            double side = handleX == 0 ? gh : handleY == 0 ? gw : Math.max(gw, gh);
-            gw = gh = side;
-            // The centre moves by half the growth along each grabbed axis.
-            cx = handleX * (side * cell / 2 - hw);
-            cy = handleY * (side * cell / 2 - hh);
-        }
-        double rad = Math.toRadians(o.rotation());
-        double dxs = cx * Math.cos(rad) - cy * Math.sin(rad), dys = cx * Math.sin(rad) + cy * Math.cos(rad);
-        return o.withSize(gw, gh).withPos(o.x() + dxs / cell, o.y() + dys / cell);
+        boolean shape = switch (o.kind()) {
+            case ITEM, ENTITY -> true;
+            // Shift does the other thing for once.
+            case IMAGE -> o.extra().freeSize() == Screen.hasShiftDown();
+            case TEXT -> false;
+        };
+        return DecorResize.apply(o, handleX, handleY, l[0] / cell, l[1] / cell, shape, snapNow() ? DecorSnap.GRID : 0);
     }
 
-    /** The handle simply stops at the size range, the way a window edge stops at its minimum. */
-    private static double clampSize(double v, boolean icon) {
-        return Math.max(DecorValidator.MIN_SIZE, Math.min(icon ? DecorValidator.MAX_SIZE / 5 : DecorValidator.MAX_SIZE, v));
-    }
-
-    public boolean mouseReleased(int button) {
-        if (grab == Grab.NONE || button != 0) return false;
+    /** @return false also after a press on empty map, whose release belongs to the canvas */
+    public boolean mouseReleased(double mx, double my, int button) {
+        if (button != 0) return false;
+        if (band != null) {
+            selectInBand();
+            band = null;
+            return true;
+        }
+        if (emptyPress) {
+            emptyPress = false;
+            if (playerView()) {
+                String stage = canvas.nodeAt(mx, my);
+                if (stage != null) togglePlayerStage(stage);
+            } else {
+                selection.clear();
+            }
+            return false;
+        }
+        if (grab == Grab.NONE) return false;
+        // A plain click on one of several selected objects means that one.
+        if (grab == Grab.MOVE && !moved) selectOnly(gesture.origin().id());
         finishGesture();
         return true;
+    }
+
+    private void selectInBand() {
+        double x0 = Math.min(band[0], band[2]), x1 = Math.max(band[0], band[2]);
+        double y0 = Math.min(band[1], band[3]), y1 = Math.max(band[1], band[3]);
+        for (DecorObject o : objects()) {
+            if (o.extra().locked() || hidden.contains(o.id())) continue;
+            float[] c = centre(o);
+            if (c != null && c[0] >= x0 && c[0] <= x1 && c[1] >= y0 && c[1] <= y1) selection.add(o.id());
+        }
     }
 
     /** Once a frame, before the map is drawn. */
@@ -435,8 +769,8 @@ public final class DecorEditor {
             return;
         }
         // A sync may have put the object back while it is still being moved.
-        DecorObject now = find(gesture.live().id());
-        if (now != null && !now.equals(gesture.live())) setLocal(gesture.after(objects()));
+        List<DecorObject> wanted = gesture.after(objects());
+        if (!wanted.equals(objects())) setLocal(wanted);
     }
 
     /** Leaving the mode or the screen: a drag is dropped, arrow-key steps are kept. */
@@ -444,21 +778,28 @@ public final class DecorEditor {
         if (isGesture()) cancelGesture();
         else finishGesture();
         picking = null;
+        band = null;
+        emptyPress = false;
+        setPlayerView(false);
     }
 
     private void finishGesture() {
         if (gesture == null) return;
         List<DecorObject> before = gesture.before(objects());
         List<DecorObject> after = gesture.after(objects());
-        grab = Grab.NONE;
-        gesture = null;
-        if (!before.equals(after)) commit(before, after);
+        endGesture();
+        commit(before, after);
     }
 
     private void cancelGesture() {
         if (gesture != null) setLocal(gesture.before(objects()));
+        endGesture();
+    }
+
+    private void endGesture() {
         grab = Grab.NONE;
         gesture = null;
+        guideX = guideY = Double.NaN;
     }
 
     public boolean keyPressed(int key) {
@@ -468,40 +809,53 @@ public final class DecorEditor {
             cancelGesture();
             return true;
         }
-        if (key == GLFW.GLFW_KEY_ESCAPE && (picking != null || selectedId != null)) {
-            if (picking != null) picking = null;
-            else selectedId = null;
+        if (playerView()) {
+            if (key != GLFW.GLFW_KEY_ESCAPE) return false;
+            setPlayerView(false);
             return true;
         }
-        DecorObject sel = selected();
+        if (key == GLFW.GLFW_KEY_ESCAPE && (band != null || picking != null || !selection.isEmpty())) {
+            if (band != null) band = null;
+            else if (picking != null) picking = null;
+            else selection.clear();
+            return true;
+        }
         boolean ctrl = Screen.hasControlDown();
         if (ctrl && key == GLFW.GLFW_KEY_V && clipboard != null) {
-            add(clipboard.withId(freshId()).withPos(clipboard.x() + 0.5, clipboard.y() + 0.5));
+            boolean onMap = canvas.within(mouseX, mouseY) && !canvas.isOverMinimap(mouseX, mouseY);
+            double[] at = onMap ? new double[]{canvas.decorGridX(mouseX), canvas.decorGridY(mouseY)} : canvas.viewCentre();
+            paste(at[0], at[1]);
             return true;
         }
-        if (sel == null) return false;
+        List<DecorObject> sel = selected();
+        if (sel.isEmpty()) return false;
         if (key == GLFW.GLFW_KEY_DELETE || key == GLFW.GLFW_KEY_BACKSPACE) {
-            delete(sel.id());
+            deleteSelected();
             return true;
         }
         if (ctrl && key == GLFW.GLFW_KEY_D) {
-            duplicate(sel);
+            duplicate();
             return true;
         }
         if (ctrl && key == GLFW.GLFW_KEY_C) {
-            clipboard = sel;
+            copy();
+            return true;
+        }
+        if (!ctrl && key == GLFW.GLFW_KEY_L) {
+            toggleSelectionLock();
             return true;
         }
         double step = Screen.hasShiftDown() ? 1.0 : NUDGE;
         double dx = key == GLFW.GLFW_KEY_LEFT ? -step : key == GLFW.GLFW_KEY_RIGHT ? step : 0;
         double dy = key == GLFW.GLFW_KEY_UP ? -step : key == GLFW.GLFW_KEY_DOWN ? step : 0;
         if (dx != 0 || dy != 0) {
-            if (gesture == null || !gesture.live().id().equals(sel.id())) {
+            List<DecorObject> free = sel.stream().filter(o -> !o.extra().locked()).toList();
+            if (free.isEmpty()) return true;
+            if (gesture == null || !gesture.ids().equals(free.stream().map(DecorObject::id).toList())) {
                 finishGesture();
-                gesture = new DecorGesture(sel);
+                gesture = new DecorGesture(free);
             }
-            DecorObject from = gesture.live();
-            gesture.update(from.withPos(from.x() + dx, from.y() + dy));
+            gesture.advance(o -> o.withPos(o.x() + dx, o.y() + dy));
             nudgedAt = System.currentTimeMillis();
             setLocal(gesture.after(objects()));
             return true;
@@ -512,19 +866,18 @@ public final class DecorEditor {
     private void finishPick(String stageKey) {
         PickTarget target = picking;
         picking = null;
-        DecorObject o = selected();
-        if (o == null || stageKey == null) return;
+        if (stageKey == null) return;
         if (target == PickTarget.PIN) {
             double[] stage = stagePos(stageKey);
             if (stage == null) return;
-            edit(o.id(), cur -> DecorLayout.pinKeepingPlace(unpinned(cur), stageKey, stage));
+            editSelected(cur -> DecorLayout.pinKeepingPlace(unpinned(cur), stageKey, stage));
         } else {
-            edit(o.id(), cur -> cur.withVisibility(new DecorVisibility(conditionType, stageKey)));
+            editSelected(cur -> cur.withVisibility(new DecorVisibility(conditionType, stageKey)));
         }
     }
 
     /** An orphan has no stage to measure from; it keeps its offset as an absolute position. */
-    private DecorObject unpinned(DecorObject o) {
+    DecorObject unpinned(DecorObject o) {
         if (o.pin() == null) return o;
         double[] stage = stagePos(o.pin());
         return stage == null ? o.withPin(null) : DecorLayout.unpinKeepingPlace(o, stage);
@@ -532,43 +885,78 @@ public final class DecorEditor {
 
     // --- menus and adding --------------------------------------------------------------------
 
-    private void openMenu(DecorObject hit, double mx, double my) {
+    /** The four kinds of decoration, to be put at a grid position; null for the middle of the view. */
+    void addKind(DecorObject.Kind kind, double[] at) {
+        double[] p = at == null ? canvas.viewCentre() : at;
+        switch (kind) {
+            case IMAGE -> host.openTexturePicker(tex -> {
+                double shape = shapeOf(tex);
+                add(List.of(DecorObject.image("", p[0], p[1], shape >= 1 ? 4 : 4 * shape, shape >= 1 ? 4 / shape : 4, tex)));
+            });
+            case TEXT -> host.openTextDialog("", text -> {
+                if (textFits(text)) add(List.of(DecorObject.text("", p[0], p[1], 6, 2, text)));
+            });
+            case ITEM -> host.openItemPicker(id -> add(List.of(DecorObject.icon("", kind, p[0], p[1], 1, id))));
+            case ENTITY -> host.openCreaturePicker(id -> add(List.of(DecorObject.icon("", kind, p[0], p[1], 2, id))));
+        }
+    }
+
+    /** Width over height of a picture file, one frame of it if it is animated; 1 when it is not there. */
+    static double shapeOf(String texture) {
+        TextureSizes.Size size = TextureSizes.get(texture);
+        if (size == null) return 1;
+        double shape = (double) size.width() * Math.max(1, AuraTextures.get(texture).frameCount()) / size.height();
+        return Math.max(0.05, Math.min(20, shape));
+    }
+
+    static boolean isInOwnShape(DecorObject o) {
+        return TextureSizes.get(o.texture()) == null || Math.abs(o.w() / o.h() / shapeOf(o.texture()) - 1) < 0.02;
+    }
+
+    /** The object with the picture's own shape, at the width it has. */
+    static DecorObject inOwnShape(DecorObject o) {
+        if (isInOwnShape(o)) return o;
+        double shape = shapeOf(o.texture());
+        double w = Math.min(o.w(), DecorValidator.MAX_SIZE * Math.min(1, shape));
+        return o.withSize(Math.max(DecorValidator.MIN_SIZE, w), Math.max(DecorValidator.MIN_SIZE, w / shape));
+    }
+
+    /** A new picture brings its own shape, unless the old one had been stretched on purpose. */
+    private static DecorObject withPicture(DecorObject o, String texture) {
+        boolean ownShape = !o.extra().freeSize() && isInOwnShape(o);
+        DecorObject out = o.withTexture(texture);
+        return ownShape ? inOwnShape(out) : out;
+    }
+
+    private void openMenu(boolean onObject, double mx, double my) {
         ContextMenu menu = new ContextMenu();
-        double gx = canvas.decorGridX(mx), gy = canvas.decorGridY(my);
-        if (hit == null) {
-            menu.addEntry(t("add.image"), () -> host.openTexturePicker(tex ->
-                    add(DecorObject.image(freshId(), gx, gy, 2, 2, tex))));
-            menu.addEntry(t("add.text"), () -> host.openTextDialog("", text -> {
-                if (textFits(text)) add(DecorObject.text(freshId(), gx, gy, 6, 2, text));
-            }));
-            menu.addEntry(t("add.item"), () -> host.openItemPicker(id ->
-                    add(DecorObject.icon(freshId(), DecorObject.Kind.ITEM, gx, gy, 1, id))));
-            menu.addEntry(t("add.creature"), () -> host.openCreaturePicker(id ->
-                    add(DecorObject.icon(freshId(), DecorObject.Kind.ENTITY, gx, gy, 2, id))));
+        double[] at = {canvas.decorGridX(mx), canvas.decorGridY(my)};
+        List<DecorObject> sel = selected();
+        if (!onObject || sel.isEmpty()) {
+            menu.addEntry(t("add.image"), () -> addKind(DecorObject.Kind.IMAGE, at));
+            menu.addEntry(t("add.text"), () -> addKind(DecorObject.Kind.TEXT, at));
+            menu.addEntry(t("add.item"), () -> addKind(DecorObject.Kind.ITEM, at));
+            menu.addEntry(t("add.creature"), () -> addKind(DecorObject.Kind.ENTITY, at));
             if (clipboard != null) {
                 menu.addSeparator();
-                // A pasted copy lands under the mouse; pinned it stays pinned, measured from its stage.
-                menu.addEntry(t("paste"), () -> {
-                    double[] stage = clipboard.pin() == null ? null : stagePos(clipboard.pin());
-                    DecorObject copy = clipboard.withId(freshId());
-                    add(stage == null ? copy.withPin(null).withPos(gx, gy) : copy.withPos(gx - stage[0], gy - stage[1]));
-                });
+                menu.addEntry(t("paste"), () -> paste(at[0], at[1]));
             }
         } else {
-            menu.addEntry(t("edit"), () -> editMain(hit));
-            menu.addEntry(t("duplicate"), () -> duplicate(hit));
-            menu.addEntry(t("copy"), () -> clipboard = hit);
+            if (sel.size() == 1) menu.addEntry(t("edit"), () -> editMain(sel.get(0)));
+            menu.addEntry(t("duplicate"), this::duplicate);
+            menu.addEntry(t("copy"), this::copy);
             menu.addSeparator();
-            menu.addEntry(t("front"), () -> reorder(hit.id(), true));
-            menu.addEntry(t("back"), () -> reorder(hit.id(), false));
-            menu.addEntry(t(hit.layer() == DecorObject.Layer.BELOW_LINES ? "layer.to_above" : "layer.to_below"),
-                    () -> edit(hit.id(), cur -> cur.withLayer(hit.layer() == DecorObject.Layer.BELOW_LINES
-                            ? DecorObject.Layer.ABOVE_LINES : DecorObject.Layer.BELOW_LINES)));
+            menu.addEntry(t("front"), () -> reorder(true));
+            menu.addEntry(t("back"), () -> reorder(false));
+            boolean raise = sel.stream().anyMatch(o -> o.layer() == DecorObject.Layer.BELOW_LINES);
+            menu.addEntry(t(raise ? "layer.to_above" : "layer.to_below"), () -> editSelected(cur ->
+                    cur.withLayer(raise ? DecorObject.Layer.ABOVE_LINES : DecorObject.Layer.BELOW_LINES)));
             menu.addSeparator();
-            if (hit.pin() == null) menu.addEntry(t("pin"), () -> startPick(PickTarget.PIN));
-            else menu.addEntry(t("unpin"), () -> unpin(hit));
+            menu.addEntry(t(allLocked() ? "unlock" : "lock"), this::toggleSelectionLock);
+            if (sel.stream().anyMatch(o -> o.pin() == null)) menu.addEntry(t("pin"), () -> startPick(PickTarget.PIN));
+            else menu.addEntry(t("unpin"), this::unpinSelected);
             menu.addSeparator();
-            menu.addDangerEntry(t("delete"), () -> delete(hit.id()));
+            menu.addDangerEntry(t("delete"), this::deleteSelected);
         }
         host.showContextMenu(menu, (int) mx, (int) my);
     }
@@ -576,7 +964,7 @@ public final class DecorEditor {
     /** What "Edit" opens: the one thing that makes the object what it is. */
     public void editMain(DecorObject o) {
         switch (o.kind()) {
-            case IMAGE -> host.openTexturePicker(tex -> edit(o.id(), cur -> cur.withTexture(tex)));
+            case IMAGE -> host.openTexturePicker(tex -> edit(o.id(), cur -> withPicture(cur, tex)));
             case TEXT -> host.openTextDialog(o.text(), text -> {
                 if (textFits(text)) edit(o.id(), cur -> cur.withText(text));
             });
@@ -607,56 +995,83 @@ public final class DecorEditor {
     // --- overlay -----------------------------------------------------------------------------
 
     /** Selection frame, handles and the pick hint, over the map. */
-    public void renderOverlay(GuiGraphics g, Font font) {
-        DecorObject o = selected();
+    public void renderOverlay(GuiGraphics g, Font font, int mx, int my) {
+        mouseX = mx;
+        mouseY = my;
+        if (playerView()) {
+            hint(g, font, "player.hint");
+            return;
+        }
+        List<DecorObject> sel = selected();
         canvas.enableMapScissor(g);
         g.pose().pushPose();
         g.pose().translate(0, 0, 350);
-        if (o != null) {
-            float[] c = centre(o);
-            if (c != null) {
-                double hw = o.w() * canvas.cellPx() / 2, hh = o.h() * canvas.cellPx() / 2;
-                float[][] corners = {toScreen(o, c, -hw, -hh), toScreen(o, c, hw, -hh),
-                        toScreen(o, c, hw, hh), toScreen(o, c, -hw, hh)};
-                for (int i = 0; i < 4; i++) line(g, corners[i], corners[(i + 1) % 4]);
-                float[] top = toScreen(o, c, 0, -hh);
-                float[] knob = toScreen(o, c, 0, -hh - ROTATE_ARM);
-                line(g, top, knob);
-                box(g, knob, HANDLE + 1, SELECT);
-                for (int hx = -1; hx <= 1; hx++) {
-                    for (int hy = -1; hy <= 1; hy++) {
-                        if (hx == 0 && hy == 0) continue;
-                        box(g, toScreen(o, c, hx * hw, hy * hh), HANDLE, 0xFFFFFFFF);
-                    }
-                }
-                if (o.pin() != null) {
-                    double[] stage = stagePos(o.pin());
-                    if (stage != null) {
-                        line(g, new float[]{canvas.decorScreenX(stage[0]), canvas.decorScreenY(stage[1])}, c);
-                    }
+        for (DecorObject o : sel) if (!hidden.contains(o.id())) frame(g, o, sel.size() == 1);
+        if (!Double.isNaN(guideX)) {
+            float x = canvas.decorScreenX(guideX);
+            g.fill(Math.round(x), 0, Math.round(x) + 1, g.guiHeight(), GUIDE);
+        }
+        if (!Double.isNaN(guideY)) {
+            float y = canvas.decorScreenY(guideY);
+            g.fill(0, Math.round(y), g.guiWidth(), Math.round(y) + 1, GUIDE);
+        }
+        if (band != null) {
+            int x0 = (int) Math.min(band[0], band[2]), x1 = (int) Math.max(band[0], band[2]);
+            int y0 = (int) Math.min(band[1], band[3]), y1 = (int) Math.max(band[1], band[3]);
+            g.fill(x0, y0, x1, y1, BAND_FILL);
+            g.renderOutline(x0, y0, x1 - x0, y1 - y0, SELECT);
+        }
+        g.pose().popPose();
+        g.disableScissor();
+        if (picking != null) hint(g, font, "pick.hint");
+    }
+
+    private void frame(GuiGraphics g, DecorObject o, boolean alone) {
+        float[] c = centre(o);
+        if (c == null) return;
+        boolean locked = o.extra().locked();
+        int color = locked ? SELECT_LOCKED : SELECT;
+        double hw = o.w() * canvas.cellPx() / 2, hh = o.h() * canvas.cellPx() / 2;
+        float[][] corners = {toScreen(o, c, -hw, -hh), toScreen(o, c, hw, -hh),
+                toScreen(o, c, hw, hh), toScreen(o, c, -hw, hh)};
+        for (int i = 0; i < 4; i++) line(g, corners[i], corners[(i + 1) % 4], color);
+        if (alone && !locked) {
+            float[] knob = toScreen(o, c, 0, -hh - ROTATE_ARM);
+            line(g, toScreen(o, c, 0, -hh), knob, color);
+            box(g, knob, HANDLE + 1, SELECT);
+            for (int hx = -1; hx <= 1; hx++) {
+                for (int hy = -1; hy <= 1; hy++) {
+                    if (hx != 0 || hy != 0) box(g, toScreen(o, c, hx * hw, hy * hh), HANDLE, 0xFFFFFFFF);
                 }
             }
         }
-        if (picking != null) {
-            String hint = Component.translatable("editor.historystages.graph.decor.pick.hint").getString();
-            int w = font.width(hint) + 12;
-            int x = canvas.decorHintX() - w / 2, y = canvas.decorHintY();
-            g.fill(x, y, x + w, y + 14, 0xE0101014);
-            g.renderOutline(x, y, w, 14, SELECT);
-            g.drawString(font, hint, x + 6, y + 3, 0xFFFFFFFF, false);
-        }
+        double[] stage = o.pin() == null ? null : stagePos(o.pin());
+        if (stage != null) line(g, new float[]{canvas.decorScreenX(stage[0]), canvas.decorScreenY(stage[1])}, c, color);
+    }
+
+    /** One line of text at the top of the map. */
+    private void hint(GuiGraphics g, Font font, String key) {
+        String text = t(key);
+        int w = font.width(text) + 12;
+        int x = canvas.decorHintX() - w / 2, y = canvas.decorHintY();
+        canvas.enableMapScissor(g);
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 350);
+        g.fill(x, y, x + w, y + 14, 0xE0101014);
+        g.renderOutline(x, y, w, 14, SELECT);
+        g.drawString(font, text, x + 6, y + 3, 0xFFFFFFFF, false);
         g.pose().popPose();
         g.disableScissor();
     }
 
     /** A one-pixel line as a single turned quad, so its length costs nothing. */
-    private static void line(GuiGraphics g, float[] a, float[] b) {
+    private static void line(GuiGraphics g, float[] a, float[] b, int color) {
         float dx = b[0] - a[0], dy = b[1] - a[1];
         g.pose().pushPose();
         g.pose().translate(a[0], a[1], 0);
         g.pose().mulPose(Axis.ZP.rotation((float) Math.atan2(dy, dx)));
         g.pose().translate(0, -0.5f, 0);
-        g.fill(0, 0, (int) Math.ceil(Math.hypot(dx, dy)), 1, SELECT);
+        g.fill(0, 0, (int) Math.ceil(Math.hypot(dx, dy)), 1, color);
         g.pose().popPose();
     }
 

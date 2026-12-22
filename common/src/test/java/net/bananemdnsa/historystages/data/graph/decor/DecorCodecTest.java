@@ -62,7 +62,8 @@ class DecorCodecTest {
             objects.add(new DecorObject("object-" + i, DecorObject.Kind.TEXT, -99999.5, -99999.5, 99, 99,
                     359.5, 0.5, DecorObject.Layer.ABOVE_LINES, "g:" + "s".repeat(60),
                     new DecorVisibility(DecorVisibility.Type.UNTIL, "i:" + "t".repeat(60)),
-                    path, longText, "#FFFFFF", "#FFFFFF", "#FFFFFF", 0.5, 32, "minecraft:" + "e".repeat(40)));
+                    path, longText, "#FFFFFF", "#FFFFFF", "#FFFFFF", 0.5, 32, "minecraft:" + "e".repeat(40),
+                    new DecorObject.Extra(true, true, 375, DecorObject.Align.CENTER, -175, 375)));
         }
         String json = GraphDecorData.toCompactJson(new GraphDecorData.Snapshot(objects));
         assertTrue(json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= GraphDecorData.MAX_JSON_BYTES,

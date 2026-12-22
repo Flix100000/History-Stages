@@ -204,6 +204,11 @@ final class GraphRenderer {
         this.dimStages = dim;
     }
 
+    /** Decoration the author has switched off for the moment, by id. */
+    void setHiddenDecor(java.util.Set<String> ids) {
+        decor.setHidden(ids);
+    }
+
     /** Editor view: decoration a player cannot see yet is drawn faded rather than left out. */
     void setDecorEditor(boolean editor) {
         decor.setEditor(editor);

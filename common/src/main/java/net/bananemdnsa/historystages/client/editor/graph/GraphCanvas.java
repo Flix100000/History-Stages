@@ -287,6 +287,32 @@ public final class GraphCanvas {
         g.enableScissor(camera.viewX(), camera.viewY(), camera.viewX() + camera.viewW(), camera.viewY() + camera.viewH());
     }
 
+    /** Pixels per grid cell at zoom 1, the scale text on the map is laid out in. */
+    public int cellSize() {
+        return camera.cellSize();
+    }
+
+    /** The grid position in the middle of the view. */
+    public double[] viewCentre() {
+        return new double[]{decorGridX(camera.viewX() + camera.viewW() / 2.0), decorGridY(camera.viewY() + camera.viewH() / 2.0)};
+    }
+
+    /** Brings a grid position into the middle of the view, unless it is on screen already. */
+    public void reveal(double gridX, double gridY) {
+        if (camera.within(decorScreenX(gridX), decorScreenY(gridY))) return;
+        camera.centerOnGrid((float) gridX, (float) gridY, model);
+    }
+
+    public void setHiddenDecor(java.util.Set<String> ids) {
+        renderer.setHiddenDecor(ids);
+    }
+
+    /** The decoration mode's look through a player's eyes: nothing dimmed, nothing only authors see. */
+    public void setDecorAsPlayer(boolean on) {
+        renderer.setDecorEditor(!on);
+        renderer.setDimStages(!on);
+    }
+
     /** Top centre of the map, where the decoration mode shows its pick hint. */
     public int decorHintX() {
         return camera.viewX() + camera.viewW() / 2;

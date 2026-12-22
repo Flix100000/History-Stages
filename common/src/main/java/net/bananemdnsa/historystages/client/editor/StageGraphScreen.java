@@ -163,6 +163,7 @@ public class StageGraphScreen extends Screen {
     private boolean decorMode;
     private net.bananemdnsa.historystages.client.editor.graph.DecorEditor decorEditor;
     private net.bananemdnsa.historystages.client.editor.graph.DecorPropertiesPanel decorPanel;
+    private net.bananemdnsa.historystages.client.editor.graph.DecorToolbar decorToolbar;
     private net.bananemdnsa.historystages.api.editor.widget.PickerOverlay decorPicker;
     private StyledButton decorButton;
     private StyledButton redoButton;
@@ -284,8 +285,10 @@ public class StageGraphScreen extends Screen {
         if (editorView && decorEditor == null) {
             decorEditor = new net.bananemdnsa.historystages.client.editor.graph.DecorEditor(canvas, decorHost());
             decorPanel = new net.bananemdnsa.historystages.client.editor.graph.DecorPropertiesPanel(decorEditor);
+            decorToolbar = new net.bananemdnsa.historystages.client.editor.graph.DecorToolbar(decorEditor);
         }
         canvas.setDecorMode(editorView && decorMode);
+        if (decorPlayerView()) canvas.setDecorAsPlayer(true);
         // Back from the detail window: its ring only said which stage the window was about.
         if (detailKey != null && !keepView) {
             if (detailKey.equals(canvas.focusedKey())) canvas.highlight(null);
@@ -423,10 +426,14 @@ public class StageGraphScreen extends Screen {
         int contentHeight = contentHeight();
         if (decorActive()) {
             // The stage list folds away and the properties panel takes its place on the left.
-            int panelW = net.bananemdnsa.historystages.client.editor.graph.DecorPropertiesPanel.WIDTH;
-            canvas.setBounds(panelW, TOP_BAR_H, Math.max(0, this.width - panelW), contentHeight);
-            decorPanel.setBounds(0, TOP_BAR_H, panelW, contentHeight);
-            if (legend != null) legend.setBounds(panelW, TOP_BAR_H, Math.max(0, this.width - panelW), contentHeight);
+            int panelW = net.bananemdnsa.historystages.client.editor.graph.DecorPropertiesPanel.widthFor(this.width);
+            int top = TOP_BAR_H + net.bananemdnsa.historystages.client.editor.graph.DecorToolbar.HEIGHT;
+            int areaH = Math.max(0, this.height - top);
+            int areaW = Math.max(0, this.width - panelW);
+            decorToolbar.setBounds(0, TOP_BAR_H, this.width);
+            canvas.setBounds(panelW, top, areaW, areaH);
+            decorPanel.setBounds(0, top, panelW, areaH);
+            if (legend != null) legend.setBounds(panelW, top, areaW, areaH);
             return;
         }
         boolean right = sidebarRight();
@@ -450,6 +457,8 @@ public class StageGraphScreen extends Screen {
 
     private StageGraphModel buildModel() {
         boolean editorView = mode == Mode.EDITOR;
+        // The decoration mode's player view takes the very path a player's map does.
+        if (decorPlayerView()) return StageGraphModel.build(GraphViewFilter.fromConfig(), false);
         GraphViewFilter filter = editorView ? GraphViewFilter.passThrough() : GraphViewFilter.fromConfig();
         return StageGraphModel.build(filter, editorView);
     }
@@ -523,8 +532,9 @@ public class StageGraphScreen extends Screen {
         canvas.render(g, this.font, mouseX, mouseY, partialTick);
         frameTimer.end();
         if (decorActive()) {
-            decorEditor.renderOverlay(g, this.font);
+            decorEditor.renderOverlay(g, this.font, mouseX, mouseY);
             decorPanel.render(g, this.font, mouseX, mouseY);
+            decorToolbar.render(g, this.font, mouseX, mouseY);
         } else if (sidebar != null) {
             sidebar.setDraggingFromTray(canvas.draggedUnplaced());
             if (mode == Mode.EDITOR) {
@@ -558,8 +568,8 @@ public class StageGraphScreen extends Screen {
             g.pose().popPose();
         }
 
-        if (undoButton != null) undoButton.active = decorActive() ? decorEditor.canUndo() : history.canUndo();
-        if (redoButton != null) redoButton.active = decorActive() ? decorEditor.canRedo() : history.canRedo();
+        if (undoButton != null) undoButton.active = decorActive() ? !decorPlayerView() && decorEditor.canUndo() : history.canUndo();
+        if (redoButton != null) redoButton.active = decorActive() ? !decorPlayerView() && decorEditor.canRedo() : history.canRedo();
         if (decorButton != null) {
             Component label = Component.translatable("editor.historystages.graph.decor.mode");
             decorButton.setMessage(decorMode ? label.copy().withStyle(ChatFormatting.GOLD) : label);
@@ -570,7 +580,7 @@ public class StageGraphScreen extends Screen {
         super.render(g, mouseX, mouseY, partialTick); // the top-bar buttons
 
         if (shortcutsOpen) {
-            shortcutPanel.layout(this.font, this.width - TOP_BAR_RIGHT_MARGIN, TOP_BAR_H + 2, mode == Mode.EDITOR);
+            shortcutPanel.layout(this.font, this.width - TOP_BAR_RIGHT_MARGIN, TOP_BAR_H + 2, mode == Mode.EDITOR, decorActive());
             // Item icons on the map are drawn around z 150, so anything lower lets them shine
             // through. Same layer as the legend, the other panel floating over the map.
             g.pose().pushPose();
@@ -690,10 +700,10 @@ public class StageGraphScreen extends Screen {
         String text = null;
         if (over(undoButton, mouseX, mouseY)) {
             key = "undo";
-            text = describe(history.peekUndo(), "undo") + "\n§8" + keyLabel("undo");
+            text = (decorActive() ? describeDecor("undo", decorEditor.canUndo()) : describe(history.peekUndo(), "undo")) + "\n§8" + keyLabel("undo");
         } else if (over(redoButton, mouseX, mouseY)) {
             key = "redo";
-            text = describe(history.peekRedo(), "redo") + "\n§8" + keyLabel("redo");
+            text = (decorActive() ? describeDecor("redo", decorEditor.canRedo()) : describe(history.peekRedo(), "redo")) + "\n§8" + keyLabel("redo");
         } else if (over(zoomInButton, mouseX, mouseY)) {
             key = "zoom_in";
             text = Component.translatable("editor.historystages.graph.zoom_in").getString();
@@ -709,6 +719,13 @@ public class StageGraphScreen extends Screen {
             key = "help";
             text = Component.translatable("editor.historystages.graph.keys.title").getString()
                     + "\n§8" + keyLabel("help");
+        } else if (decorActive()) {
+            String[] tip = decorPickerOpen() ? null : decorToolbar.tooltip(mouseX, mouseY);
+            if (tip == null && !decorPickerOpen()) tip = decorPanel.tooltip(mouseX, mouseY);
+            if (tip != null) {
+                key = tip[0];
+                text = tip[1];
+            }
         } else if (mode == Mode.EDITOR && canvas != null) {
             String node = canvas.nodeAt(mouseX, mouseY);
             if (node != null && canvas.isEmptyStage(node)) {
@@ -733,6 +750,12 @@ public class StageGraphScreen extends Screen {
 
     private static String keyLabel(String shortcut) {
         return Component.translatable("editor.historystages.graph.keys." + shortcut + ".key").getString();
+    }
+
+    /** The decoration history keeps no names for its steps. */
+    private static String describeDecor(String direction, boolean possible) {
+        return Component.translatable(possible ? "editor.historystages.graph.keys." + direction
+                : "editor.historystages.graph.history." + direction + ".none").getString();
     }
 
     /** "Undo: moved 3 stages", or "Nothing to undo". */
@@ -770,6 +793,7 @@ public class StageGraphScreen extends Screen {
         if (decorActive()) {
             if (shortcutsOpen && shortcutPanel.contains(mouseX, mouseY)) return true;
             if (decorPanel.mouseClicked(mouseX, mouseY, button)) return true;
+            if (decorToolbar.mouseClicked(mouseX, mouseY, button)) return true;
             if (legend != null && legend.mouseClicked(mouseX, mouseY, button)) return true;
             if (decorEditor.mouseClicked(mouseX, mouseY, button)) return true;
             // Stages stay put in this mode: the canvas only pans.
@@ -1118,6 +1142,7 @@ public class StageGraphScreen extends Screen {
         if (decorPickerOpen()) return decorPicker.mouseDragged(mouseX, mouseY);
         if (edgesPopup.isVisible()) return edgesPopup.mouseDragged(mouseX, mouseY);
         if (decorActive()) {
+            if (decorPanel.mouseDragged(mouseY)) return true;
             if (decorEditor.mouseDragged(mouseX, mouseY, button)) return true;
             if (canvas.mouseDragged(mouseX, mouseY, button, dragX, dragY)) return true;
             return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -1134,7 +1159,8 @@ public class StageGraphScreen extends Screen {
         if (edgesPopup.mouseReleased()) return true;
         if (decorActive()) {
             pressedOnCanvas = false;
-            if (decorEditor.mouseReleased(button)) return true;
+            if (decorPanel.mouseReleased()) return true;
+            if (decorEditor.mouseReleased(mouseX, mouseY, button)) return true;
             if (canvas.mouseReleased(mouseX, mouseY, button)) return true;
             return super.mouseReleased(mouseX, mouseY, button);
         }
@@ -1460,6 +1486,11 @@ public class StageGraphScreen extends Screen {
         return decorMode && mode == Mode.EDITOR && decorEditor != null;
     }
 
+    /** Looking at the map through the eyes of a player the author has put together. */
+    private boolean decorPlayerView() {
+        return decorActive() && decorEditor.playerView();
+    }
+
     private boolean decorPickerOpen() {
         return decorPicker != null && decorPicker.isVisible();
     }
@@ -1472,11 +1503,14 @@ public class StageGraphScreen extends Screen {
         if (contextMenu != null) contextMenu.hide();
     }
 
-    /** In the decoration mode only the view keys and undo/redo mean anything. */
+    /** In the decoration mode only the view keys, undo/redo and selecting all mean anything. */
     private boolean runDecorShortcut(GraphKeys.Action action) {
         switch (action) {
             case UNDO -> travel(true);
             case REDO -> travel(false);
+            case SELECT_ALL -> {
+                if (!decorPlayerView()) decorEditor.selectAll();
+            }
             case FIT -> canvas.fitToContent();
             case ZOOM_IN -> canvas.zoomBy(1);
             case ZOOM_OUT -> canvas.zoomBy(-1);
@@ -1534,9 +1568,19 @@ public class StageGraphScreen extends Screen {
 
             @Override
             public void openColorDialog(Component title, String current, String defaultValue,
-                                        java.util.function.Consumer<String> onDone) {
-                minecraft.setScreen(new net.bananemdnsa.historystages.client.editor.dialog.ColorInputScreen(
-                        StageGraphScreen.this, title, current, defaultValue, onDone));
+                                        java.util.function.Consumer<String> onLive,
+                                        java.util.function.Consumer<String> onDone, Runnable onCancel) {
+                minecraft.setScreen(net.bananemdnsa.historystages.client.editor.dialog.ColorInputScreen.docked(
+                        StageGraphScreen.this, title, current, defaultValue, onLive, onDone, onCancel));
+            }
+
+            @Override
+            public void playerViewChanged() {
+                model = buildModel();
+                progress = progressOf(model);
+                canvas.setModel(model);
+                if (sidebar != null) sidebar.setModel(model);
+                StageGraphConfig.invalidateCache();
             }
 
             @Override
@@ -1550,6 +1594,7 @@ public class StageGraphScreen extends Screen {
 
     /** Undo when {@code backwards}, redo otherwise. */
     private void travel(boolean backwards) {
+        if (decorPlayerView()) return;
         if (decorActive()) {
             net.bananemdnsa.historystages.data.graph.decor.DecorHistory.Result decor =
                     backwards ? decorEditor.undo() : decorEditor.redo();

@@ -80,8 +80,13 @@ public final class GraphDecorData {
             v.addProperty("stage", o.visibility().stage());
             j.add("visibility", v);
         }
+        DecorObject.Extra extra = o.extra(), def = DecorObject.Extra.DEFAULT;
+        if (extra.locked()) j.addProperty("locked", true);
         switch (o.kind()) {
-            case IMAGE -> j.addProperty("texture", o.texture());
+            case IMAGE -> {
+                j.addProperty("texture", o.texture());
+                if (extra.freeSize()) j.addProperty("freeSize", true);
+            }
             case TEXT -> {
                 j.addProperty("text", o.text());
                 j.addProperty("textColor", o.textColor());
@@ -89,8 +94,15 @@ public final class GraphDecorData {
                 j.addProperty("backColor", o.backColor());
                 j.addProperty("backOpacity", o.backOpacity());
                 j.addProperty("padding", o.padding());
+                if (extra.textSize() != def.textSize()) j.addProperty("textSize", extra.textSize());
+                if (extra.align() != def.align()) j.addProperty("align", extra.align().name().toLowerCase(Locale.ROOT));
             }
-            case ITEM, ENTITY -> j.addProperty("icon", o.iconId());
+            case ITEM -> j.addProperty("icon", o.iconId());
+            case ENTITY -> {
+                j.addProperty("icon", o.iconId());
+                if (extra.yaw() != def.yaw()) j.addProperty("yaw", extra.yaw());
+                if (extra.zoom() != def.zoom()) j.addProperty("zoom", extra.zoom());
+            }
         }
         return j;
     }
@@ -138,7 +150,20 @@ public final class GraphDecorData {
                 str(j, "textColor", DecorObject.DEFAULT_TEXT_COLOR), str(j, "frameColor", ""),
                 str(j, "backColor", DecorObject.DEFAULT_BACK_COLOR),
                 num(j, "backOpacity", DecorObject.DEFAULT_BACK_OPACITY),
-                (int) num(j, "padding", DecorObject.DEFAULT_PADDING), str(j, "icon", ""));
+                (int) num(j, "padding", DecorObject.DEFAULT_PADDING), str(j, "icon", ""), readExtra(j));
+    }
+
+    private static DecorObject.Extra readExtra(JsonObject j) {
+        DecorObject.Extra def = DecorObject.Extra.DEFAULT;
+        DecorObject.Align align = enumOf(DecorObject.Align.class, str(j, "align", null));
+        return new DecorObject.Extra(bool(j, "locked"), bool(j, "freeSize"),
+                (int) num(j, "textSize", def.textSize()), align == null ? def.align() : align,
+                (int) num(j, "yaw", def.yaw()), (int) num(j, "zoom", def.zoom()));
+    }
+
+    private static boolean bool(JsonObject j, String key) {
+        JsonElement e = j.get(key);
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isBoolean() && e.getAsBoolean();
     }
 
     private static String str(JsonObject j, String key, String def) {

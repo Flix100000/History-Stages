@@ -14,8 +14,16 @@ final class GraphUnlocks {
     private GraphUnlocks() {
     }
 
+    /** The unlocked stages the decoration mode pretends a player has; null asks the real caches. */
+    private static java.util.Set<String> preview;
+
+    static void preview(java.util.Set<String> unlocked) {
+        preview = unlocked == null ? null : java.util.Set.copyOf(unlocked);
+    }
+
     /** {@code g:steinzeit} / {@code i:erste_quest} — see {@code StageManager.graphKey}. */
     static boolean isUnlocked(String graphKey) {
+        if (preview != null) return preview.contains(graphKey);
         boolean individual = graphKey.startsWith("i:");
         String id = graphKey.substring(2);
         return individual

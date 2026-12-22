@@ -12,6 +12,7 @@ import net.bananemdnsa.historystages.data.graph.ResolvedStyle;
 import net.bananemdnsa.historystages.data.graph.decor.DecorLayout;
 import net.bananemdnsa.historystages.data.graph.decor.DecorObject;
 import net.bananemdnsa.historystages.data.graph.decor.DecorPaintOrder;
+import net.bananemdnsa.historystages.data.graph.decor.DecorText;
 import net.bananemdnsa.historystages.data.graph.decor.GraphDecorData;
 import net.bananemdnsa.historystages.util.DebugLogger;
 import net.minecraft.client.Minecraft;
@@ -50,7 +51,8 @@ final class DecorRenderer {
     private static final Set<String> WARNED = new HashSet<>();
 
     private record Entry(DecorObject o, float alpha, ResourceLocation texture, ItemStack stack,
-                         List<FormattedCharSequence> lines, int textRgb, int backRgb, int frameRgb) {}
+                         List<FormattedCharSequence> lines, int textRgb, int backRgb, int frameRgb,
+                         ResolvedStyle.Extras creature, boolean missing) {}
 
     private final GraphCamera camera;
     private boolean editor;
@@ -65,6 +67,14 @@ final class DecorRenderer {
 
     DecorRenderer(GraphCamera camera) {
         this.camera = camera;
+    }
+
+    /** Objects this author has hidden for the moment. */
+    private Set<String> hidden = Set.of();
+
+    void setHidden(Set<String> ids) {
+        hidden = Set.copyOf(ids);
+        builtFor = null;
     }
 
     void setEditor(boolean editor) {
@@ -90,9 +100,16 @@ final class DecorRenderer {
             float[] c = centre(e.o());
             if (c == null) continue;
             float w = (float) (e.o().w() * cell), h = (float) (e.o().h() * cell);
-            double[] bounds = DecorLayout.bounds(c[0], c[1], w, h, e.o().rotation());
+            // A zoomed creature reaches past its box, and counts as on screen while any of it is.
+            float grow = e.creature() == null ? 1f : Math.max(1f, e.o().extra().zoom() / 100f);
+            double[] bounds = DecorLayout.bounds(c[0], c[1], w * grow, h * grow, e.o().rotation());
             if (offScreen(bounds)) continue;
             if (overlapsIcon(bounds)) clearIconDepth(g);
+            if (e.missing()) {
+                flushImages();
+                drawMissing(g, font, c[0], c[1], w, h, e.o().rotation());
+                continue;
+            }
             switch (e.o().kind()) {
                 case IMAGE -> {
                     if (IMAGE_ORDER.needsFlush(e.texture(), bounds)) flushImages();
@@ -108,7 +125,7 @@ final class DecorRenderer {
                     flushImages();
                     if (drawIcon(g, e, c[0], c[1], w, canvasRgb)) {
                         // A creature may reach past its box.
-                        double pad = w / 4;
+                        double pad = w * grow / 4;
                         iconBounds.add(new double[]{bounds[0] - pad, bounds[1] - pad, bounds[2] + pad, bounds[3] + pad});
                     }
                 }
@@ -151,28 +168,61 @@ final class DecorRenderer {
         builtCell = cell;
         List<Entry> out = new ArrayList<>(snap.objects().size());
         for (DecorObject o : snap.objects()) {
+            if (hidden.contains(o.id())) continue;
             boolean shown = DecorLayout.visible(o.visibility(), DecorRenderer::unlocked);
             if (!shown && !editor) continue;
             float alpha = (float) o.opacity() * (shown ? 1f : EDITOR_FADE);
+            if (isMissing(o)) {
+                // A player sees nothing there; the author has to be able to find and fix it.
+                if (editor) out.add(new Entry(o, 1f, null, null, null, 0, 0, 0, null, true));
+                continue;
+            }
             switch (o.kind()) {
                 case IMAGE -> {
                     ResourceLocation tex = texture(o.texture());
-                    if (tex != null) out.add(new Entry(o, alpha, tex, null, null, 0, 0, 0));
+                    if (tex != null) out.add(new Entry(o, alpha, tex, null, null, 0, 0, 0, null, false));
                 }
                 case TEXT -> {
-                    int wrap = Math.max(8, (int) Math.floor(o.w() * cell) - 2 * o.padding());
-                    List<FormattedCharSequence> lines = font.split(GraphText.packText(o.text()), wrap);
-                    out.add(new Entry(o, alpha, null, null, lines, rgb(o.textColor()), rgb(o.backColor()),
-                            o.frameColor().isEmpty() ? -1 : rgb(o.frameColor())));
+                    out.add(new Entry(o, alpha, null, null, wrap(font, o, cell), rgb(o.textColor()), rgb(o.backColor()),
+                            o.frameColor().isEmpty() ? -1 : rgb(o.frameColor()), null, false));
                 }
                 case ITEM -> {
                     ItemStack stack = stack(o.iconId());
-                    if (!stack.isEmpty()) out.add(new Entry(o, alpha, null, stack, null, 0, 0, 0));
+                    if (!stack.isEmpty()) out.add(new Entry(o, alpha, null, stack, null, 0, 0, 0, null, false));
                 }
-                case ENTITY -> out.add(new Entry(o, alpha, null, null, null, 0, 0, 0));
+                case ENTITY -> out.add(new Entry(o, alpha, null, null, null, 0, 0, 0, creatureView(o), false));
             }
         }
         entries = out;
+    }
+
+    /** The text broken into the lines its box draws. */
+    static List<FormattedCharSequence> wrap(Font font, DecorObject o, int cell) {
+        double room = (Math.floor(o.w() * cell) - 2 * o.padding()) * 100 / o.extra().textSize();
+        return font.split(GraphText.packText(o.text()), Math.max(8, (int) Math.floor(room)));
+    }
+
+    static float lineHeight(Font font, DecorObject o) {
+        return font.lineHeight * o.extra().textSize() / 100f;
+    }
+
+    private static ResolvedStyle.Extras creatureView(DecorObject o) {
+        ResolvedStyle.Extras d = ResolvedStyle.Extras.DEFAULT;
+        return new ResolvedStyle.Extras(d.iconSize(), d.aura(), d.auraSize(), d.auraOpacity(), d.auraSpin(), d.auraPulse(),
+                d.tooltipBorder(), o.extra().yaw(), d.entityPitch(), o.extra().zoom() / 100.0, d.entityAlive());
+    }
+
+    /** What it shows is gone: a picture file, an item or a creature that no pack or mod brings any more. */
+    static boolean isMissing(DecorObject o) {
+        return switch (o.kind()) {
+            case IMAGE -> texture(o.texture()) == null;
+            case TEXT -> false;
+            case ITEM -> stack(o.iconId()).isEmpty();
+            case ENTITY -> {
+                ResourceLocation rl = ResourceLocation.tryParse(o.iconId());
+                yield rl == null || !BuiltInRegistries.ENTITY_TYPE.containsKey(rl) || EntityIcons.isBroken(o.iconId());
+            }
+        };
     }
 
     /**
@@ -208,7 +258,7 @@ final class DecorRenderer {
         }).orElse(null);
     }
 
-    private static ItemStack stack(String id) {
+    static ItemStack stack(String id) {
         ResourceLocation rl = ResourceLocation.tryParse(id);
         Item item = rl == null ? null : BuiltInRegistries.ITEM.get(rl);
         return item == null || item == Items.AIR ? ItemStack.EMPTY : new ItemStack(item);
@@ -262,6 +312,19 @@ final class DecorRenderer {
                 0f, frame / (float) frames, 1f, (frame + 1) / (float) frames, (a << 24) | 0xFFFFFF);
     }
 
+    /** A red box where something would be if its file, item or creature were there. */
+    private static void drawMissing(GuiGraphics g, Font font, float cx, float cy, float w, float h, double rotation) {
+        int hw = Math.max(3, Math.round(w / 2)), hh = Math.max(3, Math.round(h / 2));
+        g.pose().pushPose();
+        g.pose().translate(cx, cy, 0);
+        g.pose().mulPose(Axis.ZP.rotationDegrees((float) rotation));
+        g.fill(-hw, -hh, hw, hh, 0x80401410);
+        g.renderOutline(-hw, -hh, 2 * hw, 2 * hh, 0xFFFF8A70);
+        String label = net.minecraft.network.chat.Component.translatable("editor.historystages.graph.decor.tag.missing").getString();
+        if (font.width(label) + 4 <= 2 * hw && 2 * hh >= 12) g.drawString(font, label, -font.width(label) / 2, -4, 0xFFFF8A70, false);
+        g.pose().popPose();
+    }
+
     private void drawText(GuiGraphics g, Font font, Entry e, float cx, float cy) {
         DecorObject o = e.o();
         int cell = camera.cellSize();
@@ -278,11 +341,19 @@ final class DecorRenderer {
         if (e.frameRgb() >= 0 && textA >= 4) g.renderOutline(x0, y0, x1 - x0, y1 - y0, (textA << 24) | e.frameRgb());
         // Font treats an alpha under 4 as "no alpha given" and draws it opaque.
         if (textA >= 4) {
-            int y = y0 + o.padding();
-            for (FormattedCharSequence line : e.lines()) {
-                if (y + font.lineHeight > y1 - o.padding() + 1) break;
-                g.drawString(font, line, x0 + o.padding(), y, (textA << 24) | e.textRgb(), false);
-                y += font.lineHeight;
+            float scale = o.extra().textSize() / 100f;
+            int rows = Math.min(e.lines().size(), DecorText.rows(y1 - y0, o.padding(), lineHeight(font, o)));
+            float room = (x1 - x0 - 2 * o.padding()) / scale;
+            g.pose().translate(x0 + o.padding(), y0 + o.padding(), 0);
+            g.pose().scale(scale, scale, 1f);
+            for (int i = 0; i < rows; i++) {
+                FormattedCharSequence line = e.lines().get(i);
+                int x = switch (o.extra().align()) {
+                    case LEFT -> 0;
+                    case CENTER -> Math.round((room - font.width(line)) / 2);
+                    case RIGHT -> Math.round(room - font.width(line));
+                };
+                g.drawString(font, line, x, i * font.lineHeight, (textA << 24) | e.textRgb(), false);
             }
         }
         g.pose().popPose();
@@ -302,12 +373,12 @@ final class DecorRenderer {
             g.pose().popPose();
             drawn = true;
         } else {
-            drawn = drawCreature(g, o.iconId(), side, e.alpha());
+            drawn = drawCreature(g, o.iconId(), side, e.alpha(), e.creature());
         }
         // Models ignore alpha, so a faded icon gets a veil in the canvas colour instead.
         float veil = 1f - Math.min(1f, e.alpha());
         if (drawn && veil > 0.01f) {
-            int half = Math.round(side / 2f);
+            int half = Math.round(side / 2f * (e.creature() == null ? 1f : Math.max(1f, o.extra().zoom() / 100f)));
             g.pose().translate(0, 0, 400);
             g.fill(-half, -half, half, half, (Math.round(255 * veil) << 24) | canvasRgb);
         }
@@ -315,8 +386,7 @@ final class DecorRenderer {
         return drawn;
     }
 
-    private static boolean drawCreature(GuiGraphics g, String id, float side, float alpha) {
-        ResolvedStyle.Extras style = ResolvedStyle.Extras.DEFAULT;
+    private static boolean drawCreature(GuiGraphics g, String id, float side, float alpha, ResolvedStyle.Extras style) {
         boolean broken = EntityIcons.isBroken(id);
         ResourceLocation still = null;
         if (!broken && !EntityIconLod.useModel(side)) {

@@ -23,6 +23,10 @@ public final class DecorValidator {
     public static final double MIN_SIZE = 0.1;
     public static final double MAX_SIZE = 100;
     public static final int MAX_PADDING = 32;
+    public static final int MIN_TEXT_SIZE = 50;
+    public static final int MAX_TEXT_SIZE = 400;
+    public static final int MIN_ZOOM = 25;
+    public static final int MAX_ZOOM = 400;
 
     private static final Pattern OBJECT_ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     private static final Pattern RESOURCE_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
@@ -64,6 +68,10 @@ public final class DecorValidator {
         if (o.w() < MIN_SIZE || o.w() > MAX_SIZE || o.h() < MIN_SIZE || o.h() > MAX_SIZE) return "size out of range";
         if (o.opacity() < 0 || o.opacity() > 1 || o.backOpacity() < 0 || o.backOpacity() > 1) return "opacity out of range";
         if (o.padding() < 0 || o.padding() > MAX_PADDING) return "padding out of range";
+        DecorObject.Extra extra = o.extra();
+        if (extra == null || extra.align() == null) return "incomplete";
+        if (extra.textSize() < MIN_TEXT_SIZE || extra.textSize() > MAX_TEXT_SIZE) return "text size out of range";
+        if (Math.abs(extra.yaw()) > 180 || extra.zoom() < MIN_ZOOM || extra.zoom() > MAX_ZOOM) return "creature view out of range";
         if (o.pin() != null && !isStageKey(o.pin())) return "bad pin";
         DecorVisibility v = o.visibility();
         if (v.type() == null || (v.type() != DecorVisibility.Type.ALWAYS && !isStageKey(v.stage()))) return "bad condition";

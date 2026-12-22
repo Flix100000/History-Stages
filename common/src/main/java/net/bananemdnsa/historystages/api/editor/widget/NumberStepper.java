@@ -59,6 +59,7 @@ public class NumberStepper {
     /** Typed digits while the readout is being edited; null when it is not. */
     private String buffer = null;
     private boolean typedZero;
+    private boolean mixed;
     /** Value to fall back to when the edit is cancelled or committed empty. */
     private int valueBeforeEdit;
 
@@ -92,6 +93,12 @@ public class NumberStepper {
         return this;
     }
 
+    /**
+     * Stands for several things that disagree: the readout shows dots instead of a number until a
+     * value is chosen, and choosing any value is reported, even the one it happened to start with.
+     */
+    public void setMixed(boolean mixed) { this.mixed = mixed; }
+
     /** True while the readout has keyboard focus, so the owner can leave ESC and typing alone. */
     public boolean isEditing() { return buffer != null; }
 
@@ -106,8 +113,8 @@ public class NumberStepper {
     }
 
     public void render(GuiGraphics g, Font font, int mouseX, int mouseY) {
-        boolean canDecrease = enabled && value > min;
-        boolean canIncrease = enabled && value < max;
+        boolean canDecrease = enabled && (mixed || value > min);
+        boolean canIncrease = enabled && (mixed || value < max);
 
         int minusX = x;
         int valueX = x + STEP_W;
@@ -125,7 +132,7 @@ public class NumberStepper {
         } else {
             boolean valueHovered = enabled && inBox(mouseX, mouseY, valueX, y, VALUE_W, HEIGHT);
             g.fill(valueX, y, valueX + VALUE_W, y + HEIGHT, valueHovered ? 0x20FFFFFF : 0x10FFFFFF);
-            g.drawCenteredString(font, String.valueOf(value), valueX + VALUE_W / 2, y + 3,
+            g.drawCenteredString(font, mixed ? "..." : String.valueOf(value), valueX + VALUE_W / 2, y + 3,
                     Fade.grey(enabled ? (valueHovered ? 0xFF : 0xCC) : 0x66));
         }
 
@@ -232,15 +239,17 @@ public class NumberStepper {
             // More digits than an int holds — on a range that wide the intent is plainly "the top".
             next = max;
         }
-        if (next == value) return;
+        if (next == value && !mixed) return;
         value = next;
+        mixed = false;
         if (onChange != null) onChange.accept(value);
     }
 
     private void apply(int candidate, Anim press) {
         int next = clamp(candidate);
-        if (next == value) return;
+        if (next == value && !mixed) return;
         value = next;
+        mixed = false;
         press.set(1.0f);
         Minecraft.getInstance().getSoundManager()
                 .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
