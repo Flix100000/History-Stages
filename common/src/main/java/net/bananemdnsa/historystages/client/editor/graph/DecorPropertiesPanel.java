@@ -124,6 +124,11 @@ public final class DecorPropertiesPanel {
                         c -> editor.edit(id, cur -> cur.withColors(c, cur.frameColor(), cur.backColor(), cur.backOpacity()))));
                 controls.add(colour(t("row.frame_color"), o.frameColor(), "",
                         c -> editor.edit(id, cur -> cur.withColors(cur.textColor(), c, cur.backColor(), cur.backOpacity()))));
+                if (!o.frameColor().isEmpty()) {
+                    // The colour dialog can only hand back a colour, never "none".
+                    controls.add(button("", t("frame.remove"), -1, () -> editor.edit(id,
+                            cur -> cur.withColors(cur.textColor(), "", cur.backColor(), cur.backOpacity()))));
+                }
                 controls.add(colour(t("row.back_color"), o.backColor(), DecorObject.DEFAULT_BACK_COLOR,
                         c -> editor.edit(id, cur -> cur.withColors(cur.textColor(), cur.frameColor(), c, cur.backOpacity()))));
                 controls.add(stepper(t("row.back_opacity"), 0, 100, 10, (int) Math.round(o.backOpacity() * 100), "%",

@@ -2044,6 +2044,7 @@
   "editor.historystages.graph.decor.visible.until": "Bis",
   "editor.historystages.graph.decor.row.stage": "Stage",
   "editor.historystages.graph.decor.frame.none": "keiner",
+  "editor.historystages.graph.decor.frame.remove": "Rahmen entfernen",
   "editor.historystages.graph.decor.orphans": "Verwaist (%s)",
   "editor.historystages.graph.decor.orphan.unpin": "Lösen",
   "editor.historystages.graph.decor.text.title": "Deko-Text",

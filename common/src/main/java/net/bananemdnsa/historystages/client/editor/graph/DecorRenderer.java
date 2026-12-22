@@ -302,7 +302,7 @@ final class DecorRenderer {
             g.pose().popPose();
             drawn = true;
         } else {
-            drawn = drawCreature(g, o.iconId(), side);
+            drawn = drawCreature(g, o.iconId(), side, e.alpha());
         }
         // Models ignore alpha, so a faded icon gets a veil in the canvas colour instead.
         float veil = 1f - Math.min(1f, e.alpha());
@@ -315,7 +315,7 @@ final class DecorRenderer {
         return drawn;
     }
 
-    private static boolean drawCreature(GuiGraphics g, String id, float side) {
+    private static boolean drawCreature(GuiGraphics g, String id, float side, float alpha) {
         ResolvedStyle.Extras style = ResolvedStyle.Extras.DEFAULT;
         boolean broken = EntityIcons.isBroken(id);
         ResourceLocation still = null;
@@ -328,9 +328,12 @@ final class DecorRenderer {
                 return EntityIcons.render(g, id, 0, 0, side, style);
             }
             case STILL -> {
+                // A still is a plain picture and fades by itself; no veil needed.
+                int a = Math.round(255 * Math.min(1f, alpha));
+                if (a < 1) return false; // QuadBatch reads alpha 0 as opaque
                 float half = side * EntityIconLod.stillCover(style.entityZoom()) / 2f;
                 QuadBatch batch = IMAGE_BATCH;
-                batch.rect(still, g.pose().last().pose(), -half, -half, half, half, 0xFFFFFFFF);
+                batch.rect(still, g.pose().last().pose(), -half, -half, half, half, (a << 24) | 0xFFFFFF);
                 batch.flush();
                 return false;
             }

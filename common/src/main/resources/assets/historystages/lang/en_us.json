@@ -2044,6 +2044,7 @@
   "editor.historystages.graph.decor.visible.until": "Until",
   "editor.historystages.graph.decor.row.stage": "Stage",
   "editor.historystages.graph.decor.frame.none": "none",
+  "editor.historystages.graph.decor.frame.remove": "Remove frame",
   "editor.historystages.graph.decor.orphans": "Orphaned (%s)",
   "editor.historystages.graph.decor.orphan.unpin": "Unpin",
   "editor.historystages.graph.decor.text.title": "Decoration text",
