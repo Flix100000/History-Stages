@@ -68,6 +68,8 @@ public final class LookKeys {
 
     /** True where an empty colour is a legal stored value. */
     public static boolean emptyColorAllowed(String path) {
+        // The one colour of a node style that ships empty.
+        if (path.startsWith("style.") && path.endsWith(".tooltipBorder")) return true;
         LookSchema.Key k = schemaKey(path);
         return k != null && k.kind() == LookSchema.Kind.COLOR && k.emptyAllowed();
     }
