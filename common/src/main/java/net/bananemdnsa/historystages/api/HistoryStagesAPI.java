@@ -27,13 +27,13 @@ public final class HistoryStagesAPI {
      * where that range has to end. This constant exists to be read in a log line or a crash
      * report, not as a gate.
      */
-    public static final int API_VERSION = 6;
+    public static final int API_VERSION = 7;
 
     /**
      * Additions within the current generation. Bumps when a release grows the API without
      * breaking it, and starts again at 0 when {@link #API_VERSION} goes up.
      */
-    public static final int API_MINOR = 3;
+    public static final int API_MINOR = 0;
 
     private HistoryStagesAPI() {}
 }
