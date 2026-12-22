@@ -128,6 +128,10 @@ public class StageEntry {
 
     @SerializedName("scroll_completion")
     private String scrollCompletion;
+
+    /** Paper colour of this stage's scrolls as {@code #RRGGBB}; null keeps the plain parchment. */
+    @SerializedName("scroll_color")
+    private String scrollColor;
     private EntityLocks entities;
 
     /**
@@ -396,6 +400,8 @@ public class StageEntry {
     public String getIcon() { return icon != null ? icon : ""; }
 
     public String getScrollCompletion() { return scrollCompletion != null ? scrollCompletion : ""; }
+
+    public String getScrollColor() { return scrollColor != null ? scrollColor : ""; }
 
     public EntityLocks getEntities() {
         return entities != null ? entities : new EntityLocks();
@@ -894,6 +900,10 @@ public class StageEntry {
         this.scrollCompletion = (value != null && !value.isEmpty()) ? value : null;
     }
 
+    public void setScrollColor(String value) {
+        this.scrollColor = (value != null && !value.isBlank()) ? value : null;
+    }
+
     public void setTrades(TradeLocks trades) {
         this.trades = trades != null ? trades : new TradeLocks();
     }
@@ -967,6 +977,7 @@ public class StageEntry {
         copy.setZones(getZones().stream().map(ZoneEntry::copy).collect(Collectors.toList()));
         copy.setIcon(getIcon());
         copy.setScrollCompletion(getScrollCompletion());
+        copy.setScrollColor(getScrollColor());
         EntityLocks locksCopy = new EntityLocks();
         locksCopy.setAttacklockEntries(getEntities().getAttacklockEntries());
         locksCopy.setInteractionlock(getEntities().getInteractionlock());

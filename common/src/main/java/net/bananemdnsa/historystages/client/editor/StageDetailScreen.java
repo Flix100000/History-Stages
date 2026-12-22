@@ -162,6 +162,7 @@ public class StageDetailScreen extends Screen {
     private String editIcon;
     /** Empty means "follow the config default", the same convention {@link #editIcon} uses. */
     private String editScrollCompletion = "";
+    private String editScrollColor = "";
     private net.bananemdnsa.historystages.data.display.HiddenDisplayConfig editHiddenDisplay;
     private boolean editLoseOnDeath;
     private boolean editShareWithTeam;
@@ -754,6 +755,7 @@ public class StageDetailScreen extends Screen {
         this.categoryTabs.put(2, enchantEffectTab);
         this.editIcon = e.getIcon();
         this.editScrollCompletion = e.getScrollCompletion();
+        this.editScrollColor = e.getScrollColor();
         entityState.load(e);
         @SuppressWarnings("unchecked")
         LockCategory<String> attackCategory =
@@ -3726,13 +3728,13 @@ public class StageDetailScreen extends Screen {
                 editHiddenDisplay.copy(), editLoseOnDeath, editShareWithTeam, editInterchangeable,
                 editFixedItemLockActions, editFixedFluidLockActions, editFixedInteractionLockActions,
                 new StageSettingsScreen.FixedContentActions(editFixedEnchantmentLockActions, editFixedEffectLockActions),
-                editFixedSpawnRule, editScrollCompletion,
+                editFixedSpawnRule, editScrollCompletion, editScrollColor,
                 editAddonSettings, isNewStage, isIndividual,
                 (newId, newName, newTime, newTier, newTierMode, newStageMode, newAutoTrigger,
                  newTemporary, newHidden, newLoseOnDeath, newShareWithTeam, newInterchangeable,
                  newFixedItemActions, newFixedFluidActions, newFixedInteractionActions,
                  newFixedContentActions, newFixedSpawnRule,
-                 newScrollCompletion,
+                 newScrollCompletion, newScrollColor,
                  newAddonSettings, newRelock) -> {
                     editStageId = newId;
                     editDisplayName = newName;
@@ -3753,6 +3755,7 @@ public class StageDetailScreen extends Screen {
                     editFixedEffectLockActions = copyOrNull(newFixedContentActions.effects());
                     editFixedSpawnRule = newFixedSpawnRule;
                     editScrollCompletion = newScrollCompletion == null ? "" : newScrollCompletion;
+                    editScrollColor = newScrollColor == null ? "" : newScrollColor;
                     editAddonSettings = newAddonSettings;
                     editLockTrigger = newRelock.lockTrigger();
                     editNotify = newRelock.notifyMessages();
@@ -3966,6 +3969,7 @@ public class StageDetailScreen extends Screen {
         newEntry.setLogic(editLogic != null ? editLogic.deepCopy() : null);
         newEntry.setIcon(editIcon);
         newEntry.setScrollCompletion(editScrollCompletion);
+        newEntry.setScrollColor(editScrollColor);
         newEntry.setDependencies(editDependencies);
         for (CategoryTab tab : categoryTabs.values()) {
             tab.store(newEntry);

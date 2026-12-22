@@ -23,6 +23,11 @@ import net.bananemdnsa.historystages.client.editor.widget.list.SearchableItemLis
 import net.bananemdnsa.historystages.data.display.DisplayMode;
 import net.bananemdnsa.historystages.api.editor.widget.FormattedTextScreen;
 import net.bananemdnsa.historystages.data.display.HiddenDisplayConfig;
+import net.bananemdnsa.historystages.client.scroll.ScrollPaperColors;
+import net.bananemdnsa.historystages.client.editor.dialog.ColorInputScreen;
+import net.bananemdnsa.historystages.data.graph.GraphColors;
+import net.bananemdnsa.historystages.client.editor.widget.ColorSwatchButton;
+import net.bananemdnsa.historystages.client.editor.widget.EditorTooltip;
 import net.bananemdnsa.historystages.data.ScrollCompletion;
 import net.bananemdnsa.historystages.data.graph.GraphStageData;
 import net.bananemdnsa.historystages.client.ClientPacketHandler;
@@ -75,7 +80,8 @@ public class StageSettingsScreen extends Screen {
                     Map<String, Boolean> fixedItemLockActions, Map<String, Boolean> fixedFluidLockActions,
                     Map<String, Boolean> fixedInteractionLockActions,
                     FixedContentActions fixedContentActions,
-                    FixedSpawnRule fixedSpawnRule, String scrollCompletion, Map<String, SettingsValues> addonSettings,
+                    FixedSpawnRule fixedSpawnRule, String scrollCompletion, String scrollColor,
+                    Map<String, SettingsValues> addonSettings,
                     RelockSettings relock);
     }
 
@@ -133,6 +139,11 @@ public class StageSettingsScreen extends Screen {
     private String editScrollCompletion;
     private final String origScrollCompletion;
     private EnumDropdown scrollCompletionDropdown;
+
+    /** Paper colour of the stage's scrolls, empty for the plain parchment. Same card, same reason. */
+    private String editScrollColor;
+    private ColorSwatchButton scrollColorButton;
+    private static final String PLAIN_PAPER = "#FFFFFF";
 
     /** Empty first: "follow the config default" is the normal state and belongs at the top. */
     private static final List<String> SCROLL_COMPLETION_OPTIONS = List.of(
@@ -325,7 +336,8 @@ public class StageSettingsScreen extends Screen {
                                Map<String, Boolean> fixedItemLockActions, Map<String, Boolean> fixedFluidLockActions,
                                Map<String, Boolean> fixedInteractionLockActions,
                                FixedContentActions fixedContentActions,
-                               FixedSpawnRule fixedSpawnRule, String scrollCompletion, Map<String, SettingsValues> addonSettings,
+                               FixedSpawnRule fixedSpawnRule, String scrollCompletion, String scrollColor,
+                    Map<String, SettingsValues> addonSettings,
                                boolean isNewStage, boolean isIndividual, SaveCallback onSave,
                                Supplier<StageEntry> lockSnapshot, RelockSettings relock) {
         super(Component.translatable("editor.historystages.stage_settings.title"));
@@ -362,6 +374,7 @@ public class StageSettingsScreen extends Screen {
 
         this.editScrollCompletion = scrollCompletion == null ? "" : scrollCompletion;
         this.origScrollCompletion = this.editScrollCompletion;
+        this.editScrollColor = scrollColor == null ? "" : scrollColor;
 
         String description = GraphStageData.get().description(stageId, isIndividual);
         this.editDescription = description == null ? "" : description;
@@ -551,6 +564,19 @@ public class StageSettingsScreen extends Screen {
                     if (!editScrollCompletion.equals(origScrollCompletion)) hasChanges = true;
                 });
         scrollCompletionDropdown.setPosition(cardFieldX, bodyY + 66);
+
+        // White multiplies to the untouched texture, so picking it is how the default comes back.
+        scrollColorButton = new ColorSwatchButton(cardFieldX, bodyY + 88, FIELD_HEIGHT,
+                GraphColors.parse(editScrollColor, 0xFFFFFF), scrollColorLabel(),
+                btn -> this.minecraft.setScreen(new ColorInputScreen(this,
+                        Component.translatable("editor.historystages.field.scroll_color"),
+                        GraphColors.isValid(editScrollColor) ? editScrollColor : PLAIN_PAPER, PLAIN_PAPER,
+                        hex -> {
+                            String picked = PLAIN_PAPER.equalsIgnoreCase(hex) ? "" : hex;
+                            if (!picked.equals(editScrollColor)) hasChanges = true;
+                            editScrollColor = picked;
+                        })));
+        addContentWidget(scrollColorButton);
 
         // Auto-trigger configure button (AUTO card)
         autoTriggerButton = StyledButton.of(
@@ -918,6 +944,7 @@ public class StageSettingsScreen extends Screen {
         w = Math.max(w, this.font.width(Component.translatable("editor.historystages.field.min_pedestal_tier").getString()));
         w = Math.max(w, this.font.width(Component.translatable("editor.historystages.field.pedestal_tier_mode").getString()));
         w = Math.max(w, this.font.width(Component.translatable("editor.historystages.field.scroll_completion").getString()));
+        w = Math.max(w, this.font.width(Component.translatable("editor.historystages.field.scroll_color").getString()));
         return w + 6;
     }
 
@@ -1037,6 +1064,8 @@ public class StageSettingsScreen extends Screen {
         researchTimeField.active = isDefault;
         tierModeButton.visible = isDefault;
         tierModeButton.active = isDefault;
+        scrollColorButton.visible = isDefault;
+        scrollColorButton.active = isDefault;
         // tierDropdown is not a registered widget — visibility handled in render()/mouseClicked()
         // AUTO and TEMPORARY both configure discovery triggers via the same editor.
         autoTriggerButton.visible = isAuto || isTemporary || isConditional;
@@ -1259,6 +1288,7 @@ public class StageSettingsScreen extends Screen {
         tierDropdown.setPosition(cardFieldX, bodyY + 22);
         tierModeButton.setPosition(cardFieldX, bodyY + 44);
         scrollCompletionDropdown.setPosition(cardFieldX, bodyY + 66);
+        scrollColorButton.setPosition(cardFieldX, bodyY + 88);
         autoTriggerButton.setPosition(cardX + 12, bodyY);
 
         int tempFieldX = cardX + 12 + tempLabelInsetW();
@@ -1481,6 +1511,12 @@ public class StageSettingsScreen extends Screen {
                 + value.toLowerCase(java.util.Locale.ROOT));
     }
 
+    private Component scrollColorLabel() {
+        return GraphColors.isValid(editScrollColor)
+                ? Component.literal(editScrollColor)
+                : Component.translatable("editor.historystages.field.scroll_color.default");
+    }
+
     /** Shows the first line of the description, or a prompt when there is none yet. */
     private Component descriptionLabel() {
         if (editDescription == null || editDescription.isBlank()) {
@@ -1530,7 +1566,7 @@ public class StageSettingsScreen extends Screen {
                 copyOrNull(editFixedInteractionActions),
                 new FixedContentActions(editFixedEnchantmentActions, editFixedEffectActions).copy(),
                 editFixedSpawnRule,
-                editScrollCompletion, copyAddonSettings(editAddonSettings),
+                editScrollCompletion, editScrollColor, copyAddonSettings(editAddonSettings),
                 new RelockSettings(lockTriggerToSave(), editNotify).copy());
 
         // The description rides in graph_stages.json, not in the stage entry, so it has its own
@@ -1753,6 +1789,11 @@ public class StageSettingsScreen extends Screen {
             guiGraphics.drawString(this.font,
                     Component.translatable("editor.historystages.field.scroll_completion").getString(),
                     cardLabelX, bodyY + 71, 0xAAAAAA, false);
+            guiGraphics.drawString(this.font,
+                    Component.translatable("editor.historystages.field.scroll_color").getString(),
+                    cardLabelX, bodyY + 93, 0xAAAAAA, false);
+            guiGraphics.renderItem(ScrollPaperColors.preview(editScrollColor),
+                    scrollColorButton.getX() + scrollColorButton.getWidth() + 6, bodyY + 89);
             tierDropdown.renderButton(guiGraphics, this.font, mouseX, mouseY);
             scrollCompletionDropdown.renderButton(guiGraphics, this.font, mouseX, mouseY);
         } else if (editMode == StageMode.AUTO) {
@@ -1880,6 +1921,16 @@ public class StageSettingsScreen extends Screen {
             }
         }
 
+        if (scrollColorButton.visible && scrollColorButton.isMouseOver(mouseX, mouseY)
+                && mouseY >= viewTop && mouseY < viewBottom
+                && !tierDropdown.isExpanded() && !scrollCompletionDropdown.isExpanded() && !modeDropdownOpen
+                && itemPickerOverlay == null && !lockActionsPopup.isVisible()
+                && !spawnControlPopup.isVisible() && !interactionActionsPopup.isVisible()) {
+            EditorTooltip.draw(guiGraphics, this.font,
+                    Component.translatable("editor.historystages.field.scroll_color.desc").getString(),
+                    mouseX, mouseY, this.width, this.height);
+        }
+
         // Item picker overlay for an addon ITEM field. Lifted above everything drawn so far —
         // same treatment ConfigEditorScreen gives its own picker: text is batched and flushed
         // after the picker's panel fills, so the cards and button labels underneath would
@@ -1913,7 +1964,7 @@ public class StageSettingsScreen extends Screen {
 
     private int computeCardHeight() {
         return switch (editMode) {
-            case DEFAULT -> 28 + 88 + 8;   // header + 4 rows
+            case DEFAULT -> 28 + 110 + 8;   // header + 5 rows
             case AUTO -> 28 + FIELD_HEIGHT + 24; // header + button + warn area
             // header + conditions button + notify row + wrapped hint
             case CONDITIONAL -> 28 + FIELD_HEIGHT + 8 + INDIV_TOGGLE_H + INDIV_HINT_GAP

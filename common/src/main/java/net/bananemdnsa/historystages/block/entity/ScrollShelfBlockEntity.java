@@ -11,11 +11,14 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
@@ -38,9 +41,25 @@ public class ScrollShelfBlockEntity extends BlockEntity implements Container {
         if (slot < 0 || slot >= ScrollShelfBlock.SLOTS || level == null) return;
         lastInteractedSlot = slot;
         setChanged();
+        // Only on the way in: a scroll taken out has to leave the state first, or its slot would be
+        // drawn without a colour until the state follows.
+        if (!items.get(slot).isEmpty()) sendContentsNow();
         // A scroll swapped for another leaves the state as it was, and with it no update to the
         // client, whose copy Jade reads.
         if (!syncSlotStates()) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+    }
+
+    /**
+     * Sends the contents ahead of the block state. A click answers the player with the new state at
+     * once, while the contents wait for the end of the tick, and in between the scroll would show
+     * up white before it takes on its stage's colour.
+     */
+    private void sendContentsNow() {
+        if (!(level instanceof ServerLevel serverLevel)) return;
+        Packet<ClientGamePacketListener> packet = getUpdatePacket();
+        for (ServerPlayer player : serverLevel.getChunkSource().chunkMap.getPlayers(new ChunkPos(worldPosition), false)) {
+            player.connection.send(packet);
+        }
     }
 
     /**
@@ -69,6 +88,11 @@ public class ScrollShelfBlockEntity extends BlockEntity implements Container {
         items.clear();
         ContainerHelper.loadAllItems(tag, items, registries);
         lastInteractedSlot = tag.getInt("last_interacted_slot");
+        // The contents reach the client after the block state, so the shelf may already have been
+        // drawn without the paper colour of the new scroll.
+        if (level != null && level.isClientSide) {
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 8);
+        }
     }
 
     @Override
