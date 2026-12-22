@@ -153,7 +153,8 @@ public final class AutoTriggerEventBridge {
         if (!AutoTriggerManager.hasType("entity")) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (event.getTarget() == null) return;
-        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(event.getTarget().getType());
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(
+                net.bananemdnsa.historystages.util.EntityParts.ownerOf(event.getTarget()).getType());
         if (key == null) return;
         String entityId = key.toString();
         AutoTriggerManager.process(

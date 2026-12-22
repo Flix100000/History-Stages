@@ -12,6 +12,7 @@ import net.bananemdnsa.historystages.client.cache.ClientStageStates;
 import net.bananemdnsa.historystages.network.clientbound.LockFeedbackPacket;
 import net.bananemdnsa.historystages.network.PacketHandler;
 import net.bananemdnsa.historystages.util.DebugLogger;
+import net.bananemdnsa.historystages.util.EntityParts;
 import net.bananemdnsa.historystages.util.HsRuntimeCategories;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -74,7 +75,9 @@ public class InteractionLockHandler {
         handleInteract(event.getEntity(), event.getTarget(), event.getItemStack(), event);
     }
 
-    private static void handleInteract(Player interactor, Entity target, ItemStack held, ICancellableEvent event) {
+    private static void handleInteract(Player interactor, Entity clicked, ItemStack held, ICancellableEvent event) {
+        // A click on a hitbox part ends up at the entity it belongs to, so that one decides.
+        Entity target = EntityParts.ownerOf(clicked);
         ResourceLocation entityType = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
         if (entityType == null) return;
 

@@ -12,6 +12,8 @@ import net.bananemdnsa.historystages.api.stage.StageScope;
 import net.bananemdnsa.historystages.data.saveddata.IndividualStageData;
 import net.bananemdnsa.historystages.data.saveddata.StageData;
 import net.bananemdnsa.historystages.util.lock.StageLockHelper;
+import net.bananemdnsa.historystages.platform.bus.EventBus;
+import net.bananemdnsa.historystages.platform.event.entity.player.PlayerInteractEvent;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -629,6 +631,61 @@ public class LockTests {
             helper.succeed();
         } finally {
             GameTestStages.removeAll();
+        }
+    }
+
+    // Big mod vehicles (Small Ships) are clicked through helper entities with a type of their own
+    // that pass the click on to the vehicle. The lock on the vehicle has to hold there too.
+
+    @GameTest(template = HsGameTest.EMPTY)
+    public static void aLockedVehicleIsLockedThroughItsHitboxParts(GameTestHelper helper) {
+        try {
+            GameTestStages.global("locked_boat", stage -> stage.getEntities().setInteractionlock(
+                    new ArrayList<>(List.of(
+                            new net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry("minecraft:boat")))));
+            ServerPlayer player = GameTestPlayers.create(helper);
+            var boat = helper.spawn(net.minecraft.world.entity.EntityType.BOAT, 1, 2, 1);
+            var cart = helper.spawn(net.minecraft.world.entity.EntityType.MINECART, 3, 2, 1);
+
+            if (!clickIsBlocked(player, boat)) {
+                helper.fail("the boat is locked, but clicking it directly went through");
+                return;
+            }
+            if (!clickIsBlocked(player, new HitboxPart(boat))) {
+                helper.fail("the boat is locked, but clicking one of its hitbox parts went through");
+                return;
+            }
+            if (clickIsBlocked(player, new HitboxPart(cart))) {
+                helper.fail("the minecart is not locked, but clicking its hitbox part was blocked");
+                return;
+            }
+            helper.succeed();
+        } finally {
+            GameTestStages.removeAll();
+        }
+    }
+
+    /** Whether both forms of the right-click are cancelled; either one alone can seat the player. */
+    private static boolean clickIsBlocked(ServerPlayer player, net.minecraft.world.entity.Entity target) {
+        var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        boolean plain = EventBus.post(new PlayerInteractEvent.EntityInteract(player, hand, target)).isCanceled();
+        boolean specific = EventBus.post(new PlayerInteractEvent.EntityInteractSpecific(player, hand, target,
+                net.minecraft.world.phys.Vec3.ZERO)).isCanceled();
+        return plain && specific;
+    }
+
+    /** Stands in for a mod's hitbox entity: its own type, and a parent it belongs to. */
+    public static final class HitboxPart extends net.minecraft.world.entity.Marker {
+        private final net.minecraft.world.entity.Entity parent;
+
+        HitboxPart(net.minecraft.world.entity.Entity parent) {
+            super(net.minecraft.world.entity.EntityType.MARKER, parent.level());
+            this.parent = parent;
+            setPos(parent.position());
+        }
+
+        public net.minecraft.world.entity.Entity getParent() {
+            return parent;
         }
     }
 
