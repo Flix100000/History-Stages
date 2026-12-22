@@ -3,7 +3,7 @@ package net.bananemdnsa.historystages.client;
 import net.bananemdnsa.historystages.Config;
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.client.cache.ClientZoneShapes;
-import net.bananemdnsa.historystages.data.lock.ZoneGeometry;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneGeometry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;

@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import net.bananemdnsa.historystages.data.lock.FluidRecipeScanner.Position;
+import net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeScanner.Position;
 
 /**
  * Reads a recipe's fluid side map the way the picker needs it.

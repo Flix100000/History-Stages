@@ -569,7 +569,7 @@ public class LockTests {
 
     private static void cowWithMilkFixedAsAllowed(net.bananemdnsa.historystages.data.StageEntry stage) {
         stage.getEntities().setInteractionlock(new ArrayList<>(List.of(
-                new net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry("minecraft:cow"))));
+                new net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry("minecraft:cow"))));
         stage.setFixedInteractionLockActions(new java.util.LinkedHashMap<>(java.util.Map.of("milk", false)));
     }
 
@@ -598,10 +598,10 @@ public class LockTests {
             var filter = net.bananemdnsa.historystages.data.NbtFilter.of(List.of(oak));
             GameTestStages.global("oak_boats", stage -> {
                 stage.getEntities().setInteractionlock(new ArrayList<>(List.of(
-                        new net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry(
+                        new net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry(
                                 "minecraft:boat", null, null, filter))));
                 stage.getEntities().setAttacklockEntries(List.of(
-                        new net.bananemdnsa.historystages.data.lock.EntityAttackLockEntry("minecraft:boat", filter)));
+                        new net.bananemdnsa.historystages.data.lock.entity.EntityAttackLockEntry("minecraft:boat", filter)));
             });
 
             var oakBoat = helper.spawn(net.minecraft.world.entity.EntityType.BOAT, 1, 2, 1);
@@ -610,8 +610,8 @@ public class LockTests {
             birchBoat.setVariant(net.minecraft.world.entity.vehicle.Boat.Type.BIRCH);
 
             var engine = StageLocks.engine();
-            var oakMatches = net.bananemdnsa.historystages.data.lock.EntityNbt.matcherFor(oakBoat);
-            var birchMatches = net.bananemdnsa.historystages.data.lock.EntityNbt.matcherFor(birchBoat);
+            var oakMatches = net.bananemdnsa.historystages.data.lock.entity.EntityNbt.matcherFor(oakBoat);
+            var birchMatches = net.bananemdnsa.historystages.data.lock.entity.EntityNbt.matcherFor(birchBoat);
 
             if (engine.gatingStagesForEntityInteraction("minecraft:boat", "mount", ItemStack.EMPTY,
                     oakMatches, StageScope.GLOBAL).isEmpty()) {
@@ -642,7 +642,7 @@ public class LockTests {
         try {
             GameTestStages.global("locked_boat", stage -> stage.getEntities().setInteractionlock(
                     new ArrayList<>(List.of(
-                            new net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry("minecraft:boat")))));
+                            new net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry("minecraft:boat")))));
             ServerPlayer player = GameTestPlayers.create(helper);
             var boat = helper.spawn(net.minecraft.world.entity.EntityType.BOAT, 1, 2, 1);
             var cart = helper.spawn(net.minecraft.world.entity.EntityType.MINECART, 3, 2, 1);

@@ -314,9 +314,9 @@ public class PacketHandler {
         reloadRequested = false;
 
         var recipes = server.getRecipeManager().getOrderedRecipes();
-        int gatedBefore = net.bananemdnsa.historystages.data.lock.VisibleRecipes.gatedCount();
-        boolean changed = net.bananemdnsa.historystages.data.lock.VisibleRecipes.gatedSetChanged(recipes);
-        int gatedAfter = net.bananemdnsa.historystages.data.lock.VisibleRecipes.gatedCount();
+        int gatedBefore = net.bananemdnsa.historystages.data.lock.recipe.VisibleRecipes.gatedCount();
+        boolean changed = net.bananemdnsa.historystages.data.lock.recipe.VisibleRecipes.gatedSetChanged(recipes);
+        int gatedAfter = net.bananemdnsa.historystages.data.lock.recipe.VisibleRecipes.gatedCount();
         StageReloadMode mode = LightReload.mode();
         ReloadStats.begin(changed ? mode.name().toLowerCase(java.util.Locale.ROOT) : "none",
                 gatedBefore, gatedAfter, recipes.size());

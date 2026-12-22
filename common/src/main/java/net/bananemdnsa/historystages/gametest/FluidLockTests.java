@@ -6,7 +6,7 @@ import java.util.List;
 import net.bananemdnsa.historystages.data.FluidEntry;
 import net.bananemdnsa.historystages.platform.bus.EventBus;
 import net.bananemdnsa.historystages.platform.event.entity.player.PlayerInteractEvent;
-import net.bananemdnsa.historystages.data.lock.FluidRecipeIndex;
+import net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeIndex;
 import net.bananemdnsa.historystages.data.lock.engine.FluidContent;
 import net.bananemdnsa.historystages.events.RecipeHandler;
 import net.bananemdnsa.historystages.util.lock.StageLockHelper;

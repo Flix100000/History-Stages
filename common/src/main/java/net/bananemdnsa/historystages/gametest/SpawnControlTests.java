@@ -1,7 +1,7 @@
 package net.bananemdnsa.historystages.gametest;
 
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
-import net.bananemdnsa.historystages.data.lock.GenerationPhase;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.world.GenerationPhase;
 import net.bananemdnsa.historystages.api.stage.StageScope;
 import net.bananemdnsa.historystages.data.lock.engine.StageLocks;
 import net.bananemdnsa.historystages.data.lock.spawn.FixedSpawnRule;

@@ -2,7 +2,7 @@ package net.bananemdnsa.historystages.client.cache;
 
 import java.util.List;
 
-import net.bananemdnsa.historystages.data.lock.ZoneShape;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneShape;
 
 /**
  * The locked zones near this player that the client is allowed to know about.

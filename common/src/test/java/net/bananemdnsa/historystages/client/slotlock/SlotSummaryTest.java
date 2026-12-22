@@ -1,7 +1,7 @@
 package net.bananemdnsa.historystages.client.slotlock;
 
-import net.bananemdnsa.historystages.data.lock.SlotLockEntry;
-import net.bananemdnsa.historystages.data.lock.SlotLockMode;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockMode;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

@@ -4,8 +4,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import net.bananemdnsa.historystages.data.lock.FluidRecipeIndex;
-import net.bananemdnsa.historystages.data.lock.FluidRecipeScanner;
+import net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeIndex;
+import net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeScanner;
 
 import net.bananemdnsa.historystages.Config;
 import net.bananemdnsa.historystages.util.CurrentRegistries;

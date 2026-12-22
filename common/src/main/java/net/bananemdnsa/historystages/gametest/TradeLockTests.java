@@ -12,7 +12,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.bananemdnsa.historystages.data.ItemEntry;
 import net.bananemdnsa.historystages.data.TradeOfferEntry;
 import net.bananemdnsa.historystages.data.TradeProfessionEntry;
-import net.bananemdnsa.historystages.data.lock.TradeGoodsScanner;
+import net.bananemdnsa.historystages.data.lock.trade.TradeGoodsScanner;
 import net.bananemdnsa.historystages.data.saveddata.IndividualStageData;
 import net.bananemdnsa.historystages.data.saveddata.StageData;
 import net.bananemdnsa.historystages.util.lock.TradeIndexMap;
@@ -311,12 +311,12 @@ public class TradeLockTests {
             extended[original.length] = added;
             byLevel.put(1, extended);
 
-            net.bananemdnsa.historystages.data.lock.TradePreview match = null;
-            for (net.bananemdnsa.historystages.data.lock.TradePreview offer
+            net.bananemdnsa.historystages.data.lock.trade.TradePreview match = null;
+            for (net.bananemdnsa.historystages.data.lock.trade.TradePreview offer
                     : TradeGoodsScanner.scan(helper.getLevel())) {
                 if ("minecraft:dragon_egg".equals(offer.resultId())) match = offer;
             }
-            final net.bananemdnsa.historystages.data.lock.TradePreview found = match;
+            final net.bananemdnsa.historystages.data.lock.trade.TradePreview found = match;
             if (found == null) {
                 helper.fail("a trade added to the table the way a mod adds one was not found by "
                         + "the scan, so it would never appear in the picker");

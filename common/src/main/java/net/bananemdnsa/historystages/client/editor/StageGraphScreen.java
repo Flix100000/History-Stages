@@ -1,33 +1,35 @@
 package net.bananemdnsa.historystages.client.editor;
 
-import net.bananemdnsa.historystages.client.editor.graph.GraphProgress;
-import net.bananemdnsa.historystages.client.editor.graph.LookConfig;
-import net.bananemdnsa.historystages.data.graph.NodeState;
-import net.bananemdnsa.historystages.data.graph.look.Look;
-import net.bananemdnsa.historystages.data.graph.look.LookResolver;
-import net.bananemdnsa.historystages.data.graph.look.ViewLook;
 import net.bananemdnsa.historystages.GraphConfig;
+import net.bananemdnsa.historystages.client.ClientPacketHandler;
 import net.bananemdnsa.historystages.client.cache.ClientIndividualStageCache;
 import net.bananemdnsa.historystages.client.cache.ClientStageCache;
 import net.bananemdnsa.historystages.client.editor.dialog.StageInfoTextScreen;
-import net.bananemdnsa.historystages.network.serverbound.SaveStageShowcasePacket;
 import net.bananemdnsa.historystages.client.editor.dialog.StylePresetPickerScreen;
-import net.bananemdnsa.historystages.client.editor.graph.CanvasBackgrounds;
-import net.bananemdnsa.historystages.client.editor.graph.EdgeToggleState;
 import net.bananemdnsa.historystages.client.editor.graph.GraphCanvas;
-import net.bananemdnsa.historystages.client.editor.graph.GraphDetailScreen;
 import net.bananemdnsa.historystages.client.editor.graph.GraphKeys;
 import net.bananemdnsa.historystages.client.editor.graph.GraphLayoutHistory;
 import net.bananemdnsa.historystages.client.editor.graph.GraphLayoutHistory.Step;
 import net.bananemdnsa.historystages.client.editor.graph.GraphLayoutHistory.TreeState;
-import net.bananemdnsa.historystages.client.editor.graph.GraphLegend;
-import net.bananemdnsa.historystages.client.editor.graph.GraphShortcutPanel;
-import net.bananemdnsa.historystages.client.editor.graph.GraphSidebar;
+import net.bananemdnsa.historystages.client.editor.graph.GraphProgress;
 import net.bananemdnsa.historystages.client.editor.graph.GraphViewFilter;
-import net.bananemdnsa.historystages.client.editor.graph.StageGraphConfig;
 import net.bananemdnsa.historystages.client.editor.graph.StageGraphModel;
-import net.bananemdnsa.historystages.client.editor.graph.StageStyleClipboard;
-import net.bananemdnsa.historystages.client.editor.graph.StageTooltipRenderer;
+import net.bananemdnsa.historystages.client.editor.graph.card.GraphDetailScreen;
+import net.bananemdnsa.historystages.client.editor.graph.card.StageTooltipRenderer;
+import net.bananemdnsa.historystages.client.editor.graph.edge.EdgeToggleState;
+import net.bananemdnsa.historystages.client.editor.graph.panel.GraphLegend;
+import net.bananemdnsa.historystages.client.editor.graph.panel.GraphShortcutPanel;
+import net.bananemdnsa.historystages.client.editor.graph.panel.GraphSidebar;
+import net.bananemdnsa.historystages.client.editor.graph.style.CanvasBackgrounds;
+import net.bananemdnsa.historystages.client.editor.graph.style.LookConfig;
+import net.bananemdnsa.historystages.client.editor.graph.style.StageGraphConfig;
+import net.bananemdnsa.historystages.client.editor.graph.style.StageStyleClipboard;
+import net.bananemdnsa.historystages.client.editor.look.BaseLookScreen;
+import net.bananemdnsa.historystages.client.editor.look.GraphStyleScreen;
+import net.bananemdnsa.historystages.client.editor.look.StageStyleScreen;
+import net.bananemdnsa.historystages.client.editor.look.StylePresetsScreen;
+import net.bananemdnsa.historystages.client.editor.look.ViewLookScreen;
+import net.bananemdnsa.historystages.client.editor.look.WindowLookScreen;
 import net.bananemdnsa.historystages.client.editor.toast.EditorToast;
 import net.bananemdnsa.historystages.client.editor.toast.EditorToastHandler;
 import net.bananemdnsa.historystages.client.editor.widget.ConfirmDialog;
@@ -40,11 +42,15 @@ import net.bananemdnsa.historystages.data.graph.GraphBranch;
 import net.bananemdnsa.historystages.data.graph.GraphLayoutData;
 import net.bananemdnsa.historystages.data.graph.GraphPos;
 import net.bananemdnsa.historystages.data.graph.GraphStageData;
-import net.bananemdnsa.historystages.client.ClientPacketHandler;
+import net.bananemdnsa.historystages.data.graph.NodeState;
+import net.bananemdnsa.historystages.data.graph.look.Look;
+import net.bananemdnsa.historystages.data.graph.look.LookResolver;
+import net.bananemdnsa.historystages.data.graph.look.ViewLook;
+import net.bananemdnsa.historystages.network.serverbound.AssignStylePresetPacket;
 import net.bananemdnsa.historystages.network.serverbound.RearrangeGraphPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveGraphPositionsPacket;
-import net.bananemdnsa.historystages.network.serverbound.AssignStylePresetPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStageGraphStylePacket;
+import net.bananemdnsa.historystages.network.serverbound.SaveStageShowcasePacket;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -161,9 +167,9 @@ public class StageGraphScreen extends Screen {
     private static final int DECOR_BUTTON_W = 50;
     /** Kept across rebuilds and detours through dialogs: the author is still decorating. */
     private boolean decorMode;
-    private net.bananemdnsa.historystages.client.editor.graph.DecorEditor decorEditor;
-    private net.bananemdnsa.historystages.client.editor.graph.DecorPropertiesPanel decorPanel;
-    private net.bananemdnsa.historystages.client.editor.graph.DecorToolbar decorToolbar;
+    private net.bananemdnsa.historystages.client.editor.graph.decor.DecorEditor decorEditor;
+    private net.bananemdnsa.historystages.client.editor.graph.decor.DecorPropertiesPanel decorPanel;
+    private net.bananemdnsa.historystages.client.editor.graph.decor.DecorToolbar decorToolbar;
     private net.bananemdnsa.historystages.api.editor.widget.PickerOverlay decorPicker;
     private StyledButton decorButton;
     private StyledButton redoButton;
@@ -233,15 +239,15 @@ public class StageGraphScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
-        net.bananemdnsa.historystages.client.editor.graph.EntityIcons.tickVisible(
+        net.bananemdnsa.historystages.client.editor.graph.node.EntityIcons.tickVisible(
                 net.bananemdnsa.historystages.GraphConfig.GRAPH.animations.get());
     }
 
     @Override
     protected void init() {
         // A resource pack may have changed the aura textures since the last visit.
-        net.bananemdnsa.historystages.client.editor.graph.AuraTextures.clear();
-        net.bananemdnsa.historystages.client.editor.graph.TextureSizes.clear();
+        net.bananemdnsa.historystages.client.editor.graph.node.AuraTextures.clear();
+        net.bananemdnsa.historystages.client.editor.graph.decor.TextureSizes.clear();
         boolean editorView = mode == Mode.EDITOR;
         mapTitle = resolveTitle();
         model = buildModel();
@@ -283,9 +289,9 @@ public class StageGraphScreen extends Screen {
         }
         canvas.setLook(look);
         if (editorView && decorEditor == null) {
-            decorEditor = new net.bananemdnsa.historystages.client.editor.graph.DecorEditor(canvas, decorHost());
-            decorPanel = new net.bananemdnsa.historystages.client.editor.graph.DecorPropertiesPanel(decorEditor);
-            decorToolbar = new net.bananemdnsa.historystages.client.editor.graph.DecorToolbar(decorEditor);
+            decorEditor = new net.bananemdnsa.historystages.client.editor.graph.decor.DecorEditor(canvas, decorHost());
+            decorPanel = new net.bananemdnsa.historystages.client.editor.graph.decor.DecorPropertiesPanel(decorEditor);
+            decorToolbar = new net.bananemdnsa.historystages.client.editor.graph.decor.DecorToolbar(decorEditor);
         }
         canvas.setDecorMode(editorView && decorMode);
         if (decorPlayerView()) canvas.setDecorAsPlayer(true);
@@ -426,8 +432,8 @@ public class StageGraphScreen extends Screen {
         int contentHeight = contentHeight();
         if (decorActive()) {
             // The stage list folds away and the properties panel takes its place on the left.
-            int panelW = net.bananemdnsa.historystages.client.editor.graph.DecorPropertiesPanel.widthFor(this.width);
-            int top = TOP_BAR_H + net.bananemdnsa.historystages.client.editor.graph.DecorToolbar.HEIGHT;
+            int panelW = net.bananemdnsa.historystages.client.editor.graph.decor.DecorPropertiesPanel.widthFor(this.width);
+            int top = TOP_BAR_H + net.bananemdnsa.historystages.client.editor.graph.decor.DecorToolbar.HEIGHT;
             int areaH = Math.max(0, this.height - top);
             int areaW = Math.max(0, this.width - panelW);
             decorToolbar.setBounds(0, TOP_BAR_H, this.width);
@@ -503,7 +509,7 @@ public class StageGraphScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         // Before anything is drawn: taking a still picture switches the framebuffer.
-        net.bananemdnsa.historystages.client.editor.graph.EntitySnapshots.bakePending();
+        net.bananemdnsa.historystages.client.editor.graph.node.EntitySnapshots.bakePending();
         g.fill(0, 0, this.width, this.height, BACKGROUND_COLOR);
 
         // Saved from a look editor, or synced from the server: rebuild with the new look.
@@ -1524,11 +1530,11 @@ public class StageGraphScreen extends Screen {
         return true;
     }
 
-    private net.bananemdnsa.historystages.client.editor.graph.DecorEditor.Host decorHost() {
-        return new net.bananemdnsa.historystages.client.editor.graph.DecorEditor.Host() {
+    private net.bananemdnsa.historystages.client.editor.graph.decor.DecorEditor.Host decorHost() {
+        return new net.bananemdnsa.historystages.client.editor.graph.decor.DecorEditor.Host() {
             @Override
             public void openTexturePicker(java.util.function.Consumer<String> onPick) {
-                net.bananemdnsa.historystages.client.editor.graph.AuraPicker.open("", onPick,
+                net.bananemdnsa.historystages.client.editor.graph.node.AuraPicker.open("", onPick,
                         () -> minecraft.setScreen(new net.bananemdnsa.historystages.client.editor.dialog.DecorTexturePathScreen(
                                 StageGraphScreen.this, "", onPick)),
                         picker -> decorPicker = picker, width, height);

@@ -1,9 +1,9 @@
 package net.bananemdnsa.historystages.util.lock;
 
 import net.bananemdnsa.historystages.api.stage.StageStateView;
-import net.bananemdnsa.historystages.data.lock.SlotLockEntry;
-import net.bananemdnsa.historystages.data.lock.SlotLockMode;
 import net.bananemdnsa.historystages.data.lock.engine.InterchangeableStages;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockMode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -114,7 +114,7 @@ class SlotLockRulesTest {
     void customisedLookWinsOverDefault() {
         SlotLockEntry plain = player(SlotLockMode.OVERLAY, 3);
         SlotLockEntry styled = player(SlotLockMode.OVERLAY, 3);
-        var look = new net.bananemdnsa.historystages.data.lock.SlotLook();
+        var look = new net.bananemdnsa.historystages.data.lock.slot.SlotLook();
         look.setColor("#AA0000");
         styled.setLook(look);
         // "aaa" sorts first, so only the customised-first rule can pick "zzz".

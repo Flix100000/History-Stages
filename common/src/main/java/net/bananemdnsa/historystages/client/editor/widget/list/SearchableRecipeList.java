@@ -35,9 +35,9 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 
 import net.bananemdnsa.historystages.client.ClientFluidRecipeIndex;
-import net.bananemdnsa.historystages.data.lock.FluidRecipeIndex;
-import net.bananemdnsa.historystages.data.lock.FluidRecipeScanner;
-import net.bananemdnsa.historystages.data.lock.IndividualRecipeSupport;
+import net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeIndex;
+import net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeScanner;
+import net.bananemdnsa.historystages.data.lock.recipe.IndividualRecipeSupport;
 import net.bananemdnsa.historystages.util.AllRecipesCache;
 
 import java.util.*;

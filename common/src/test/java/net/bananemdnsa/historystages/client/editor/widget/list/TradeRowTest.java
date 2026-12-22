@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.bananemdnsa.historystages.data.TradeOfferEntry;
-import net.bananemdnsa.historystages.data.lock.TradePreview;
+import net.bananemdnsa.historystages.data.lock.trade.TradePreview;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

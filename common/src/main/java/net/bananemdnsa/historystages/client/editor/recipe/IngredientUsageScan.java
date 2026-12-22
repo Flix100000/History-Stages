@@ -11,7 +11,7 @@ import java.util.Set;
 
 import net.bananemdnsa.historystages.client.editor.recipe.IngredientUsage.Kind;
 import net.bananemdnsa.historystages.compat.reliableremover.ReliableRemoverCompat;
-import net.bananemdnsa.historystages.data.lock.IndividualRecipeSupport;
+import net.bananemdnsa.historystages.data.lock.recipe.IndividualRecipeSupport;
 import net.bananemdnsa.historystages.util.AllRecipesCache;
 
 import net.minecraft.client.Minecraft;

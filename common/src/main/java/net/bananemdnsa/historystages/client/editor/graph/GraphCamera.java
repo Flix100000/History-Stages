@@ -11,7 +11,7 @@ import net.bananemdnsa.historystages.data.graph.GraphPos;
  * hit-testing method. Nothing re-derives it inline — that was the bug in the screen this replaced,
  * where the same formula was copied at four separate sites and drifted.
  */
-final class GraphCamera {
+public final class GraphCamera {
 
     /** Scroll wheel notches per 1.0 of zoom. */
     private static final float ZOOM_STEP = 0.1f;
@@ -44,14 +44,14 @@ final class GraphCamera {
         this.clipRight = Integer.MAX_VALUE;
     }
 
-    int viewX() { return viewX; }
-    int viewY() { return viewY; }
-    int viewW() { return viewW; }
-    int viewH() { return viewH; }
-    float panX() { return panX; }
-    float panY() { return panY; }
-    float zoom() { return zoom; }
-    int clipRight() { return clipRight; }
+    public int viewX() { return viewX; }
+    public int viewY() { return viewY; }
+    public int viewW() { return viewW; }
+    public int viewH() { return viewH; }
+    public float panX() { return panX; }
+    public float panY() { return panY; }
+    public float zoom() { return zoom; }
+    public int clipRight() { return clipRight; }
 
     /** Moves the map by a mouse delta, kept within reach of the viewport. */
     void pan(double dx, double dy, StageGraphModel model) {
@@ -67,7 +67,7 @@ final class GraphCamera {
     }
 
     /** Centres the viewport on a point between grid cells, as the minimap asks for. */
-    void centerOnGrid(float gx, float gy, StageGraphModel model) {
+    public void centerOnGrid(float gx, float gy, StageGraphModel model) {
         panX = viewX + viewW / 2f - gx * cellSize() * zoom;
         panY = viewY + viewH / 2f - gy * cellSize() * zoom;
         clampPan(model);
@@ -107,7 +107,7 @@ final class GraphCamera {
         return Math.round((float) ((screenY - panY) / (cellSize() * zoom)));
     }
 
-    int cellSize() {
+    public int cellSize() {
         return cellOverride > 0 ? cellOverride : GraphConfig.GRAPH.gridSize.get();
     }
 
@@ -199,7 +199,7 @@ final class GraphCamera {
     }
 
     /** Fits the viewport to the bounding box of every currently visible node. */
-    void fitToContent(StageGraphModel model) {
+    public void fitToContent(StageGraphModel model) {
         double minZoomCfg = GraphConfig.GRAPH.minZoom.get();
         double maxZoomCfg = GraphConfig.GRAPH.maxZoom.get();
 

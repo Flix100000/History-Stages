@@ -10,9 +10,9 @@ import net.bananemdnsa.historystages.client.editor.widget.list.SearchableItemLis
 import net.bananemdnsa.historystages.client.slotlock.ClientSlotPick;
 import net.bananemdnsa.historystages.client.slotlock.PreviewMenus;
 import net.bananemdnsa.historystages.client.slotlock.SlotLockClient;
-import net.bananemdnsa.historystages.data.lock.SlotLockEntry;
-import net.bananemdnsa.historystages.data.lock.SlotLockMode;
-import net.bananemdnsa.historystages.data.lock.SlotLook;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockMode;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLook;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;

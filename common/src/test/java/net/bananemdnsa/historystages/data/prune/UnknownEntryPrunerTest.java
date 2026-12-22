@@ -3,7 +3,7 @@ package net.bananemdnsa.historystages.data.prune;
 import com.google.gson.Gson;
 import net.bananemdnsa.historystages.data.ItemEntry;
 import net.bananemdnsa.historystages.data.StageEntry;
-import net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -103,7 +103,7 @@ class UnknownEntryPrunerTest {
         UnknownEntryPruner.Result result = UnknownEntryPruner.prune(entry, GONE);
 
         assertEquals(List.of("player", "minecraft:barrel"),
-                entry.getSlotLocks().stream().map(net.bananemdnsa.historystages.data.lock.SlotLockEntry::target).toList());
+                entry.getSlotLocks().stream().map(net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry::target).toList());
         assertEquals(1, result.removed());
     }
 

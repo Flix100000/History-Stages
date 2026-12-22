@@ -14,8 +14,8 @@ import net.bananemdnsa.historystages.client.editor.widget.list.SearchableSlotTar
 import net.bananemdnsa.historystages.client.slotlock.ClientSlotPick;
 import net.bananemdnsa.historystages.client.slotlock.SlotSummary;
 import net.bananemdnsa.historystages.data.StageEntry;
-import net.bananemdnsa.historystages.data.lock.SlotLockEntry;
-import net.bananemdnsa.historystages.data.lock.SlotLockMode;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockMode;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;

@@ -418,8 +418,8 @@ public class ConfigRowList {
                 // an empty path) hands back the magenta "missing" checkerboard.
                 boolean aura = entry.value.contains("textures/graph/aura/");
                 if (aura) {
-                    var info = net.bananemdnsa.historystages.client.editor.graph.AuraTextures.get(entry.value);
-                    if (info != net.bananemdnsa.historystages.client.editor.graph.AuraTextures.NONE) {
+                    var info = net.bananemdnsa.historystages.client.editor.graph.node.AuraTextures.get(entry.value);
+                    if (info != net.bananemdnsa.historystages.client.editor.graph.node.AuraTextures.NONE) {
                         guiGraphics.blit(info.tex(), controlX, y + 4, 16, 16, 0, 0,
                                 info.size(), info.size(), info.size(), info.size() * info.frameCount());
                     }

@@ -9,6 +9,8 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
 import com.google.gson.internal.Streams;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntryListAdapter;
 import net.bananemdnsa.historystages.data.lock.spawn.FixedSpawnRule;
 
 import java.io.IOException;

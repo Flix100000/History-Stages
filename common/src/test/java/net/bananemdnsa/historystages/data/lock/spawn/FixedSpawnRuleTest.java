@@ -2,8 +2,8 @@ package net.bananemdnsa.historystages.data.lock.spawn;
 
 import com.google.gson.Gson;
 import net.bananemdnsa.historystages.data.StageEntry;
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
-import net.bananemdnsa.historystages.data.lock.GenerationPhase;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.world.GenerationPhase;
 import net.bananemdnsa.historystages.util.lock.SpawnRuleSet;
 import org.junit.jupiter.api.Test;
 

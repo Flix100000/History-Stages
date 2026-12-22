@@ -4,10 +4,10 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
-import net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry;
-import net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntryListAdapter;
 import net.bananemdnsa.historystages.data.lock.NamedLockEntry;
 import net.bananemdnsa.historystages.data.lock.NamedLockEntryListAdapter;
+import net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntryListAdapter;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Type;

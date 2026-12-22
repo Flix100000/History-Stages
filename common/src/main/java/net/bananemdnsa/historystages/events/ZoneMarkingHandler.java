@@ -2,7 +2,7 @@ package net.bananemdnsa.historystages.events;
 
 import net.bananemdnsa.historystages.Config;
 import net.bananemdnsa.historystages.HistoryStages;
-import net.bananemdnsa.historystages.data.lock.ZoneSelection;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneSelection;
 import net.bananemdnsa.historystages.network.PacketHandler;
 import net.bananemdnsa.historystages.network.clientbound.SyncZoneSelectionPacket;
 import com.mojang.logging.LogUtils;

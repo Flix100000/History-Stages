@@ -1,7 +1,7 @@
 package net.bananemdnsa.historystages.network.serverbound;
 
 import net.bananemdnsa.historystages.HistoryStages;
-import net.bananemdnsa.historystages.data.lock.ZoneSelection;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneSelection;
 import net.bananemdnsa.historystages.network.PacketHandler;
 import net.bananemdnsa.historystages.network.clientbound.SyncZoneSelectionPacket;
 import net.minecraft.network.FriendlyByteBuf;

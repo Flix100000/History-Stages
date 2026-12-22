@@ -5,8 +5,8 @@ import java.util.List;
 
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.client.cache.ClientZoneShapes;
-import net.bananemdnsa.historystages.data.lock.ZoneShape;
-import net.bananemdnsa.historystages.data.lock.ZoneShapeType;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneShape;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneShapeType;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;

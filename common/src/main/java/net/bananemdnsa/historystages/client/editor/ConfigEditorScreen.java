@@ -1,7 +1,13 @@
 package net.bananemdnsa.historystages.client.editor;
 
-import net.bananemdnsa.historystages.data.graph.look.Look;
 import net.bananemdnsa.historystages.api.editor.widget.SearchBar;
+import net.bananemdnsa.historystages.client.editor.look.BaseLookScreen;
+import net.bananemdnsa.historystages.client.editor.look.GraphStyleScreen;
+import net.bananemdnsa.historystages.client.editor.look.LookEditorScreen;
+import net.bananemdnsa.historystages.client.editor.look.StageStyleScreen;
+import net.bananemdnsa.historystages.client.editor.look.ViewLookScreen;
+import net.bananemdnsa.historystages.client.editor.look.WindowLookScreen;
+import net.bananemdnsa.historystages.data.graph.look.Look;
 import net.bananemdnsa.historystages.platform.Services;
 import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
@@ -207,7 +213,7 @@ public class ConfigEditorScreen extends Screen {
      * Those edit this class's rows and save through it, so they need one even without the config
      * screen on the way there.
      */
-    static ConfigEditorScreen detached(Screen parent) {
+    public static ConfigEditorScreen detached(Screen parent) {
         ConfigEditorScreen screen = new ConfigEditorScreen(parent);
         screen.detached = true;
         screen.buildEntries();
@@ -218,14 +224,14 @@ public class ConfigEditorScreen extends Screen {
      * Leaves a sub-editor of this screen. Behind the visible config editor unsaved values live on
      * there, so nothing is asked. A detached one is gone afterwards, and its edits with it.
      */
-    void leaveSubEditor(Screen from, Screen returnTo) {
+    public void leaveSubEditor(Screen from, Screen returnTo) {
         // Another sub-editor works on the same rows, so going back to it loses nothing either.
         if (returnTo instanceof LookEditorScreen) Minecraft.getInstance().setScreen(returnTo);
         else leaveSubEditor(from, () -> returnTo);
     }
 
     /** {@code next} is only asked for once leaving is settled, so it reads the data as of then. */
-    void leaveSubEditor(Screen from, java.util.function.Supplier<Screen> next) {
+    public void leaveSubEditor(Screen from, java.util.function.Supplier<Screen> next) {
         Minecraft mc = Minecraft.getInstance();
         if (!detached || !hasChanges()) {
             mc.setScreen(next.get());
@@ -1070,7 +1076,7 @@ public class ConfigEditorScreen extends Screen {
     }
 
     /** One generated row. The path is what goes on the wire; the key is the editor-side identity. */
-    static ConfigType typeOf(GraphKey gk) {
+    public static ConfigType typeOf(GraphKey gk) {
         return switch (gk.kind()) {
             case BOOLEAN -> ConfigType.BOOLEAN;
             case INTEGER -> ConfigType.INTEGER;
@@ -1262,7 +1268,7 @@ public class ConfigEditorScreen extends Screen {
     }
 
     /** Package-private: {@link GraphStyleScreen} saves through this screen and shows the same marker. */
-    boolean hasChanges() {
+    public boolean hasChanges() {
         for (ConfigEntry entry : allEntries()) {
             if (!entry.value.equals(entry.initialValue)) return true;
         }
@@ -1284,19 +1290,19 @@ public class ConfigEditorScreen extends Screen {
     }
 
     /** The rows of one look editor, edited in place like {@link #styleEntries()}. */
-    List<ConfigEntry> lookEntries(LookKeys.Editor editor) {
+    public List<ConfigEntry> lookEntries(LookKeys.Editor editor) {
         return lookEntries.getOrDefault(editor, List.of());
     }
 
     /** Every look row of all three editors, for resolving a preview from unsaved values. */
-    List<ConfigEntry> allLookEntries() {
+    public List<ConfigEntry> allLookEntries() {
         List<ConfigEntry> all = new ArrayList<>();
         for (List<ConfigEntry> rows : lookEntries.values()) all.addAll(rows);
         return all;
     }
 
     /** The six style blocks, for {@link GraphStyleScreen} to edit in place. */
-    Map<String, List<ConfigEntry>> styleEntries() {
+    public Map<String, List<ConfigEntry>> styleEntries() {
         return styleEntries;
     }
 
@@ -1532,7 +1538,7 @@ public class ConfigEditorScreen extends Screen {
     }
 
     /** Package-private: the unsaved-changes marker is drawn on the style screen too. */
-    static void drawSmallText(GuiGraphics guiGraphics, String text, int x, int y, int color) {
+    public static void drawSmallText(GuiGraphics guiGraphics, String text, int x, int y, int color) {
         guiGraphics.pose().pushPose();
         guiGraphics.pose().translate(x, y, 0);
         guiGraphics.pose().scale(SMALL_SCALE, SMALL_SCALE, 1.0f);
@@ -1920,7 +1926,7 @@ public class ConfigEditorScreen extends Screen {
      * Package-private: {@link GraphStyleScreen} has its own Save button, and it has to be the
      * same save — one that covers every tab, not just the block on screen.
      */
-    void saveConfig() {
+    public void saveConfig() {
         // Send the visual config to the server, which owns visual.toml and syncs it back to
         // everyone. This used to be a local write with no packet at all, which is why an admin
         // tuning these settings changed nothing for any other player. Same rule as the two blocks
@@ -2084,22 +2090,22 @@ public class ConfigEditorScreen extends Screen {
         public final String key;
         public final ConfigType type;
         public String value;
-        String initialValue;
+        public String initialValue;
         final boolean visual;
         /** Public so dialogs outside this package can offer a reset-to-default control. */
         public final String defaultValue;
         /** Lang key of the hover tooltip. */
-        final String descKey;
+        public final String descKey;
         /** Inclusive bounds for INTEGER / DOUBLE entries, mirroring Config.java's defineInRange. */
-        final double min;
-        final double max;
+        public final double min;
+        public final double max;
 
         /**
          * Dotted toml path for graph entries, null for Client and Common ones. Graph values are
          * addressed by path on the wire; {@link #key} stays the editor-side identity used for
          * lang lookup and hover state.
          */
-        final String path;
+        public final String path;
         /** Lang key of the row label. Split from {@link #key} so the ten style rows can share
          *  one set of labels across all six blocks instead of repeating them sixty times. */
         public final String labelKey;
@@ -2908,7 +2914,7 @@ public class ConfigEditorScreen extends Screen {
      * Takes any {@link Screen} as its parent, not just the config editor: {@link GraphStyleScreen}
      * shows the same rows and a value edited there has to come back to it rather than to the tab.
      */
-    static class ValueInputScreen extends AbstractInputScreen {
+    public static class ValueInputScreen extends AbstractInputScreen {
         private final Screen parent;
         private final ConfigEntry entry;
         private final java.util.function.Consumer<String> onDone;
@@ -2918,7 +2924,7 @@ public class ConfigEditorScreen extends Screen {
         }
 
         /** @param entry says how to ask; the answer goes to {@code onDone} and not into it */
-        ValueInputScreen(Screen parent, ConfigEntry entry, java.util.function.Consumer<String> onDone) {
+        public ValueInputScreen(Screen parent, ConfigEntry entry, java.util.function.Consumer<String> onDone) {
             super(parent, Component.translatable(entry.labelKey));
             this.parent = parent;
             this.entry = entry;

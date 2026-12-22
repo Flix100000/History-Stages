@@ -1,7 +1,7 @@
 package net.bananemdnsa.historystages.network.serverbound;
 
 import net.bananemdnsa.historystages.HistoryStages;
-import net.bananemdnsa.historystages.data.lock.TradeGoodsScanner;
+import net.bananemdnsa.historystages.data.lock.trade.TradeGoodsScanner;
 import net.bananemdnsa.historystages.network.clientbound.SyncTradeGoodsPacket;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;

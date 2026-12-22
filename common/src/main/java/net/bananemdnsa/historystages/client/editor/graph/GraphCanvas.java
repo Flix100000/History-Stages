@@ -1,5 +1,10 @@
 package net.bananemdnsa.historystages.client.editor.graph;
 
+import net.bananemdnsa.historystages.client.editor.graph.edge.EdgeSettings;
+import net.bananemdnsa.historystages.client.editor.graph.panel.GraphMinimap;
+import net.bananemdnsa.historystages.client.editor.graph.style.CanvasBackgrounds;
+import net.bananemdnsa.historystages.client.editor.graph.style.CanvasSettings;
+import net.bananemdnsa.historystages.client.editor.graph.style.GraphStyleSource;
 import net.bananemdnsa.historystages.data.graph.GraphPos;
 import net.bananemdnsa.historystages.data.graph.ResolvedCanvasBackground;
 import net.minecraft.client.gui.Font;

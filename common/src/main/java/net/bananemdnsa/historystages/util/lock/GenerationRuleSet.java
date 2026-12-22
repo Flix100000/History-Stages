@@ -1,7 +1,7 @@
 package net.bananemdnsa.historystages.util.lock;
 
-import net.bananemdnsa.historystages.data.lock.GenerationPhase;
-import net.bananemdnsa.historystages.data.lock.StructureGenerationRule;
+import net.bananemdnsa.historystages.data.lock.world.GenerationPhase;
+import net.bananemdnsa.historystages.data.lock.world.StructureGenerationRule;
 
 import java.util.Collections;
 import java.util.HashMap;

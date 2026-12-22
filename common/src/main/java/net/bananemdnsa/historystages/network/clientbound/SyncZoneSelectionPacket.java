@@ -2,7 +2,7 @@ package net.bananemdnsa.historystages.network.clientbound;
 
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.client.cache.ClientZoneSelection;
-import net.bananemdnsa.historystages.data.lock.ZoneSelection;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneSelection;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;

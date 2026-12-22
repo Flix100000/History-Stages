@@ -5,8 +5,8 @@ import java.util.Set;
 
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.api.stage.StageScope;
-import net.bananemdnsa.historystages.data.lock.ZoneGeometry;
-import net.bananemdnsa.historystages.data.lock.ZoneIndex;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneGeometry;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneIndex;
 import net.bananemdnsa.historystages.data.lock.engine.StageLocks;
 import net.bananemdnsa.historystages.data.saveddata.StageData;
 import com.mojang.logging.LogUtils;

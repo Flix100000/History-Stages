@@ -24,7 +24,7 @@ import net.bananemdnsa.historystages.client.cache.ClientStageStates;
 import net.bananemdnsa.historystages.client.display.BlockedLines;
 import net.bananemdnsa.historystages.client.display.RequiredStageLines;
 import net.bananemdnsa.historystages.data.lock.engine.LockResolution;
-import net.bananemdnsa.historystages.data.lock.CropMatching;
+import net.bananemdnsa.historystages.data.lock.world.CropMatching;
 import net.bananemdnsa.historystages.util.lock.StageLockHelper;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;

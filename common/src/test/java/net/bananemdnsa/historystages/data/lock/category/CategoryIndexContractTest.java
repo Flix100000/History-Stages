@@ -5,8 +5,8 @@ import java.util.List;
 
 import net.bananemdnsa.historystages.api.lock.LockCategory;
 import net.bananemdnsa.historystages.data.StageEntry;
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
 import net.bananemdnsa.historystages.data.lock.engine.LockSubjects;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -134,8 +134,8 @@ class CategoryIndexContractTest {
     void everyInteractionLockEntityIsIndexed() {
         StageEntry stage = new StageEntry();
         stage.getEntities().setInteractionlock(List.of(
-                new net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry("minecraft:cow"),
-                new net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry("minecraft:pig")));
+                new net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry("minecraft:cow"),
+                new net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry("minecraft:pig")));
         List<String> keys = category("historystages:interactionlock").indexKeys(stage);
         assertTrue(keys.contains("minecraft:cow") && keys.contains("minecraft:pig"),
                 "every entity with an interaction lock has to be filed, got " + keys);

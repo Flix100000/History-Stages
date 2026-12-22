@@ -1,9 +1,9 @@
 package net.bananemdnsa.historystages.data;
 
 import net.bananemdnsa.historystages.platform.Services;import net.bananemdnsa.historystages.data.lock.NamedLockEntry;
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
-import net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry;
-import net.bananemdnsa.historystages.data.lock.EntityLocks;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityLocks;
 import net.bananemdnsa.historystages.data.lock.spawn.SpawnRuleValidator;
 import net.bananemdnsa.historystages.data.lock.category.DualPhaseIndex;
 import net.bananemdnsa.historystages.data.lock.engine.CategoryLockIndexes;
@@ -1443,7 +1443,7 @@ public class StageManager {
         }
 
         // Recipes gate globally only, so the file is the global one when the stage exists there.
-        for (var missing : net.bananemdnsa.historystages.data.lock.MissingRecipeIds.entries()) {
+        for (var missing : net.bananemdnsa.historystages.data.lock.recipe.MissingRecipeIds.entries()) {
             boolean individual = !STAGES.containsKey(missing.stageId());
             DebugLogger.log("Recipe Locks", DebugLogger.Level.WARN, missing.message(),
                     stageFile(missing.stageId(), individual));
@@ -1758,7 +1758,7 @@ public class StageManager {
     }
 
     private static void cleanSlotLocks(String stageId, StageEntry entry, boolean individual) {
-        for (String msg : net.bananemdnsa.historystages.data.lock.SlotLockValidation.clean(stageId, entry, individual)) {
+        for (String msg : net.bananemdnsa.historystages.data.lock.slot.SlotLockValidation.clean(stageId, entry, individual)) {
             addMessage(MessageLevel.WARN, msg);
             DebugLogger.warn("Slot Locks", msg);
         }

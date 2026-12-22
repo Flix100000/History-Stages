@@ -5,7 +5,7 @@ import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.network.PacketJson;
-import net.bananemdnsa.historystages.client.editor.graph.StageGraphConfig;
+import net.bananemdnsa.historystages.client.editor.graph.style.StageGraphConfig;
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.data.StageManager;
 import net.bananemdnsa.historystages.data.graph.GraphLayoutData;

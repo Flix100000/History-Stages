@@ -3,10 +3,10 @@ package net.bananemdnsa.historystages.gametest;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.bananemdnsa.historystages.data.lock.ZoneEntry;
-import net.bananemdnsa.historystages.data.lock.ZoneIndex;
-import net.bananemdnsa.historystages.data.lock.ZoneShape;
-import net.bananemdnsa.historystages.data.lock.ZoneVerdict;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneEntry;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneIndex;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneShape;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneVerdict;
 import net.bananemdnsa.historystages.data.saveddata.IndividualStageData;
 import net.bananemdnsa.historystages.data.saveddata.StageData;
 import net.bananemdnsa.historystages.events.lock.ZoneLockHandler;

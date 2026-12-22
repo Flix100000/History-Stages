@@ -5,7 +5,7 @@ import java.util.List;
 
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.client.ClientTradeGoods;
-import net.bananemdnsa.historystages.data.lock.TradePreview;
+import net.bananemdnsa.historystages.data.lock.trade.TradePreview;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;

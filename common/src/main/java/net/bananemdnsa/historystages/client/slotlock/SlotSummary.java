@@ -1,6 +1,6 @@
 package net.bananemdnsa.historystages.client.slotlock;
 
-import net.bananemdnsa.historystages.data.lock.SlotLockEntry;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry;
 
 import java.util.ArrayList;
 import java.util.List;

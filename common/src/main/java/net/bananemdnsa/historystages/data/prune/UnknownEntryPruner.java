@@ -3,11 +3,11 @@ package net.bananemdnsa.historystages.data.prune;
 import net.bananemdnsa.historystages.data.ItemEntry;
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.data.TradeOfferEntry;
-import net.bananemdnsa.historystages.data.lock.EntityAttackLockEntry;
-import net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry;
-import net.bananemdnsa.historystages.data.lock.EntityLocks;
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
 import net.bananemdnsa.historystages.data.lock.NamedLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityAttackLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityLocks;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -74,7 +74,7 @@ public final class UnknownEntryPruner {
                 unknown(check::isUnknownBlock), count, null), entry::setCrops);
         // "player" has no namespace, so isValidId keeps it out of the check.
         replace(entry.getSlotLocks(), keep(entry.getSlotLocks(),
-                net.bananemdnsa.historystages.data.lock.SlotLockEntry::target,
+                net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry::target,
                 unknown(check::isUnknownSlotTarget), count, null), entry::setSlotLocks);
         replace(entry.getTradeOffers(), keep(entry.getTradeOffers(), TradeOfferEntry::givesId,
                 unknown(check::isUnknownItem), count, null), entry::setTradeOffers);

@@ -2,8 +2,8 @@ package net.bananemdnsa.historystages.data;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParser;
-import net.bananemdnsa.historystages.data.lock.SlotLockEntry;
-import net.bananemdnsa.historystages.data.lock.SlotLockMode;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockMode;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

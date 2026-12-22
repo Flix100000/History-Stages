@@ -3,7 +3,7 @@ package net.bananemdnsa.historystages.api.lock;
 import net.bananemdnsa.historystages.data.diagnostics.AddonRegistrations;
 import net.bananemdnsa.historystages.data.diagnostics.ApiExtension;
 import net.bananemdnsa.historystages.data.diagnostics.ApiOwners;
-import net.bananemdnsa.historystages.data.lock.IndividualRecipeSupport;
+import net.bananemdnsa.historystages.data.lock.recipe.IndividualRecipeSupport;
 
 import net.bananemdnsa.historystages.platform.bus.Event;
 

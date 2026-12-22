@@ -6,11 +6,11 @@ import java.util.List;
 
 import net.bananemdnsa.historystages.data.ItemEntry;
 import net.bananemdnsa.historystages.data.StageEntry;
-import net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry;
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
 import net.bananemdnsa.historystages.data.lock.NamedLockEntry;
-import net.bananemdnsa.historystages.data.lock.ZoneEntry;
-import net.bananemdnsa.historystages.data.lock.ZoneShape;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneEntry;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneShape;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -151,10 +151,10 @@ class CategoryRoundTripTest {
                 ((LockCategory<ZoneEntry>) category).write(stage, List.of(zone));
             }
             case "historystages:slots" ->
-                    ((LockCategory<net.bananemdnsa.historystages.data.lock.SlotLockEntry>) category)
-                            .write(stage, List.of(new net.bananemdnsa.historystages.data.lock.SlotLockEntry(
+                    ((LockCategory<net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry>) category)
+                            .write(stage, List.of(new net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry(
                                     "minecraft:barrel", List.of(0, 1),
-                                    net.bananemdnsa.historystages.data.lock.SlotLockMode.HIDE)));
+                                    net.bananemdnsa.historystages.data.lock.slot.SlotLockMode.HIDE)));
             default -> throw new AssertionError("no sample defined for " + category.id());
         }
         return 1;

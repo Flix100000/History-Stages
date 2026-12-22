@@ -7,11 +7,11 @@ import java.util.Map;
 
 import net.bananemdnsa.historystages.data.ItemEntry;
 import net.bananemdnsa.historystages.data.StageEntry;
-import net.bananemdnsa.historystages.data.lock.EntityAttackLockEntry;
-import net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityAttackLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry;
 import net.bananemdnsa.historystages.data.NbtFilter;
-import net.bananemdnsa.historystages.data.lock.EntityLocks;
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityLocks;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
 
 /**
  * The editor state behind the three entity tabs, which cannot be split cleanly because the data

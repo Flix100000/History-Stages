@@ -42,6 +42,6 @@ public class HistoryStagesFabricClient implements ClientModInitializer {
         // The window in which an addon gives its own additions a face in the editor.
         ClientCategoryEditorSetup.run();
 
-        net.bananemdnsa.historystages.client.editor.graph.LookReloadListener.register();
+        net.bananemdnsa.historystages.client.editor.graph.style.LookReloadListener.register();
     }
 }

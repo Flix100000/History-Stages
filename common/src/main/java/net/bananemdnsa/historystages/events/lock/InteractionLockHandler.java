@@ -3,7 +3,7 @@ package net.bananemdnsa.historystages.events.lock;
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.data.StageManager;
-import net.bananemdnsa.historystages.data.lock.EntityNbt;
+import net.bananemdnsa.historystages.data.lock.entity.EntityNbt;
 import net.bananemdnsa.historystages.data.lock.engine.LockResolution;
 import net.bananemdnsa.historystages.data.lock.engine.StageLocks;
 import net.bananemdnsa.historystages.api.stage.StageScope;
@@ -55,7 +55,7 @@ import java.util.UUID;
  * {@link ItemUseLockHandler} / {@link EntityItemLockHandler}).
  *
  * <p>Each interaction is classified into one of the recognised actions (see
- * {@link net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry#ALL_ACTIONS}); a stage
+ * {@link net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry#ALL_ACTIONS}); a stage
  * only blocks it when its per-entry action filter covers that action. Classification is a
  * best-effort heuristic based on the held item and the target entity type.
  */

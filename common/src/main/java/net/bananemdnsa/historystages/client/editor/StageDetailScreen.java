@@ -26,11 +26,11 @@ import net.bananemdnsa.historystages.client.editor.widget.list.SearchableRecipeL
 import net.bananemdnsa.historystages.client.editor.widget.list.SearchableStructureList;
 import net.bananemdnsa.historystages.client.editor.widget.list.SearchableTagList;
 import net.bananemdnsa.historystages.data.DependencyGroup;
-import net.bananemdnsa.historystages.data.lock.EntityLocks;
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityLocks;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
 import net.bananemdnsa.historystages.data.lock.spawn.FixedSpawnRule;
-import net.bananemdnsa.historystages.data.lock.GenerationPhase;
-import net.bananemdnsa.historystages.data.lock.StructureGenerationRule;
+import net.bananemdnsa.historystages.data.lock.world.GenerationPhase;
+import net.bananemdnsa.historystages.data.lock.world.StructureGenerationRule;
 import net.bananemdnsa.historystages.api.stage.StageScope;
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.api.editor.widget.PickerOverlay;
@@ -41,11 +41,11 @@ import net.bananemdnsa.historystages.client.editor.recipe.RecipeFluids;
 import net.bananemdnsa.historystages.client.editor.recipe.RecipeShape;
 import net.bananemdnsa.historystages.client.editor.widget.FluidIcon;
 import net.bananemdnsa.historystages.client.ClientFluidRecipeIndex;
-import net.bananemdnsa.historystages.data.lock.FluidRecipeIndex;
+import net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeIndex;
 import net.bananemdnsa.historystages.client.ClientTradeGoods;
 import net.bananemdnsa.historystages.client.ClientPacketHandler;
 import net.bananemdnsa.historystages.network.serverbound.RequestTradeGoodsPacket;
-import net.bananemdnsa.historystages.data.lock.FluidRecipeScanner;
+import net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeScanner;
 import net.bananemdnsa.historystages.client.editor.recipe.RecipeTypeMetas;
 import net.bananemdnsa.historystages.client.editor.tab.CategoryEditors;
 import net.bananemdnsa.historystages.api.editor.CompositeCategoryTab;
@@ -601,8 +601,8 @@ public class StageDetailScreen extends Screen {
         // rather than named. Its rows open a screen of their own, so the host hands it the way to
         // do that instead of the tab reaching for Minecraft itself.
         @SuppressWarnings("unchecked")
-        LockCategory<net.bananemdnsa.historystages.data.lock.ZoneEntry> zoneCategory =
-                (LockCategory<net.bananemdnsa.historystages.data.lock.ZoneEntry>)
+        LockCategory<net.bananemdnsa.historystages.data.lock.zone.ZoneEntry> zoneCategory =
+                (LockCategory<net.bananemdnsa.historystages.data.lock.zone.ZoneEntry>)
                         LockCategories.byId(CAT_ZONES);
         ZoneCategoryTab zoneTabLocal = new ZoneCategoryTab(zoneCategory,
                 () -> { hasChanges = true; updateMaxScroll(); },
@@ -616,8 +616,8 @@ public class StageDetailScreen extends Screen {
         // the tab gets the same way to open a screen. It needs the scope because container slots
         // are global-only while the player's own inventory works per player too.
         @SuppressWarnings("unchecked")
-        LockCategory<net.bananemdnsa.historystages.data.lock.SlotLockEntry> slotCategory =
-                (LockCategory<net.bananemdnsa.historystages.data.lock.SlotLockEntry>)
+        LockCategory<net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry> slotCategory =
+                (LockCategory<net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry>)
                         LockCategories.byId(CAT_SLOTS);
         net.bananemdnsa.historystages.client.editor.tab.SlotCategoryTab slotTabLocal =
                 new net.bananemdnsa.historystages.client.editor.tab.SlotCategoryTab(slotCategory,
@@ -1706,7 +1706,7 @@ public class StageDetailScreen extends Screen {
         // figures of recipes, and "ingredient" is on by default — so the number belongs on the
         // row, where it is seen before the decision rather than after it.
         if (isTab(activeTab, CAT_FLUIDS)) {
-            int recipeCount = net.bananemdnsa.historystages.data.lock.FluidRecipeIndex
+            int recipeCount = net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeIndex
                     .recipeCountFor(entry);
             if (recipeCount > 0) {
                 String label = Component.translatable("editor.historystages.badge.recipes").getString();
@@ -1798,7 +1798,7 @@ public class StageDetailScreen extends Screen {
             if (actFilter != null && !actFilter.isEmpty()) {
                 // Only the actions this mob decides itself; fixed ones are the same on every row.
                 int free = 0, locked = 0;
-                for (String action : net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry.ALL_ACTIONS) {
+                for (String action : net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry.ALL_ACTIONS) {
                     if (editFixedInteractionLockActions != null
                             && editFixedInteractionLockActions.containsKey(action)) continue;
                     free++;
@@ -1858,7 +1858,7 @@ public class StageDetailScreen extends Screen {
         // comes back when its mod or its data pack does. Generated ids land here most often,
         // because they are numbered by the order they were written in.
         boolean missingRecipe = isTab(activeTab, CAT_RECIPES)
-                && net.bananemdnsa.historystages.data.lock.MissingRecipeIds.isMissing(entry);
+                && net.bananemdnsa.historystages.data.lock.recipe.MissingRecipeIds.isMissing(entry);
         // Its mod is not installed: the button at the top removes these in one go.
         boolean unknown = isUnknownRow(sectionAt(activeTab), index, entry, unknownIdCheck());
         if (unknown && row.isHovered()) {

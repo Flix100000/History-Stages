@@ -4,6 +4,22 @@ import net.bananemdnsa.historystages.GraphConfig;
 import net.bananemdnsa.historystages.client.editor.anim.Anim;
 import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
+import net.bananemdnsa.historystages.client.editor.graph.decor.DecorRenderer;
+import net.bananemdnsa.historystages.client.editor.graph.decor.TextureSizes;
+import net.bananemdnsa.historystages.client.editor.graph.edge.EdgeBundles;
+import net.bananemdnsa.historystages.client.editor.graph.edge.EdgeFocus;
+import net.bananemdnsa.historystages.client.editor.graph.edge.EdgeInsetCache;
+import net.bananemdnsa.historystages.client.editor.graph.edge.EdgePaths;
+import net.bananemdnsa.historystages.client.editor.graph.edge.EdgeSettings;
+import net.bananemdnsa.historystages.client.editor.graph.node.AuraTextures;
+import net.bananemdnsa.historystages.client.editor.graph.node.EntityIcons;
+import net.bananemdnsa.historystages.client.editor.graph.node.EntitySnapshots;
+import net.bananemdnsa.historystages.client.editor.graph.node.NodeShapeGeometry;
+import net.bananemdnsa.historystages.client.editor.graph.node.NodeShapes;
+import net.bananemdnsa.historystages.client.editor.graph.node.NodeTextures;
+import net.bananemdnsa.historystages.client.editor.graph.style.CanvasSettings;
+import net.bananemdnsa.historystages.client.editor.graph.style.GraphStyleSource;
+import net.bananemdnsa.historystages.client.editor.graph.style.LookConfig;
 import net.bananemdnsa.historystages.data.graph.ResolvedCanvasBackground;
 import net.bananemdnsa.historystages.data.graph.ResolvedStyle;
 import net.bananemdnsa.historystages.data.graph.look.Look;
@@ -28,7 +44,7 @@ import java.util.Set;
  * Draws the stage graph: background, grid, edges, nodes, captions and the focus ring, and answers
  * which node sits under a point. Reads the camera and the model; changes neither.
  */
-final class GraphRenderer {
+public final class GraphRenderer {
 
     /** Resolved icon items, keyed by the raw id from the stage definition. */
     private final Map<String, ItemStack> iconCache = new HashMap<>();
@@ -56,7 +72,7 @@ final class GraphRenderer {
     private static final int MIN_GRID_SPACING = 26;
 
     /** Stage node radius in screen pixels at zoom 1.0, before the style's {@code size} multiplier. */
-    static final int BASE_NODE_RADIUS = 15;
+    public static final int BASE_NODE_RADIUS = 15;
     /** Extra pixels added to a node's drawn radius when hit-testing, so an edge click still counts. */
     private static final int HIT_PADDING = 2;
     /** Peak scale-up applied to the hovered node, eased in via {@link Ease#outCubic}. */
@@ -167,13 +183,13 @@ final class GraphRenderer {
     }
 
     /** The settings of the frame being drawn. */
-    CanvasSettings settings() {
+    public CanvasSettings settings() {
         if (frameSettings == null) frameSettings = settingsOverride != null ? settingsOverride : CanvasSettings.fromConfig();
         return frameSettings;
     }
 
     /** The line settings of the frame being drawn. */
-    EdgeSettings edges() {
+    public EdgeSettings edges() {
         if (frameEdges == null) frameEdges = edgeOverride != null ? edgeOverride : EdgeSettings.fromConfig();
         return frameEdges;
     }
@@ -774,7 +790,7 @@ final class GraphRenderer {
     }
 
     /** Dot colour of a stage on the minimap: its border colour, which carries its state. */
-    int minimapColor(StageGraphModel.Node node) {
+    public int minimapColor(StageGraphModel.Node node) {
         return 0xFF000000 | style(node).border();
     }
 

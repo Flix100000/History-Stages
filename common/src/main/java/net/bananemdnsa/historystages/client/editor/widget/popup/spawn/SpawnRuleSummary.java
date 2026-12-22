@@ -1,6 +1,6 @@
 package net.bananemdnsa.historystages.client.editor.widget.popup.spawn;
 
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
 import net.bananemdnsa.historystages.data.lock.spawn.IdFilter;
 import net.bananemdnsa.historystages.data.lock.spawn.SpawnConditions;
 

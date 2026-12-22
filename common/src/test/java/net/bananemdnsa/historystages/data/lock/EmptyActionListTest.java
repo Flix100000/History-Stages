@@ -11,6 +11,7 @@ import net.bananemdnsa.historystages.data.FluidEntry;
 import net.bananemdnsa.historystages.data.FluidEntryListAdapter;
 import net.bananemdnsa.historystages.data.ItemEntry;
 import net.bananemdnsa.historystages.data.ItemEntryListAdapter;
+import net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

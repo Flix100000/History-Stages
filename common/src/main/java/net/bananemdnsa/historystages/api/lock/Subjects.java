@@ -2,12 +2,12 @@ package net.bananemdnsa.historystages.api.lock;
 
 import java.util.List;
 
-import net.bananemdnsa.historystages.data.lock.MerchantSubject;
-import net.bananemdnsa.historystages.data.lock.TradeOfferSubject;
 import net.bananemdnsa.historystages.data.lock.engine.FluidContent;
 import net.bananemdnsa.historystages.data.lock.engine.LockSubjects;
 import net.bananemdnsa.historystages.data.lock.engine.StackContents;
 import net.bananemdnsa.historystages.data.lock.engine.StackContentsReader;
+import net.bananemdnsa.historystages.data.lock.trade.MerchantSubject;
+import net.bananemdnsa.historystages.data.lock.trade.TradeOfferSubject;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;

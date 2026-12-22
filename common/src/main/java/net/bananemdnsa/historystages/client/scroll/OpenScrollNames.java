@@ -3,7 +3,7 @@ package net.bananemdnsa.historystages.client.scroll;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.bananemdnsa.historystages.data.lock.TradePreview;
+import net.bananemdnsa.historystages.data.lock.trade.TradePreview;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 

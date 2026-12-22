@@ -132,7 +132,7 @@ class FixedLockActionsTest {
         assertEquals(Map.of("use", true), stage.getFixedItemLockActions(), "setting interactions must not touch items");
         assertEquals(List.of("mount", "breed"), stage.effectiveInteractionLockActions(List.of("mount", "trade")));
         assertEquals(
-                net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry.ALL_ACTIONS.size() - 1,
+                net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry.ALL_ACTIONS.size() - 1,
                 stage.effectiveInteractionLockActions(null).size(),
                 "a mob locking everything loses exactly the action fixed as allowed");
     }

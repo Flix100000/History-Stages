@@ -8,8 +8,8 @@ import net.bananemdnsa.historystages.api.stage.StageScope;
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.data.TradeOfferEntry;
 import net.bananemdnsa.historystages.data.TradeProfessionEntry;
-import net.bananemdnsa.historystages.data.lock.MerchantSubject;
-import net.bananemdnsa.historystages.data.lock.TradeOfferSubject;
+import net.bananemdnsa.historystages.data.lock.trade.MerchantSubject;
+import net.bananemdnsa.historystages.data.lock.trade.TradeOfferSubject;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

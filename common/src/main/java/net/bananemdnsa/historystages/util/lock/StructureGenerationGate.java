@@ -2,7 +2,7 @@ package net.bananemdnsa.historystages.util.lock;
 
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.data.StageManager;
-import net.bananemdnsa.historystages.data.lock.StructureGenerationRule;
+import net.bananemdnsa.historystages.data.lock.world.StructureGenerationRule;
 import net.bananemdnsa.historystages.data.saveddata.StageData;
 import net.bananemdnsa.historystages.data.saveddata.StructureGenerationCountData;
 import net.minecraft.core.Holder;

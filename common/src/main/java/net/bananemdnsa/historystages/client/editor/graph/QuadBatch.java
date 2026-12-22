@@ -31,7 +31,7 @@ import java.util.Map;
  * to be long-lived (static) rather than created per screen. Freeing it on every close would only
  * mean allocating it again on the next open; it grows to the largest frame seen and stays there.
  */
-final class QuadBatch {
+public final class QuadBatch {
 
     private static final int INITIAL_BYTES = 1 << 16;
 
@@ -49,7 +49,7 @@ final class QuadBatch {
     }
 
     /** Axis-aligned quad through {@code matrix}, the whole texture stretched over it. */
-    void rect(ResourceLocation tex, Matrix4f matrix, float x1, float y1, float x2, float y2, int color) {
+    public void rect(ResourceLocation tex, Matrix4f matrix, float x1, float y1, float x2, float y2, int color) {
         quad(tex, matrix, x1, y2, x2, y2, x2, y1, x1, y1, color);
     }
 
@@ -57,14 +57,14 @@ final class QuadBatch {
      * A quad given by its four corners, in the order bottom-left, bottom-right, top-right,
      * top-left of the texture. Rotated shapes pass their corners already rotated.
      */
-    void quad(ResourceLocation tex, Matrix4f matrix,
+    public void quad(ResourceLocation tex, Matrix4f matrix,
               float blX, float blY, float brX, float brY, float trX, float trY, float tlX, float tlY,
               int color) {
         quad(tex, matrix, blX, blY, brX, brY, trX, trY, tlX, tlY, 0f, 0f, 1f, 1f, color);
     }
 
     /** Like the other, but showing only the texture rectangle u0,v0 (top-left) to u1,v1 — one frame of a strip. */
-    void quad(ResourceLocation tex, Matrix4f matrix,
+    public void quad(ResourceLocation tex, Matrix4f matrix,
               float blX, float blY, float brX, float brY, float trX, float trY, float tlX, float tlY,
               float u0, float v0, float u1, float v1, int color) {
         float a = ((color >>> 24) & 0xFF) / 255f;
@@ -87,7 +87,7 @@ final class QuadBatch {
     }
 
     /** Draws everything collected so far and empties the batch. */
-    void flush() {
+    public void flush() {
         if (open.isEmpty()) return;
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();

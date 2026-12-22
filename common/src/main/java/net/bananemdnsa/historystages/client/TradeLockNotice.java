@@ -2,7 +2,7 @@ package net.bananemdnsa.historystages.client;
 
 import java.util.List;
 
-import net.bananemdnsa.historystages.data.lock.TradeLockKind;
+import net.bananemdnsa.historystages.data.lock.trade.TradeLockKind;
 
 /**
  * Why the trade window the player is looking at came up empty.

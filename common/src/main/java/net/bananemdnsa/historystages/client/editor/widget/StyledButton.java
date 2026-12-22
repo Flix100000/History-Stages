@@ -4,7 +4,7 @@ import net.bananemdnsa.historystages.client.editor.anim.Anim;
 import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Fade;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
-import net.bananemdnsa.historystages.client.editor.graph.LookPainter;
+import net.bananemdnsa.historystages.client.editor.graph.style.LookPainter;
 import net.bananemdnsa.historystages.data.graph.look.Look;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;

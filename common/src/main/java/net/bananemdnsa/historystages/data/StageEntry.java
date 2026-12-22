@@ -1,15 +1,15 @@
 package net.bananemdnsa.historystages.data;
-import net.bananemdnsa.historystages.data.lock.StructureLocksAdapter;
-import net.bananemdnsa.historystages.data.lock.StructureLocks;
-import net.bananemdnsa.historystages.data.lock.StructureGenerationRule;
-import net.bananemdnsa.historystages.data.lock.BiomeLocksAdapter;
-import net.bananemdnsa.historystages.data.lock.BiomeLocks;
-import net.bananemdnsa.historystages.data.lock.ZoneEntry;
-import net.bananemdnsa.historystages.data.lock.ZoneEntryListAdapter;
+import net.bananemdnsa.historystages.data.lock.world.StructureLocksAdapter;
+import net.bananemdnsa.historystages.data.lock.world.StructureLocks;
+import net.bananemdnsa.historystages.data.lock.world.StructureGenerationRule;
+import net.bananemdnsa.historystages.data.lock.world.BiomeLocksAdapter;
+import net.bananemdnsa.historystages.data.lock.world.BiomeLocks;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneEntry;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneEntryListAdapter;
 import net.bananemdnsa.historystages.data.lock.NamedLockEntryListAdapter;
 import net.bananemdnsa.historystages.data.lock.NamedLockEntry;
-import net.bananemdnsa.historystages.data.lock.EntityLocks;
-import net.bananemdnsa.historystages.data.lock.TradeLocks;
+import net.bananemdnsa.historystages.data.lock.entity.EntityLocks;
+import net.bananemdnsa.historystages.data.lock.trade.TradeLocks;
 import net.bananemdnsa.historystages.data.lock.FixedLockActions;
 import net.bananemdnsa.historystages.data.display.HiddenDisplayConfig;
 
@@ -108,12 +108,12 @@ public class StageEntry {
     private BiomeLocks biomes;
 
     /** Plants that do not grow while this stage is locked. Global stages only. */
-    @JsonAdapter(net.bananemdnsa.historystages.data.lock.CropLocksAdapter.class)
-    private net.bananemdnsa.historystages.data.lock.CropLocks crops;
+    @JsonAdapter(net.bananemdnsa.historystages.data.lock.world.CropLocksAdapter.class)
+    private net.bananemdnsa.historystages.data.lock.world.CropLocks crops;
 
     /** Inventory and container slots kept shut while this stage is locked. Null when empty. */
     @SerializedName("slots")
-    private List<net.bananemdnsa.historystages.data.lock.SlotLockEntry> slotLocks;
+    private List<net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry> slotLocks;
 
     /**
      * Gated areas in the world. Unlike every other category these carry their own rules rather
@@ -583,7 +583,7 @@ public class StageEntry {
     @Nullable
     public List<String> effectiveInteractionLockActions(@Nullable List<String> entryActions) {
         return FixedLockActions.apply(entryActions, getFixedInteractionLockActions(),
-                net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry.ALL_ACTIONS);
+                net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry.ALL_ACTIONS);
     }
 
     /** {@link #effectiveItemLockActions} for fluid entries. */
@@ -609,11 +609,11 @@ public class StageEntry {
      * read these — {@code getEntities().getSpawnlock()} is what the user typed per mob, and is
      * what the editor and the save path need instead.
      */
-    public List<net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry> getEffectiveSpawnlock() {
-        List<net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry> own = getEntities().getSpawnlock();
+    public List<net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry> getEffectiveSpawnlock() {
+        List<net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry> own = getEntities().getSpawnlock();
         if (fixedSpawnRule == null) return own;
-        List<net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry> out = new ArrayList<>(own.size());
-        for (net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry entry : own) {
+        List<net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry> out = new ArrayList<>(own.size());
+        for (net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry entry : own) {
             out.add(entry == null ? null : fixedSpawnRule.apply(entry));
         }
         return out;
@@ -871,21 +871,21 @@ public class StageEntry {
     }
 
     public void setCrops(List<String> crops) {
-        if (this.crops == null) this.crops = new net.bananemdnsa.historystages.data.lock.CropLocks();
+        if (this.crops == null) this.crops = new net.bananemdnsa.historystages.data.lock.world.CropLocks();
         this.crops.setCrops(crops);
     }
 
     public void setCropModLinked(List<String> modLinked) {
-        if (this.crops == null) this.crops = new net.bananemdnsa.historystages.data.lock.CropLocks();
+        if (this.crops == null) this.crops = new net.bananemdnsa.historystages.data.lock.world.CropLocks();
         this.crops.setModLinked(modLinked);
     }
 
     /** Live list when present; an empty stage hands out a fresh list that is not stored. */
-    public List<net.bananemdnsa.historystages.data.lock.SlotLockEntry> getSlotLocks() {
+    public List<net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry> getSlotLocks() {
         return slotLocks != null ? slotLocks : new ArrayList<>();
     }
 
-    public void setSlotLocks(List<net.bananemdnsa.historystages.data.lock.SlotLockEntry> slotLocks) {
+    public void setSlotLocks(List<net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry> slotLocks) {
         // Null rather than empty, so stages without slot locks keep their files unchanged.
         this.slotLocks = slotLocks == null || slotLocks.isEmpty() ? null : new ArrayList<>(slotLocks);
     }
@@ -972,7 +972,7 @@ public class StageEntry {
         copy.setCrops(getCrops());
         copy.setCropModLinked(getCropModLinked());
         copy.setSlotLocks(getSlotLocks().stream()
-                .map(net.bananemdnsa.historystages.data.lock.SlotLockEntry::copy)
+                .map(net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry::copy)
                 .collect(Collectors.toList()));
         copy.setZones(getZones().stream().map(ZoneEntry::copy).collect(Collectors.toList()));
         copy.setIcon(getIcon());

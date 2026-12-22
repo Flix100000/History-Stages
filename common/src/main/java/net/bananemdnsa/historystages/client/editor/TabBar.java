@@ -4,7 +4,7 @@ import net.bananemdnsa.historystages.client.editor.anim.Anim;
 import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Fade;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
-import net.bananemdnsa.historystages.client.editor.graph.FlowLayout;
+import net.bananemdnsa.historystages.client.editor.graph.card.FlowLayout;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.function.Function;
 
 /** A row of tabs above a settings list, wrapping where the list is too narrow for all of them. */
-final class TabBar {
+public final class TabBar {
 
     private static final int TAB_H = 16;
     private static final int GAP = 2;
@@ -27,13 +27,13 @@ final class TabBar {
     private final Map<String, int[]> rects = new LinkedHashMap<>();
     private final Map<String, Anim> hover = new HashMap<>();
 
-    TabBar(List<String> tabs, Function<String, Component> label) {
+    public TabBar(List<String> tabs, Function<String, Component> label) {
         this.tabs = tabs;
         this.label = label;
     }
 
     /** @return where the next thing below the bar can start */
-    int layout(Font font, int left, int maxWidth, int y) {
+    public int layout(Font font, int left, int maxWidth, int y) {
         rects.clear();
         int[] widths = new int[tabs.size()];
         for (int i = 0; i < widths.length; i++) widths[i] = font.width(label.apply(tabs.get(i))) + 12;
@@ -47,7 +47,7 @@ final class TabBar {
         return y + lines * (TAB_H + GAP);
     }
 
-    void render(GuiGraphics g, Font font, String open, int mouseX, int mouseY) {
+    public void render(GuiGraphics g, Font font, String open, int mouseX, int mouseY) {
         String over = at(mouseX, mouseY);
         rects.forEach((tab, r) -> {
             boolean active = tab.equals(open);
@@ -61,7 +61,7 @@ final class TabBar {
     }
 
     /** The tab under the point, or null. */
-    String at(double mx, double my) {
+    public String at(double mx, double my) {
         for (Map.Entry<String, int[]> e : rects.entrySet()) {
             int[] r = e.getValue();
             if (mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + TAB_H) return e.getKey();

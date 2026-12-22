@@ -1,7 +1,7 @@
 package net.bananemdnsa.historystages.client;
 
 import net.bananemdnsa.historystages.HistoryStages;
-import net.bananemdnsa.historystages.data.lock.FluidRecipeIndex;
+import net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeIndex;
 import net.bananemdnsa.historystages.util.DebugLogger;
 import net.minecraft.client.Minecraft;
 import net.bananemdnsa.historystages.platform.bus.SubscribeEvent;

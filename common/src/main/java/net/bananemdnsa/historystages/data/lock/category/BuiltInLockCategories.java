@@ -10,12 +10,12 @@ import java.util.function.Function;
 
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.api.stage.StageScope;
-import net.bananemdnsa.historystages.data.lock.EntityAttackLockEntry;
-import net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityAttackLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry;
 import net.bananemdnsa.historystages.data.lock.NamedLockEntry;
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
-import net.bananemdnsa.historystages.data.lock.GenerationPhase;
-import net.bananemdnsa.historystages.data.lock.ZoneEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.world.GenerationPhase;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneEntry;
 import net.bananemdnsa.historystages.data.lock.engine.LockSubjects;
 
 /**
@@ -261,7 +261,7 @@ final class BuiltInLockCategories {
         }
 
         /**
-         * Asked about a {@link net.bananemdnsa.historystages.data.lock.TradeOfferSubject} rather
+         * Asked about a {@link net.bananemdnsa.historystages.data.lock.trade.TradeOfferSubject} rather
          * than the {@code ItemSubject} every other item-shaped category uses. That record names
          * Minecraft types and cannot be built by a unit test, which would have put the whole
          * decision table out of reach of anything but a running game.
@@ -274,7 +274,7 @@ final class BuiltInLockCategories {
         @Override
         public boolean matches(net.bananemdnsa.historystages.data.TradeOfferEntry entry,
                                Object subject) {
-            if (!(subject instanceof net.bananemdnsa.historystages.data.lock.TradeOfferSubject offer)) {
+            if (!(subject instanceof net.bananemdnsa.historystages.data.lock.trade.TradeOfferSubject offer)) {
                 return false;
             }
             if (!entry.gates(offer.merchantKey(), offer.level(), offer.givesId(),
@@ -328,14 +328,14 @@ final class BuiltInLockCategories {
         }
 
         /**
-         * Asked about a {@link net.bananemdnsa.historystages.data.lock.MerchantSubject}: the
+         * Asked about a {@link net.bananemdnsa.historystages.data.lock.trade.MerchantSubject}: the
          * profession decides whether this entry is about this merchant at all, the level decides
          * whether it is about this merchant <em>now</em>.
          */
         @Override
         public boolean matches(net.bananemdnsa.historystages.data.TradeProfessionEntry entry,
                                Object subject) {
-            return subject instanceof net.bananemdnsa.historystages.data.lock.MerchantSubject merchant
+            return subject instanceof net.bananemdnsa.historystages.data.lock.trade.MerchantSubject merchant
                     && entry.gates(merchant.professionId(), merchant.level());
         }
 
@@ -523,20 +523,20 @@ final class BuiltInLockCategories {
      * the kind of thing a per-player stage gates. Loading strips container entries from
      * individual stages instead, see {@code SlotLockValidation}.
      */
-    private static final class SlotLock implements LockCategory<net.bananemdnsa.historystages.data.lock.SlotLockEntry> {
+    private static final class SlotLock implements LockCategory<net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry> {
         @Override public String id() { return "historystages:slots"; }
         @Override public String tabLangKey() { return "editor.historystages.tab.slots"; }
         @Override public String tooltipLangKey() { return "editor.historystages.tooltip.slots"; }
 
-        @Override public List<net.bananemdnsa.historystages.data.lock.SlotLockEntry> read(StageEntry stage) {
+        @Override public List<net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry> read(StageEntry stage) {
             return stage.getSlotLocks();
         }
 
-        @Override public void write(StageEntry stage, List<net.bananemdnsa.historystages.data.lock.SlotLockEntry> entries) {
+        @Override public void write(StageEntry stage, List<net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry> entries) {
             stage.setSlotLocks(entries);
         }
 
-        @Override public boolean matches(net.bananemdnsa.historystages.data.lock.SlotLockEntry entry, Object subject) {
+        @Override public boolean matches(net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry entry, Object subject) {
             return subject instanceof String key && entry.indexKeys().contains(key);
         }
 

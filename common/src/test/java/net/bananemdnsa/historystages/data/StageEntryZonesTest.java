@@ -2,9 +2,9 @@ package net.bananemdnsa.historystages.data;
 
 import java.util.List;
 
-import net.bananemdnsa.historystages.data.lock.ZoneEntry;
-import net.bananemdnsa.historystages.data.lock.ZoneRules;
-import net.bananemdnsa.historystages.data.lock.ZoneShape;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneEntry;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneRules;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneShape;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
