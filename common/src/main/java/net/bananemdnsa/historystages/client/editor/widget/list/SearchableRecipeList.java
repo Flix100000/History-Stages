@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor.widget.list;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import net.bananemdnsa.historystages.api.editor.widget.PickerOverlay;
 import net.bananemdnsa.historystages.api.editor.widget.SearchBar;
 import net.bananemdnsa.historystages.client.editor.anim.Anim;
@@ -1091,11 +1092,11 @@ public class SearchableRecipeList implements PickerOverlay {
 
         if (mouseX >= detailX()) {
             detailScroll = CardStackGeometry.clampScroll(
-                    detailScroll - (int) (scrollY * ItemSlotGrid.SLOT_SIZE),
+                    detailScroll - WheelSteps.take(scrollY * ItemSlotGrid.SLOT_SIZE),
                     detailHeights, detailListH());
             return true;
         }
-        scrollRow = GridGeometry.clampScroll(scrollRow - (int) scrollY, maxScrollRow);
+        scrollRow = GridGeometry.clampScroll(scrollRow - WheelSteps.take(scrollY), maxScrollRow);
         return true;
     }
 

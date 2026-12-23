@@ -225,12 +225,20 @@ public interface EditorTab<C> {
      */
     void store(C container);
 
-    /**
-     * Rebuilds the picker. Called from the screen's {@code init()}, which Minecraft runs again on
-     * every window resize — the picker is rebuilt each time, while this tab and its entries are
-     * created once and must survive, or a resize would throw the player's edits away.
-     */
+    /** Builds the picker anew. A tab does this itself, the first time its picker is opened. */
     void rebuildPicker();
+
+    /**
+     * Drops the picker, so the next open builds a fresh one. Called from the screen's
+     * {@code init()}, which Minecraft runs again on every window resize; this tab and its entries
+     * are created once and must survive that, or a resize would throw the player's edits away.
+     *
+     * <p>Building every tab's picker up front instead made opening the editor slow: each one walks
+     * a whole registry, and most are never looked at. A tab without this method gets the old way.
+     */
+    default void discardPicker() {
+        rebuildPicker();
+    }
 
     /**
      * Whichever of this tab's overlays currently holds input, or null when none is up.
@@ -239,7 +247,7 @@ public interface EditorTab<C> {
      * knows which is showing. The host renders and forwards to whatever comes back — which is what
      * lets a tab put up a dropdown of its own beside the Add picker.
      *
-     * <p>Null before the first {@code init()}, because the picker is built there.
+     * <p>Null until the picker was opened once, because it is built then.
      */
     @Nullable
     PickerOverlay activeOverlay();

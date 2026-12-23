@@ -130,7 +130,7 @@ public final class GraphSidebar {
 
     /** One stage, flattened out of the tree once its folder is known. */
     private record StageRow(String graphKey, String stageId, String label, boolean individual,
-                            NodeState state, Integer col, Integer row, String icon) {}
+                            NodeState state, Integer col, Integer row, String icon, boolean anonymous) {}
 
     /**
      * A folder and everything below it. Children are sorted case-insensitively by name so the
@@ -367,7 +367,7 @@ public final class GraphSidebar {
             Integer col = node.pos() == null ? null : node.pos().x();
             Integer row = node.pos() == null ? null : node.pos().y();
             resolve(root, folder).stages.add(new StageRow(e.getKey(), node.stageId(), node.label(),
-                    node.individual(), node.state(), col, row, node.icon()));
+                    node.individual(), node.state(), col, row, node.icon(), node.anonymous()));
         }
 
         sortStages(global, look());
@@ -527,7 +527,8 @@ public final class GraphSidebar {
     }
 
     private static boolean rowMatches(StageRow row, String query) {
-        return row.stageId().toLowerCase(Locale.ROOT).contains(query)
+        // Searching for its id must not reveal which "???" a stage is.
+        return !row.anonymous() && row.stageId().toLowerCase(Locale.ROOT).contains(query)
                 || row.label().toLowerCase(Locale.ROOT).contains(query);
     }
 
@@ -628,11 +629,9 @@ public final class GraphSidebar {
         String focused = canvas.focusedKey();
         int scrollPx = Math.round(scroll);
 
-        // The section header that has scrolled past the top of the list, and the one after it:
-        // together they decide where the pinned copy sits, so a header is pushed up by the next
-        // section rather than overlapping it.
-        PositionedRow sticky = null;
-        int nextSectionTop = Integer.MAX_VALUE;
+        Pinned pinned = pinnedHeader();
+        // The rows under the pinned header are covered by it, so they must not light up either.
+        int hoverTop = pinned == null ? top : pinned.bottom();
 
         // Counted per run of stage rows, not from the row's pixel offset: folders, sections and
         // group headers have other heights and would knock the stripes out of step.
@@ -643,29 +642,51 @@ public final class GraphSidebar {
             stageRun = row.kind() == Kind.STAGE ? stageRun + 1 : 0;
             stripedRow = stageRun % 2 == 0;
 
-            if (row.kind() == Kind.SECTION) {
-                if (screenTop <= top) {
-                    sticky = row;
-                } else if (nextSectionTop == Integer.MAX_VALUE) {
-                    nextSectionTop = screenTop;
-                }
-            }
             if (screenBottom < top || screenTop > bottom) continue;
 
             boolean hovered = mouseX >= x && mouseX < x + width
-                    && mouseY >= Math.max(screenTop, top) && mouseY < Math.min(screenBottom, bottom);
+                    && mouseY >= Math.max(screenTop, hoverTop) && mouseY < Math.min(screenBottom, bottom);
             drawRow(g, font, row, screenTop, hovered, focused, animate, top, bottom);
         }
 
-        if (sticky != null) {
-            int pinned = Math.min(top, nextSectionTop - SECTION_HEADER_HEIGHT);
-            g.fill(x, pinned, x + width, pinned + SECTION_HEADER_HEIGHT, 0xFF000000 | look().boxColor());
-            drawSection(g, font, sticky, pinned);
+        if (pinned != null) {
+            // Above the item icons of the rows below, which renderItem draws at a raised z.
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 200);
+            g.fill(x, pinned.top(), x + width, pinned.bottom(), 0xFF000000 | look().boxColor());
+            drawSection(g, font, pinned.row(), pinned.top());
+            g.pose().popPose();
         }
         g.disableScissor();
 
         scrollbar.render(g, x + width - Scrollbar.WIDTH - 1, top, bottom,
                 scroll, maxScroll, mouseX, mouseY);
+    }
+
+    /** The section header held at the top of the list, and where it currently sits. */
+    private record Pinned(PositionedRow row, int top) {
+        int bottom() {
+            return top + SECTION_HEADER_HEIGHT;
+        }
+    }
+
+    /**
+     * The last header that has scrolled past the top. The next section pushes it up rather than
+     * sliding underneath it. Null while the list is empty.
+     */
+    private Pinned pinnedHeader() {
+        int top = listTop();
+        int scrollPx = Math.round(scroll);
+        PositionedRow sticky = null;
+        for (PositionedRow row : positioned) {
+            if (row.kind() != Kind.SECTION) continue;
+            int screenTop = top - scrollPx + row.top();
+            if (screenTop > top) {
+                return sticky == null ? null : new Pinned(sticky, Math.min(top, screenTop - SECTION_HEADER_HEIGHT));
+            }
+            sticky = row;
+        }
+        return sticky == null ? null : new Pinned(sticky, top);
     }
 
     private void drawRow(GuiGraphics g, Font font, PositionedRow row, int top, boolean hovered,
@@ -902,6 +923,12 @@ public final class GraphSidebar {
         int top = listTop();
         int bottom = listBottom();
         if (my < top || my >= bottom) return true;
+
+        Pinned pinned = pinnedHeader();
+        if (pinned != null && my < pinned.bottom()) {
+            toggleExpanded(pinned.row().key());
+            return true;
+        }
 
         double rel = my - top + scroll;
         for (PositionedRow row : positioned) {

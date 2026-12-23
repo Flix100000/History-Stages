@@ -6,6 +6,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.data.graph.ResolvedStyle;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -13,8 +14,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
-import java.util.HashMap;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -33,10 +33,29 @@ public final class EntitySnapshots {
     /** Photographs per frame, so opening a graph full of creatures does not stall one frame. */
     private static final int BAKES_PER_FRAME = 4;
 
-    private static final Map<String, ResourceLocation> BAKED = new HashMap<>();
+    /**
+     * Pictures kept at once, 64 KB of video memory each. Every step of a turn or zoom slider asks
+     * for a new one, so without a limit an evening in the style editor adds up.
+     */
+    private static final int MAX_PICTURES = 256;
+    /** A picture drawn this recently is never thrown out, or a huge map would take it again each frame. */
+    private static final long KEEP_MS = 2000;
+
+    /** Least recently drawn first. */
+    private static final Map<String, Picture> BAKED = new LinkedHashMap<>(16, 0.75f, true);
     private static final Set<String> FAILED = new java.util.HashSet<>();
     private static final Map<String, Pending> PENDING = new java.util.LinkedHashMap<>();
     private static int counter;
+
+    private static final class Picture {
+        final ResourceLocation texture;
+        long lastDrawn;
+
+        Picture(ResourceLocation texture, long now) {
+            this.texture = texture;
+            this.lastDrawn = now;
+        }
+    }
 
     private record Pending(String typeId, ResolvedStyle.Extras extras) {}
 
@@ -49,9 +68,13 @@ public final class EntitySnapshots {
     /** The picture, or null while it is not taken yet (queued) or cannot be. */
     public static ResourceLocation get(String typeId, ResolvedStyle.Extras e) {
         String key = key(typeId, e);
-        ResourceLocation tex = BAKED.get(key);
-        if (tex == null && !FAILED.contains(key)) PENDING.putIfAbsent(key, new Pending(typeId, e));
-        return tex;
+        Picture picture = BAKED.get(key);
+        if (picture != null) {
+            picture.lastDrawn = Util.getMillis();
+            return picture.texture;
+        }
+        if (!FAILED.contains(key)) PENDING.putIfAbsent(key, new Pending(typeId, e));
+        return null;
     }
 
     /** True once taking this picture has failed; the caller then draws the item icon. */
@@ -71,7 +94,19 @@ public final class EntitySnapshots {
             done++;
             ResourceLocation tex = bake(mc, next.getValue());
             if (tex == null) FAILED.add(next.getKey());
-            else BAKED.put(next.getKey(), tex);
+            else BAKED.put(next.getKey(), new Picture(tex, Util.getMillis()));
+        }
+        dropOldest(mc);
+    }
+
+    private static void dropOldest(Minecraft mc) {
+        long now = Util.getMillis();
+        var it = BAKED.values().iterator();
+        while (BAKED.size() > MAX_PICTURES && it.hasNext()) {
+            Picture oldest = it.next();
+            if (now - oldest.lastDrawn < KEEP_MS) return;
+            mc.getTextureManager().release(oldest.texture);
+            it.remove();
         }
     }
 
@@ -125,10 +160,10 @@ public final class EntitySnapshots {
         }
     }
 
-    /** Frees every picture; a style change or a resource reload makes new ones on demand. */
+    /** Frees every picture. Called on a resource reload; new ones are taken on demand. */
     public static void clear() {
         Minecraft mc = Minecraft.getInstance();
-        for (ResourceLocation tex : BAKED.values()) mc.getTextureManager().release(tex);
+        for (Picture picture : BAKED.values()) mc.getTextureManager().release(picture.texture);
         BAKED.clear();
         FAILED.clear();
         PENDING.clear();

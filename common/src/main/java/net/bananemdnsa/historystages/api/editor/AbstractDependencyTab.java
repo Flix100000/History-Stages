@@ -124,6 +124,11 @@ public abstract class AbstractDependencyTab implements DependencyTab {
     }
 
     @Override
+    public void discardPicker() {
+        picker = null;
+    }
+
+    @Override
     public void rebuildPicker() {
         picker = pickerFactory.create(id -> {
             onSelected(id);

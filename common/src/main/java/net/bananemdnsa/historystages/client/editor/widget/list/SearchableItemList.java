@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor.widget.list;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import net.bananemdnsa.historystages.api.editor.widget.PickerOverlay;
 import net.bananemdnsa.historystages.client.editor.widget.GridGeometry;
 import net.bananemdnsa.historystages.client.editor.widget.ItemSlotGrid;
@@ -513,10 +514,10 @@ public class SearchableItemList implements PickerOverlay {
 
     private List<String> tabLabels() {
         List<String> labels = new ArrayList<>(3);
-        labels.add("Registry");
-        labels.add("Inventory");
+        labels.add(Component.translatable("editor.historystages.search.tab.registry").getString());
+        labels.add(Component.translatable("editor.historystages.search.tab.inventory").getString());
         if (showSelectedTab()) {
-            labels.add("Selected (" + totalSelectionCount() + ")");
+            labels.add(Component.translatable("editor.historystages.search.tab.selected", totalSelectionCount()).getString());
         }
         return labels;
     }
@@ -739,7 +740,7 @@ public class SearchableItemList implements PickerOverlay {
         } else {
             guiGraphics.fill(addBtnX, addBtnY, addBtnX + ADD_BTN_W, addBtnY + ADD_BTN_H, 0x20FFFFFF);
             guiGraphics.fill(addBtnX, addBtnY, addBtnX + ADD_BTN_W, addBtnY + 1, 0x10FFFFFF);
-            String addText = "Select an Item";
+            String addText = Component.translatable("editor.historystages.search.select_item").getString();
             guiGraphics.drawString(font, addText, addBtnX + (ADD_BTN_W - font.width(addText)) / 2,
                     addBtnY + (ADD_BTN_H - 8) / 2, 0xFF666666, false);
         }
@@ -761,7 +762,9 @@ public class SearchableItemList implements PickerOverlay {
     }
 
     private String addButtonLabel() {
-        return multiSelect ? "Add Items (" + totalSelectionCount() + ")" : "Add Item";
+        return multiSelect
+                ? Component.translatable("editor.historystages.search.add_item.many", totalSelectionCount()).getString()
+                : Component.translatable("editor.historystages.search.add_item").getString();
     }
 
     private int[] getInvLayout() {
@@ -1617,7 +1620,7 @@ public class SearchableItemList implements PickerOverlay {
 
         double delta = scrollY;
         if (mouseX >= panelX && mouseX <= panelX + panelW && mouseY >= panelY && mouseY <= panelY + panelH) {
-            scrollRow = Math.max(0, Math.min(maxScrollRow, scrollRow - (int) delta));
+            scrollRow = Math.max(0, Math.min(maxScrollRow, scrollRow - WheelSteps.take(delta)));
             return true;
         }
         return false;

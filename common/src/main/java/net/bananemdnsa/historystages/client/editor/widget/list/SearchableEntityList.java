@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor.widget.list;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import net.bananemdnsa.historystages.api.editor.widget.PickerOverlay;
 import net.bananemdnsa.historystages.client.editor.widget.SearchPanelChrome;
 import net.bananemdnsa.historystages.api.editor.widget.SearchBar;
@@ -417,16 +418,18 @@ public class SearchableEntityList implements PickerOverlay {
 
     private List<String> tabLabels() {
         List<String> labels = new ArrayList<>(3);
-        labels.add("Registry");
-        labels.add("Inventory");
+        labels.add(Component.translatable("editor.historystages.search.tab.registry").getString());
+        labels.add(Component.translatable("editor.historystages.search.tab.inventory").getString());
         if (showSelectedTab()) {
-            labels.add("Selected (" + totalSelectionCount() + ")");
+            labels.add(Component.translatable("editor.historystages.search.tab.selected", totalSelectionCount()).getString());
         }
         return labels;
     }
 
     private String addButtonLabel() {
-        return multiSelect ? "Add Entities (" + totalSelectionCount() + ")" : "Add Entity";
+        return multiSelect
+                ? Component.translatable("editor.historystages.search.add_entity.many", totalSelectionCount()).getString()
+                : Component.translatable("editor.historystages.search.add_entity").getString();
     }
 
     public void render(GuiGraphics guiGraphics, Font font, int mouseX, int mouseY) {
@@ -658,7 +661,7 @@ public class SearchableEntityList implements PickerOverlay {
         } else {
             guiGraphics.fill(addBtnX, addBtnY, addBtnX + addBtnW, addBtnY + ADD_BTN_H, 0x20FFFFFF);
             guiGraphics.fill(addBtnX, addBtnY, addBtnX + addBtnW, addBtnY + 1, 0x10FFFFFF);
-            String addText = "Select an Entity";
+            String addText = Component.translatable("editor.historystages.search.select_entity").getString();
             guiGraphics.drawString(font, addText, addBtnX + (addBtnW - font.width(addText)) / 2,
                     addBtnY + (ADD_BTN_H - 8) / 2, 0xFF666666, false);
         }
@@ -796,12 +799,14 @@ public class SearchableEntityList implements PickerOverlay {
         } else {
             guiGraphics.pose().pushPose();
             guiGraphics.pose().translate(0, 0, 300);
-            String hint1 = "Select a";
-            String hint2 = "Spawn Egg";
-            guiGraphics.drawString(font, hint1, previewX + (PREVIEW_SIZE - font.width(hint1)) / 2,
-                    previewY + previewH / 2 - 8, 0xFF555555, false);
-            guiGraphics.drawString(font, hint2, previewX + (PREVIEW_SIZE - font.width(hint2)) / 2,
-                    previewY + previewH / 2 + 2, 0xFF555555, false);
+            var hint = font.split(Component.translatable("editor.historystages.search.select_spawn_egg"),
+                    PREVIEW_SIZE - 8);
+            int hintY = previewY + (previewH - hint.size() * 10) / 2;
+            for (var line : hint) {
+                guiGraphics.drawString(font, line, previewX + (PREVIEW_SIZE - font.width(line)) / 2,
+                        hintY, 0xFF555555, false);
+                hintY += 10;
+            }
             guiGraphics.pose().popPose();
         }
 
@@ -823,7 +828,9 @@ public class SearchableEntityList implements PickerOverlay {
             guiGraphics.fill(addBtnX, addBtnY, addBtnX + addBtnW, addBtnY + 1, 0x10FFFFFF);
             boolean hasNonEggSelection = previewSlot >= 0 && selectedEntityId == null
                     && !player.getInventory().getItem(previewSlot).isEmpty();
-            String addText = hasNonEggSelection ? "Not a Spawn Egg!" : "Select a Spawn Egg";
+            String addText = Component.translatable(hasNonEggSelection
+                    ? "editor.historystages.search.not_spawn_egg"
+                    : "editor.historystages.search.select_spawn_egg").getString();
             int textColor = hasNonEggSelection ? 0xFFFF6666 : 0xFF666666;
             guiGraphics.drawString(font, addText, addBtnX + (addBtnW - font.width(addText)) / 2,
                     addBtnY + (ADD_BTN_H - 8) / 2, textColor, false);
@@ -1443,7 +1450,7 @@ public class SearchableEntityList implements PickerOverlay {
         if (!visible || isInventoryTab())
             return false;
         if (mouseX >= panelX && mouseX <= panelX + panelW && mouseY >= panelY && mouseY <= panelY + panelH) {
-            scrollRow = Math.max(0, Math.min(maxScrollRow, scrollRow - (int) delta));
+            scrollRow = Math.max(0, Math.min(maxScrollRow, scrollRow - WheelSteps.take(delta)));
             return true;
         }
         return false;

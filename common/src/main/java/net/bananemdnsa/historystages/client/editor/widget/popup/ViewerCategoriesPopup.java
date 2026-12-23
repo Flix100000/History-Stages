@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor.widget.popup;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -367,7 +368,7 @@ public class ViewerCategoriesPopup implements PickerOverlay {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (!visible) return false;
-        scrollRow = Math.max(0, Math.min(maxScrollRow(), scrollRow - (int) scrollY));
+        scrollRow = Math.max(0, Math.min(maxScrollRow(), scrollRow - WheelSteps.take(scrollY)));
         return true;
     }
 

@@ -149,6 +149,10 @@ public final class GraphRenderer {
     private float bundleCacheUnit = Float.NaN;
     private float[] bundleCacheRadii;
     private List<StageGraphModel.Edge> bundleCacheEdges = List.of();
+    /** The stages on screen this frame, in draw order; every pass over the nodes goes through these. */
+    private final List<Map.Entry<String, StageGraphModel.Node>> visible = new ArrayList<>();
+    /** What a name chip must not cover this frame, as {x0, y0, x1, y1}; null until one is placed. */
+    private List<float[]> chipBlockers;
     /** Snapshot of {@code model.nodes()} in insertion (= draw) order, cached for hit testing. */
     private List<Map.Entry<String, StageGraphModel.Node>> drawOrder = List.of();
 
@@ -313,15 +317,15 @@ public final class GraphRenderer {
         g.pose().translate(panX - (float) Math.floor(panX), panY - (float) Math.floor(panY), 0f);
 
         switch (bg.mode()) {
-            case "GRID" -> drawGrid(g);
+            case "GRID" -> g.drawManaged(() -> drawGrid(g));
             case "TEXTURE" -> drawBackgroundTexture(g, bg.texture());
             // The picture itself was drawn above, before the pan; the grid moves with the map.
             case "IMAGE" -> {
-                if (settings().imageGrid()) drawGrid(g);
+                if (settings().imageGrid()) g.drawManaged(() -> drawGrid(g));
             }
             default -> { /* SOLID: the flat fill drawn above is the whole background */ }
         }
-        drawCanvasShade(g, right);
+        g.drawManaged(() -> drawCanvasShade(g, right));
 
         if (model != null) {
             frameStyles.clear();
@@ -331,6 +335,11 @@ public final class GraphRenderer {
                     ? hoverAnim.ramp(hoverKey != null, Timing.HOVER_IN_MS, Timing.HOVER_OUT_MS)
                     : (hoverKey != null ? 1f : 0f);
             lastHoverT = hover;
+            visible.clear();
+            for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
+                if (!nodeOffScreen(e.getValue())) visible.add(e);
+            }
+            chipBlockers = null;
 
             // Edges first so their lines pass behind the nodes.
             frameFont = font;
@@ -351,36 +360,36 @@ public final class GraphRenderer {
                 QuadBatch.setAlphaScale(DIM_STAGES);
                 com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, DIM_STAGES);
             }
-            for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
-                if (nodeOffScreen(e.getValue())) continue;
+            for (Map.Entry<String, StageGraphModel.Node> e : visible) {
                 drawAura(g, e.getValue(), now, animate);
             }
             AURA_BATCH.flush();
             // Every shadow before any shape, so no stage's shadow falls across a neighbour.
-            for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
-                if (nodeOffScreen(e.getValue())) continue;
+            for (Map.Entry<String, StageGraphModel.Node> e : visible) {
                 drawNodeShadow(g, e.getValue(), e.getKey().equals(hoverKey) ? hover : 0f);
             }
             SHADOW_BATCH.flush();
-            for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
-                if (nodeOffScreen(e.getValue())) continue;
-                drawNodeShape(g, e.getValue(), e.getKey().equals(hoverKey) ? hover : 0f);
+            for (Map.Entry<String, StageGraphModel.Node> e : visible) {
+                drawNodeShape(g, e.getKey(), e.getValue(), e.getKey().equals(hoverKey) ? hover : 0f);
             }
             SHAPE_BATCH.flush();
             BADGE_BATCH.flush();
             if (iconsShown()) {
-                for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
-                    if (nodeOffScreen(e.getValue())) continue;
+                for (Map.Entry<String, StageGraphModel.Node> e : visible) {
                     drawNodeIcon(g, e.getValue(), e.getKey().equals(hoverKey) ? hover : 0f);
                 }
                 g.flush();
                 CREATURE_BATCH.flush();
             }
             if (labelsShown()) {
-                for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
-                    if (nodeOffScreen(e.getValue())) continue;
-                    drawLabel(g, font, e.getValue());
-                }
+                // Unmanaged, every string is a draw call of its own. The bands go first, so bands
+                // and texts each end up in one.
+                g.drawManaged(() -> {
+                    if (look().labelBackground() == Look.LabelBackground.BAND) {
+                        for (Map.Entry<String, StageGraphModel.Node> e : visible) drawLabel(g, font, e.getValue(), true);
+                    }
+                    for (Map.Entry<String, StageGraphModel.Node> e : visible) drawLabel(g, font, e.getValue(), false);
+                });
             }
             if (dimStages) {
                 g.flush();
@@ -388,8 +397,8 @@ public final class GraphRenderer {
                 com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
             }
             if (markEmpty) {
-                for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
-                    if (nodeOffScreen(e.getValue()) || !isEmptyStage(e.getKey())) continue;
+                for (Map.Entry<String, StageGraphModel.Node> e : visible) {
+                    if (!isEmptyStage(e.getKey())) continue;
                     drawEmptyMarker(g, font, e.getValue());
                 }
             }
@@ -592,7 +601,7 @@ public final class GraphRenderer {
                 0f, v0, 1f, v1, (alpha << 24) | 0xFFFFFF);
     }
 
-    private void drawNodeShape(GuiGraphics g, StageGraphModel.Node node, float hoverT) {
+    private void drawNodeShape(GuiGraphics g, String key, StageGraphModel.Node node, float hoverT) {
         ResolvedStyle style = style(node);
         int cx = camera.screenX(node.pos().x());
         int cy = camera.screenY(node.pos().y());
@@ -601,8 +610,7 @@ public final class GraphRenderer {
         boolean scaled = pushHoverLift(g, cx, cy, hoverT);
         int bw = Math.max(0, Math.round(style.borderWidth() * camera.zoom()));
         int border = style.border();
-        if (GraphPulse.breathes(node.state(),
-                net.bananemdnsa.historystages.data.StageManager.graphKey(node.stageId(), node.individual()), openLineTargets)
+        if (GraphPulse.breathes(node.state(), key, openLineTargets)
                 && settings().animations() && settings().pulseReachable()) {
             float phase = GraphPulse.phase(net.minecraft.Util.getMillis());
             border = GraphPulse.borderColor(border, phase);
@@ -739,7 +747,8 @@ public final class GraphRenderer {
         g.pose().popPose();
     }
 
-    private void drawLabel(GuiGraphics g, Font font, StageGraphModel.Node node) {
+    /** The caption's text, or with {@code band} only the dark band behind it. */
+    private void drawLabel(GuiGraphics g, Font font, StageGraphModel.Node node, boolean band) {
         String text = labelText(node);
         if (text == null) return;
         ResolvedStyle style = style(node);
@@ -752,11 +761,12 @@ public final class GraphRenderer {
         g.pose().translate(cx, topY, 0);
         g.pose().scale(camera.zoom() * size, camera.zoom() * size, 1f);
         int tw = font.width(text);
-        if (l.labelBackground() == Look.LabelBackground.BAND) {
+        if (band) {
             g.fill(-tw / 2 - 3, -2, tw - tw / 2 + 3, 10, 0xA0000000);
+        } else {
+            // Minecraft's own text shadow, so a name stays readable on light canvases like oak.
+            g.drawString(font, text, -tw / 2, 0, color, l.labelShadow());
         }
-        // Minecraft's own text shadow, so a name stays readable on light canvases like oak.
-        g.drawString(font, text, -tw / 2, 0, color, l.labelShadow());
         g.pose().popPose();
     }
 
@@ -764,7 +774,8 @@ public final class GraphRenderer {
     private String labelText(StageGraphModel.Node node) {
         ResolvedStyle style = style(node);
         if ("NONE".equals(style.label())) return null;
-        String text = "ID".equals(style.label()) ? node.stageId() : node.label();
+        // The id of a "???" stage would give away what its name hides.
+        String text = "ID".equals(style.label()) && !node.anonymous() ? node.stageId() : node.label();
         return text == null || text.isEmpty() ? null : text;
     }
 
@@ -811,21 +822,25 @@ public final class GraphRenderer {
         g.pose().pushPose();
         // Above the item icons, which renderItem draws at a raised z.
         g.pose().translate(0, 0, 300);
-        for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
+        List<float[]> captions = new ArrayList<>();
+        for (Map.Entry<String, StageGraphModel.Node> e : visible) {
             String key = e.getKey();
             if (chain.contains(key) || chainDown.contains(key)) continue;
             StageGraphModel.Node node = e.getValue();
-            if (nodeOffScreen(node)) continue;
             ResolvedStyle style = style(node);
             int cx = camera.screenX(node.pos().x());
             int cy = camera.screenY(node.pos().y());
-            NodeShapes.draw(g, NodeShapeGeometry.standInShape(style.shape()), cx, cy, nodeRadius(style) + 1,
+            NodeShapes.draw(SHAPE_BATCH, g, NodeShapeGeometry.standInShape(style.shape()), cx, cy, nodeRadius(style) + 1,
                     veil, veil, 0);
             float[] box = labelBox(node);
-            if (box != null) {
+            if (box != null) captions.add(box);
+        }
+        SHAPE_BATCH.flush();
+        g.drawManaged(() -> {
+            for (float[] box : captions) {
                 g.fill(Math.round(box[0]), Math.round(box[1]), Math.round(box[2]), Math.round(box[3]), veil);
             }
-        }
+        });
         g.pose().popPose();
     }
 
@@ -1083,16 +1098,25 @@ public final class GraphRenderer {
         for (StubChip c : stubChips) {
             if (x < c.x() + c.w() && x + w > c.x() && y < c.y() + c.h() && y + h > c.y()) return false;
         }
-        for (Map.Entry<String, StageGraphModel.Node> e : drawOrder) {
-            StageGraphModel.Node node = e.getValue();
-            if (nodeOffScreen(node)) continue;
-            float cx = camera.screenX(node.pos().x()), cy = camera.screenY(node.pos().y());
-            float r = nodeRadius(style(node)) + 2f;
-            if (x < cx + r && x + w > cx - r && y < cy + r && y + h > cy - r) return false;
-            float[] label = labelBox(node);
-            if (label != null && x < label[2] && x + w > label[0] && y < label[3] && y + h > label[1]) return false;
+        if (chipBlockers == null) chipBlockers = collectChipBlockers();
+        for (float[] b : chipBlockers) {
+            if (x < b[2] && x + w > b[0] && y < b[3] && y + h > b[1]) return false;
         }
         return true;
+    }
+
+    /** Every stage on screen and its caption. Asked for up to seven places per chip, so kept for the frame. */
+    private List<float[]> collectChipBlockers() {
+        List<float[]> out = new ArrayList<>(visible.size() * 2);
+        for (Map.Entry<String, StageGraphModel.Node> e : visible) {
+            StageGraphModel.Node node = e.getValue();
+            float cx = camera.screenX(node.pos().x()), cy = camera.screenY(node.pos().y());
+            float r = nodeRadius(style(node)) + 2f;
+            out.add(new float[]{cx - r, cy - r, cx + r, cy + r});
+            float[] label = labelBox(node);
+            if (label != null) out.add(label);
+        }
+        return out;
     }
 
     private float chipScale() {
@@ -1144,7 +1168,7 @@ public final class GraphRenderer {
     private void drawTrunk(Matrix4f matrix, EdgeBundles.Trunk trunk, List<StageGraphModel.Edge> live,
                            String hoverKey, boolean shadow) {
         StageGraphModel.Node node = model.nodes().get(trunk.nodeKey());
-        if (node == null || nodeOffScreen(node)) return;
+        if (node == null || trunkOffScreen(trunk, node)) return;
         Stroke stroke = trunkStroke(trunk, node, live, hoverKey, shadow);
         if (stroke == null) return;
         float nx = camera.screenX(node.pos().x()), ny = camera.screenY(node.pos().y());
@@ -1659,6 +1683,16 @@ public final class GraphRenderer {
         int y = camera.screenY(node.pos().y());
         return x + m < camera.viewX() || x - m > camera.viewX() + camera.viewW()
                 || y + m < camera.viewY() || y - m > camera.viewY() + camera.viewH();
+    }
+
+    /** Measured to the junction as well: it can be in view while its stage is not. */
+    private boolean trunkOffScreen(EdgeBundles.Trunk trunk, StageGraphModel.Node node) {
+        float nx = camera.screenX(node.pos().x()), ny = camera.screenY(node.pos().y());
+        float m = cullMargin();
+        return Math.max(nx, trunk.jx()) + m < camera.viewX()
+                || Math.min(nx, trunk.jx()) - m > camera.viewX() + camera.viewW()
+                || Math.max(ny, trunk.jy()) + m < camera.viewY()
+                || Math.min(ny, trunk.jy()) - m > camera.viewY() + camera.viewH();
     }
 
     private boolean edgeOffScreen(StageGraphModel.Edge edge) {

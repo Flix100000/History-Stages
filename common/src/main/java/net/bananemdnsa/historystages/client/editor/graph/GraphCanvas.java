@@ -119,6 +119,11 @@ public final class GraphCanvas {
         minimap.avoid(box);
     }
 
+    /** Whether the point lies on the name chip of a shortened line. */
+    public boolean isOverNameChip(double mx, double my) {
+        return camera.within(mx, my) && renderer.stubChipTarget(mx, my) != null;
+    }
+
     /** Whether the point lies on the minimap. */
     public boolean isOverMinimap(double mx, double my) {
         return minimap.contains(mx, my);

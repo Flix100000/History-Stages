@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor.widget.popup;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -366,8 +367,8 @@ public class ModEntitySelectionPopup {
         float confirmHoverProgressValue = Ease.outCubic(confirmHoverProgress.ramp(confirmHovered, Timing.HOVER_IN_MS, Timing.HOVER_OUT_MS));
         float skipHoverProgressValue = Ease.outCubic(skipHoverProgress.ramp(skipHovered, Timing.HOVER_IN_MS, Timing.HOVER_OUT_MS));
 
-        renderStyledButton(guiGraphics, font, "Confirm", confirmX, footerY + 5, btnW, btnH, confirmHoverProgressValue);
-        renderStyledButton(guiGraphics, font, "Skip", skipX, footerY + 5, btnW, btnH, skipHoverProgressValue);
+        renderStyledButton(guiGraphics, font, Component.translatable("editor.historystages.popup.confirm").getString(), confirmX, footerY + 5, btnW, btnH, confirmHoverProgressValue);
+        renderStyledButton(guiGraphics, font, Component.translatable("editor.historystages.popup.skip").getString(), skipX, footerY + 5, btnW, btnH, skipHoverProgressValue);
 
         // Tooltip rendering with delay
         if (currentTooltipKey != null && currentTooltipText != null) {
@@ -711,7 +712,7 @@ public class ModEntitySelectionPopup {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (!visible) return false;
         if (mouseX >= panelX && mouseX <= panelX + panelW && mouseY >= panelY && mouseY <= panelY + panelH) {
-            scrollRow = Math.max(0, Math.min(maxScrollRow, scrollRow - (int) scrollY));
+            scrollRow = Math.max(0, Math.min(maxScrollRow, scrollRow - WheelSteps.take(scrollY)));
             return true;
         }
         return false;

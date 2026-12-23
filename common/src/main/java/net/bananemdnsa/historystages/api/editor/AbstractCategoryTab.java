@@ -104,6 +104,11 @@ public abstract class AbstractCategoryTab implements CategoryTab {
     }
 
     @Override
+    public void discardPicker() {
+        picker = null;
+    }
+
+    @Override
     public void rebuildPicker() {
         picker = pickerFactory.create(this::addIfAbsent, () -> edit);
     }

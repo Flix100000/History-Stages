@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import net.bananemdnsa.historystages.client.editor.anim.Anim;
 import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Fade;
@@ -1446,7 +1447,7 @@ public class StageSettingsScreen extends Screen {
                     if (row.dropdown != null) row.dropdown.close();
                 }
             }
-            scrollY -= (int) (dy * 12);
+            scrollY -= WheelSteps.take(dy * 12);
             clampScroll();
             return true;
         }

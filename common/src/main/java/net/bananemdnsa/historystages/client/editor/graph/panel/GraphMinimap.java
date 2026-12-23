@@ -10,6 +10,7 @@ import net.bananemdnsa.historystages.client.editor.graph.StageGraphModel;
 import net.bananemdnsa.historystages.client.editor.graph.edge.EdgeSettings;
 import net.bananemdnsa.historystages.client.editor.graph.node.NodeTextures;
 import net.bananemdnsa.historystages.client.editor.graph.style.LookPainter;
+import net.bananemdnsa.historystages.client.editor.widget.EditorTooltip;
 import net.bananemdnsa.historystages.data.graph.GraphStageData;
 import net.bananemdnsa.historystages.data.graph.look.Look;
 import net.bananemdnsa.historystages.data.graph.look.ViewLook;
@@ -76,6 +77,8 @@ public final class GraphMinimap {
     private int bodyY, bodyH;
     private int fitX, fitY;
     private float originX, originY, minGX, minGY, scale;
+
+    private final EditorTooltip tooltip = new EditorTooltip();
 
     public GraphMinimap(GraphCamera camera, GraphRenderer renderer) {
         this.camera = camera;
@@ -237,9 +240,9 @@ public final class GraphMinimap {
         if (countX >= panelX + 5 + font.width(title) + 3) {
             g.drawString(font, count, countX, textY, 0xFF000000 | look.dimColor(), free);
         }
-        if (overFit) {
-            g.renderTooltip(font, Component.translatable("editor.historystages.graph.minimap.fit"), mouseX, mouseY);
-        }
+        tooltip.render(g, font, overFit ? "fit" : null,
+                overFit ? Component.translatable("editor.historystages.graph.minimap.fit").getString() : null,
+                mouseX, mouseY, g.guiWidth(), g.guiHeight());
     }
 
     private void renderMap(GuiGraphics g, Font font, StageGraphModel model, ViewLook look, int mouseX, int mouseY) {

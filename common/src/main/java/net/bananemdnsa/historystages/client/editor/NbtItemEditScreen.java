@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -866,7 +867,7 @@ public class NbtItemEditScreen extends Screen {
         syncPickerState();
         if (pickerOverlay != null) return pickerOverlay.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         if (showJson) {
-            jsonScroll = (int) Math.max(0, Math.min(maxJsonScroll(), jsonScroll - scrollY * 12));
+            jsonScroll = Math.max(0, Math.min(maxJsonScroll(), jsonScroll - WheelSteps.take(scrollY * 12)));
             return true;
         }
         scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset - scrollY * 12));
@@ -1279,7 +1280,7 @@ public class NbtItemEditScreen extends Screen {
         @Override
         protected boolean extraContentMouseScrolled(double mx, double my, double scrollY) {
             if (filteredSuggestions.isEmpty()) return false;
-            suggestionScroll = (int) Math.max(0, Math.min(maxScroll(), suggestionScroll - scrollY));
+            suggestionScroll = Math.max(0, Math.min(maxScroll(), suggestionScroll - WheelSteps.take(scrollY)));
             return true;
         }
 

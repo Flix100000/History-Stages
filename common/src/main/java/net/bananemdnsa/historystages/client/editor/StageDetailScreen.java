@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import net.bananemdnsa.historystages.platform.Services;import net.bananemdnsa.historystages.client.editor.toast.EditorToast;
 import net.bananemdnsa.historystages.client.editor.toast.EditorToastHandler;
 
@@ -344,6 +345,8 @@ public class StageDetailScreen extends Screen {
     // Recipe detail popup state
     private boolean recipePopupVisible = false;
     private String recipePopupId = null;
+    /** The recipe {@link #recipePopupId} names, once it has been looked up. */
+    private RecipeHolder<?> popupRecipe;
     // Popup layout cache for click detection
     private int cachedPopupX, cachedPopupY, cachedPopupW, cachedPopupH;
     // Popup recipe ID marquee state
@@ -957,7 +960,8 @@ public class StageDetailScreen extends Screen {
             iconSearch.show(this.width / 2, this.height / 2, this.width - 60);
         });
         this.addRenderableWidget(iconPickerBtn);
-        iconSearch = createIconSearch();
+        // Built on opening, like every picker: each one walks the whole item registry.
+        iconSearch = null;
 
         // Category search box — capped width, inline right of icon button
         categorySearchFilter = "";
@@ -1144,6 +1148,7 @@ public class StageDetailScreen extends Screen {
             @Override
             public void addItem(String entityId) {
                 interactionItemsTarget = entityId;
+                if (filterItemSearch == null) filterItemSearch = createFilterItemSearch();
                 filterItemSearch.setFilter("");
                 filterItemSearch.show(StageDetailScreen.this.width / 2, StageDetailScreen.this.height / 2,
                         StageDetailScreen.this.width);
@@ -1158,10 +1163,7 @@ public class StageDetailScreen extends Screen {
             }
         });
 
-        filterItemSearch = new SearchableItemList(itemId -> {
-            addInteractionFilterEntry(itemId);
-        }, () -> interactionFilterIds());
-        filterItemSearch.setMultiSelect(true);
+        filterItemSearch = null;
 
         filterTagSearch = new SearchableTagList(tagId -> {
             addInteractionFilterEntry("#" + tagId);
@@ -1171,8 +1173,8 @@ public class StageDetailScreen extends Screen {
 
 
 
-        // init() runs again on every resize; the tabs survive, only their pickers are rebuilt.
-        for (CategoryTab tab : categoryTabs.values()) tab.rebuildPicker();
+        // init() runs again on every resize; the tabs survive, only their pickers are dropped.
+        for (CategoryTab tab : categoryTabs.values()) tab.discardPicker();
 
 
 
@@ -1245,11 +1247,11 @@ public class StageDetailScreen extends Screen {
 
     /** Every overlay except the context menu, which draws high enough to cover anything. */
     private boolean isAnyPopupVisible() {
-        return (iconSearch != null && iconSearch.isVisible())
+        return iconSearchOpen()
                 || anyCategoryPickerVisible()
                 || lockActionsPopup.isVisible() || spawnControlPopup.isVisible()
                 || tradeLevelsPopup.isVisible() || interactionActionsPopup.isVisible() || woodTypesPopup.isVisible()
-                || interactionItemsPopup.isVisible() || filterItemSearch.isVisible() || filterTagSearch.isVisible()
+                || interactionItemsPopup.isVisible() || filterItemSearchOpen() || filterTagSearch.isVisible()
                 || generationLimitPopup.isVisible()
                 || recipePopupVisible
                 || modEntityPopup.isVisible() || modStructurePopup.isVisible() || modBiomePopup.isVisible()
@@ -2312,7 +2314,7 @@ public class StageDetailScreen extends Screen {
             if (tab.activeOverlay() != null) tab.activeOverlay().render(guiGraphics, this.font, mouseX, mouseY);
         }
         if (actionOverlay() != null) actionOverlay().render(guiGraphics, this.font, mouseX, mouseY);
-        iconSearch.render(guiGraphics, this.font, mouseX, mouseY);
+        if (iconSearch != null) iconSearch.render(guiGraphics, this.font, mouseX, mouseY);
         // Lifted above the popups it can be opened from, so it never gets drawn under their content.
         guiGraphics.pose().pushPose();
         guiGraphics.pose().translate(0, 0, 400);
@@ -2330,10 +2332,10 @@ public class StageDetailScreen extends Screen {
         woodTypesPopup.render(guiGraphics, this.font, this.width, this.height, mouseX, mouseY);
         // Skip the popup while one of its pickers is up: text is batched and flushed after the
         // picker's panel fills, so drawing it underneath makes it bleed through the picker.
-        if (!filterItemSearch.isVisible() && !filterTagSearch.isVisible()) {
+        if (!filterItemSearchOpen() && !filterTagSearch.isVisible()) {
             interactionItemsPopup.render(guiGraphics, this.font, mouseX, mouseY);
         }
-        filterItemSearch.render(guiGraphics, this.font, mouseX, mouseY);
+        if (filterItemSearch != null) filterItemSearch.render(guiGraphics, this.font, mouseX, mouseY);
         filterTagSearch.render(guiGraphics, this.font, mouseX, mouseY);
         spawnControlPopup.render(guiGraphics, this.font, mouseX, mouseY);
         generationLimitPopup.render(guiGraphics, this.font, mouseX, mouseY);
@@ -2405,7 +2407,19 @@ public class StageDetailScreen extends Screen {
     private void closeRecipePopup() {
         recipePopupVisible = false;
         recipePopupId = null;
+        popupRecipe = null;
         popupMarqueeLastId = null;
+    }
+
+    private static RecipeHolder<?> findRecipe(Minecraft mc, String recipeId) {
+        Collection<RecipeHolder<?>> allCached = AllRecipesCache.get();
+        Collection<RecipeHolder<?>> allRecipes = allCached.isEmpty()
+                ? mc.level.getRecipeManager().getRecipes()
+                : allCached;
+        for (RecipeHolder<?> r : allRecipes) {
+            if (r.id().toString().equals(recipeId)) return r;
+        }
+        return null;
     }
 
     private void renderRecipePopup(GuiGraphics guiGraphics, int mouseX, int mouseY) {
@@ -2413,15 +2427,12 @@ public class StageDetailScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
 
-        Recipe<?> recipe = null;
-        Collection<RecipeHolder<?>> allCached = AllRecipesCache.get();
-        Collection<RecipeHolder<?>> allRecipes = allCached.isEmpty()
-                ? mc.level.getRecipeManager().getRecipes()
-                : allCached;
-        for (RecipeHolder<?> r : allRecipes) {
-            if (r.id().toString().equals(recipePopupId)) { recipe = r.value(); break; }
+        // Looked up once per opened popup: a large pack has tens of thousands of recipes.
+        if (popupRecipe == null || !popupRecipe.id().toString().equals(recipePopupId)) {
+            popupRecipe = findRecipe(mc, recipePopupId);
         }
-        if (recipe == null) { recipePopupVisible = false; return; }
+        if (popupRecipe == null) { recipePopupVisible = false; return; }
+        Recipe<?> recipe = popupRecipe.value();
 
         ItemStack result = recipe.getResultItem(mc.level.registryAccess());
         String typeId = String.valueOf(BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType()));
@@ -2736,7 +2747,7 @@ public class StageDetailScreen extends Screen {
         if (tradeLevelsPopup.isVisible()) { return tradeLevelsPopup.mouseClicked(mouseX, mouseY); }
         if (interactionActionsPopup.isVisible()) { return interactionActionsPopup.mouseClicked(mouseX, mouseY, button); }
         if (woodTypesPopup.isVisible()) { return woodTypesPopup.mouseClicked(mouseX, mouseY, button); }
-        if (filterItemSearch.isVisible()) { if (filterItemSearch.mouseClicked(mouseX, mouseY)) return true; }
+        if (filterItemSearchOpen()) { if (filterItemSearch.mouseClicked(mouseX, mouseY)) return true; }
         if (filterTagSearch.isVisible()) { if (filterTagSearch.mouseClicked(mouseX, mouseY)) return true; }
         // The row menu sits on top of the popup, so let it consume the click first (its own
         // handler runs further down).
@@ -2776,7 +2787,7 @@ public class StageDetailScreen extends Screen {
         // The section bar sits above the list, so it is checked before anything that measures
         // from listTop() — which already has the bar's strip subtracted out of it.
         if (button == 0 && sectionBarClicked(mouseX, mouseY)) return true;
-        if (iconSearch.isVisible()) { if (iconSearch.mouseClicked(mouseX, mouseY)) return true; }
+        if (iconSearchOpen()) { if (iconSearch.mouseClicked(mouseX, mouseY)) return true; }
 
         // Unfocus/clear category search when clicking outside the box + dropdown
         if (categorySearchBox != null && categorySearchBox.isFocused()) {
@@ -3492,7 +3503,7 @@ public class StageDetailScreen extends Screen {
             return true;
         if (anyCategoryPicker(pk -> pk.mouseDragged(mouseX, mouseY)))
             return true;
-        if (filterItemSearch.isVisible() && filterItemSearch.mouseDragged(mouseX, mouseY))
+        if (filterItemSearchOpen() && filterItemSearch.mouseDragged(mouseX, mouseY))
             return true;
         if (filterTagSearch.isVisible() && filterTagSearch.mouseDragged(mouseX, mouseY))
             return true;
@@ -3532,7 +3543,7 @@ public class StageDetailScreen extends Screen {
             return true;
         if (anyCategoryPicker(PickerOverlay::mouseReleased))
             return true;
-        if (filterItemSearch.isVisible() && filterItemSearch.mouseReleased())
+        if (filterItemSearchOpen() && filterItemSearch.mouseReleased())
             return true;
         if (filterTagSearch.isVisible() && filterTagSearch.mouseReleased())
             return true;
@@ -3596,14 +3607,14 @@ public class StageDetailScreen extends Screen {
         CategoryTab scrollTab = categoryTabs.get(activeTab);
         if (scrollTab != null && scrollTab.mouseScrolled(inputContext(mouseX, mouseY), scrollX, scrollY))
             return true;
-        if (filterItemSearch.isVisible() && filterItemSearch.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true;
+        if (filterItemSearchOpen() && filterItemSearch.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true;
         if (filterTagSearch.isVisible() && filterTagSearch.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true;
         if (interactionItemsPopup.isVisible() && interactionItemsPopup.mouseScrolled(mouseX, mouseY, scrollY)) return true;
-        if (iconSearch.isVisible() && iconSearch.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true;
+        if (iconSearchOpen() && iconSearch.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true;
 
         // Tab area mouse scroll
         if (maxTabScroll > 0 && mouseY >= tabY && mouseY < tabY + TAB_HEIGHT) {
-            tabScrollOffset = Math.max(0, Math.min(maxTabScroll, tabScrollOffset - (int)(delta * 30)));
+            tabScrollOffset = Math.max(0, Math.min(maxTabScroll, tabScrollOffset - WheelSteps.take(delta * 30)));
             return true;
         }
 
@@ -3631,7 +3642,7 @@ public class StageDetailScreen extends Screen {
         if (tradeLevelsPopup.isVisible() && tradeLevelsPopup.keyPressed(keyCode)) return true;
         if (interactionActionsPopup.isVisible() && interactionActionsPopup.keyPressed(keyCode)) return true;
         if (woodTypesPopup.isVisible() && woodTypesPopup.keyPressed(keyCode)) return true;
-        if (filterItemSearch.isVisible() && filterItemSearch.keyPressed(keyCode)) return true;
+        if (filterItemSearchOpen() && filterItemSearch.keyPressed(keyCode)) return true;
         if (filterTagSearch.isVisible() && filterTagSearch.keyPressed(keyCode)) return true;
         if (interactionItemsPopup.isVisible() && interactionItemsPopup.keyPressed(keyCode)) {
             if (!interactionItemsPopup.isVisible()) interactionItemsTarget = null;
@@ -3645,7 +3656,7 @@ public class StageDetailScreen extends Screen {
         if (anyCategoryPicker(pk -> pk.keyPressed(keyCode))) return true;
         CategoryTab keyTab = categoryTabs.get(activeTab);
         if (keyTab != null && keyTab.keyPressed(keyCode, scanCode, modifiers)) return true;
-        if (iconSearch.isVisible() && iconSearch.keyPressed(keyCode)) return true;
+        if (iconSearchOpen() && iconSearch.keyPressed(keyCode)) return true;
 
         if (categorySearchBox != null) {
             // One ESC leaves the search completely: the suggestions go with the text, and the
@@ -3666,7 +3677,8 @@ public class StageDetailScreen extends Screen {
             return true;
         }
         if (!selectedRows.isEmpty()) {
-            if (keyCode == 261) { // DELETE
+            // While the cursor is in the search box, Delete belongs to the text.
+            if (keyCode == 261 && (categorySearchBox == null || !categorySearchBox.isFocused())) { // DELETE
                 removeSelected();
                 return true;
             }
@@ -3704,9 +3716,9 @@ public class StageDetailScreen extends Screen {
         if (anyCategoryPicker(pk -> pk.charTyped(c))) return true;
         CategoryTab charTab = categoryTabs.get(activeTab);
         if (charTab != null && charTab.charTyped(c, modifiers)) return true;
-        if (filterItemSearch.isVisible() && filterItemSearch.charTyped(c)) return true;
+        if (filterItemSearchOpen() && filterItemSearch.charTyped(c)) return true;
         if (filterTagSearch.isVisible() && filterTagSearch.charTyped(c)) return true;
-        if (iconSearch.isVisible() && iconSearch.charTyped(c)) return true;
+        if (iconSearchOpen() && iconSearch.charTyped(c)) return true;
         if (categorySearchBox != null && categorySearchBox.charTyped(c)) return true;
         return super.charTyped(c, modifiers);
     }
@@ -4223,8 +4235,22 @@ public class StageDetailScreen extends Screen {
         return new SearchableItemList(id -> {
             editIcon = id;
             hasChanges = true;
-            iconSearch = createIconSearch(); // reset to hidden state
+            iconSearch = null; // closed; the next open builds a fresh one
         });
+    }
+
+    private boolean iconSearchOpen() {
+        return iconSearch != null && iconSearch.isVisible();
+    }
+
+    private SearchableItemList createFilterItemSearch() {
+        SearchableItemList list = new SearchableItemList(this::addInteractionFilterEntry, this::interactionFilterIds);
+        list.setMultiSelect(true);
+        return list;
+    }
+
+    private boolean filterItemSearchOpen() {
+        return filterItemSearch != null && filterItemSearch.isVisible();
     }
 
     private ItemStack resolveIconPreview() {

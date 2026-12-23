@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import net.bananemdnsa.historystages.client.editor.toast.EditorToast;
 import net.bananemdnsa.historystages.client.editor.toast.EditorToastHandler;
 import net.bananemdnsa.historystages.api.editor.widget.AbstractSearchableList;
@@ -991,7 +992,7 @@ public class AutoTriggerEditorScreen extends Screen {
         if (mouseX >= listX && mouseX <= listX + listW && mouseY >= listY && mouseY <= listY + listH) {
             int contentH = visibleIndices.size() * ROW_H + 8;
             int maxScroll = Math.max(0, contentH - listH);
-            scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset - (int) scrollY * 10));
+            scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset - WheelSteps.take(scrollY) * 10));
             return true;
         }
         return false;

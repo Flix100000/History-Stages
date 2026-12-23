@@ -106,8 +106,8 @@ public class StageOverviewScreen extends Screen {
     private static final int DRAG_THRESHOLD = 4;
     /** Band at the list's top and bottom edge that scrolls the list while a drag hovers it. */
     private static final int AUTO_SCROLL_EDGE = 22;
-    /** Pixels the list scrolls per frame inside that band. */
-    private static final int AUTO_SCROLL_SPEED = 5;
+    /** Pixels the list scrolls per second inside that band, whatever the frame rate. */
+    private static final double AUTO_SCROLL_SPEED = 300.0;
     /** How long the drop target keeps pulsing after a move, in milliseconds. */
     private static final long DROP_PULSE_MS = Timing.DROP_PULSE_MS;
 
@@ -123,6 +123,8 @@ public class StageOverviewScreen extends Screen {
     private double scrollOffset = 0;
     private int maxScroll = 0;
     private boolean draggingScrollbar = false;
+    /** When the last frame was drawn, for {@link #AUTO_SCROLL_SPEED}. */
+    private long lastFrameMs;
     /** The "⋮" next to "new stage": rarer ways to start a stage. */
     private MoreActionsButton moreActions = new MoreActionsButton();
     private ContextMenu contextMenu;
@@ -275,14 +277,17 @@ public class StageOverviewScreen extends Screen {
         requestTemporaryCounts();
         ClientPacketHandler.sendToServer(new RequestIndividualStatesPacket());
 
-        searchFilter = "";
-        searchBox = new SearchBar(Component.translatable("editor.historystages.search").getString())
-                .setLightStyle(true)
-                .setEscapeReleasesFocus(true)
-                .onChange(val -> {
-                    searchFilter = val;
-                    applyFilter();
-                });
+        // Also runs on a resize and on the way back from a stage: what was searched for and which
+        // player was picked stay as they were.
+        if (searchBox == null) {
+            searchBox = new SearchBar(Component.translatable("editor.historystages.search").getString())
+                    .setLightStyle(true)
+                    .setEscapeReleasesFocus(true)
+                    .onChange(val -> {
+                        searchFilter = val;
+                        applyFilter();
+                    });
+        }
         searchBox.setFocused(false);
         searchBox.setPosition(SEARCH_X, SEARCH_Y, SEARCH_W);
 
@@ -319,7 +324,8 @@ public class StageOverviewScreen extends Screen {
                 btn -> openHeaderMenu(),
                 menuButtonX(), MENU_BUTTON_Y, MENU_BUTTON_W, MENU_BUTTON_H));
 
-        playerPicker = new PlayerPickerDropdown(120);
+        if (playerPicker == null) playerPicker = new PlayerPickerDropdown(120);
+        else playerPicker.close();
         contextMenu = new ContextMenu();
         // Another admin may have deleted the folder we were standing in while the screen
         // was open; fall back to the root view instead of showing an empty level.
@@ -584,6 +590,34 @@ public class StageOverviewScreen extends Screen {
         }
     }
 
+    /**
+     * A stage's name, cut to the room left of the badges and the lock button. Under a resting
+     * cursor a name that does not fit scrolls back and forth instead.
+     */
+    private void drawRowName(GuiGraphics g, String text, int x, int top, int bottom, int available,
+                             int color, boolean hovered) {
+        if (available <= 0) return;
+        int width = this.font.width(text);
+        if (width <= available) {
+            g.drawString(this.font, text, x, top + 4, color, false);
+            return;
+        }
+        long elapsed = hovered ? System.currentTimeMillis() - stageHoverStartTime : 0;
+        if (elapsed <= MARQUEE_DELAY_MS) {
+            // The formatted cut keeps the colour codes of the id and the folder whole.
+            String cut = this.font.getSplitter().formattedHeadByWidth(text,
+                    Math.max(0, available - this.font.width("...")), net.minecraft.network.chat.Style.EMPTY);
+            g.drawString(this.font, cut + "...", x, top + 4, color, false);
+            return;
+        }
+        int span = width - available + 10;
+        float pos = (elapsed - MARQUEE_DELAY_MS) / 1000.0f * MARQUEE_SPEED % (span * 2.0f);
+        int offset = (int) (pos <= span ? pos : span * 2.0f - pos);
+        g.enableScissor(x, top, x + available, bottom);
+        g.drawString(this.font, text, x - offset, top + 4, color, false);
+        g.disableScissor();
+    }
+
     @Override
     public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         // No-op — we draw our own background in render() and want to avoid 1.21's menu blur shader
@@ -612,8 +646,12 @@ public class StageOverviewScreen extends Screen {
         if (currentCount != lastKnownStageCount
                 || currentIndividualCount != lastKnownIndividualCount
                 || currentFolderSignature != lastKnownFolderSignature
+                // Same size and nothing unknown in it means the same set; asking the list the other
+                // way round would walk it once per stage, every frame.
+                || stageOrder.size() != currentCount
+                || individualStageOrder.size() != currentIndividualCount
                 || !StageManager.getStages().keySet().containsAll(stageOrder)
-                || !stageOrder.containsAll(StageManager.getStages().keySet())) {
+                || !StageManager.getIndividualStages().keySet().containsAll(individualStageOrder)) {
             stageOrder = StageManager.getStageOrder();
             individualStageOrder = StageManager.getIndividualStageOrder();
             lastKnownStageCount = currentCount;
@@ -661,11 +699,14 @@ public class StageOverviewScreen extends Screen {
 
         // Auto-scroll while a drag hovers the list's edges — without it every target below
         // the fold is unreachable, because the cursor is busy holding the drag.
+        long frameMs = net.minecraft.Util.getMillis();
+        double autoScroll = AUTO_SCROLL_SPEED * Math.min(50, frameMs - lastFrameMs) / 1000.0;
+        lastFrameMs = frameMs;
         if (dragStarted && maxScroll > 0 && mouseX >= listLeft && mouseX <= listRight) {
             if (mouseY >= listTop - AUTO_SCROLL_EDGE && mouseY < listTop + AUTO_SCROLL_EDGE) {
-                scrollOffset = Math.max(0, scrollOffset - AUTO_SCROLL_SPEED);
+                scrollOffset = Math.max(0, scrollOffset - autoScroll);
             } else if (mouseY > listBottom - AUTO_SCROLL_EDGE && mouseY <= listBottom + AUTO_SCROLL_EDGE) {
-                scrollOffset = Math.min(maxScroll, scrollOffset + AUTO_SCROLL_SPEED);
+                scrollOffset = Math.min(maxScroll, scrollOffset + autoScroll);
             }
         }
 
@@ -728,7 +769,8 @@ public class StageOverviewScreen extends Screen {
                         globalHeaderY + 15, 0xE0101010);
                 drawBreadcrumb(guiGraphics, crumbX, breadcrumbY, effectiveMouseX, effectiveMouseY);
             } else {
-                String globalLabel = "\u00A78Global Stages (" + filteredStageOrder.size() + ")";
+                String globalLabel = "\u00A78" + Component.translatable("editor.historystages.overview.global_stages",
+                        filteredStageOrder.size()).getString();
                 int glLabelW = this.font.width(globalLabel);
                 int glLabelX = listLeft + 5;
                 guiGraphics.fill(glLabelX - 2, globalHeaderY + 3, glLabelX + glLabelW + 2, globalHeaderY + 15, 0xE0101010);
@@ -830,25 +872,9 @@ public class StageOverviewScreen extends Screen {
             int nameX = contentLeft + 16;
             int nameRightLimit = countW > 0 ? countX : ((badgeWidth > 0) ? badgeX : lockBtnX);
             int nameAvailW = nameRightLimit - nameX - 6;
-            int nameW = this.font.width(displayText);
 
-            if (nameW > nameAvailW && hovered && i == hoveredStageIndex) {
-                long elapsed = System.currentTimeMillis() - stageHoverStartTime;
-                if (elapsed > MARQUEE_DELAY_MS) {
-                    float scrollProg = (elapsed - MARQUEE_DELAY_MS) / 1000.0f * MARQUEE_SPEED;
-                    int maxMarquee = nameW - nameAvailW + 10;
-                    float cycle = (float) maxMarquee * 2;
-                    float pos = scrollProg % cycle;
-                    int scrollOff = pos <= maxMarquee ? (int) pos : (int) (cycle - pos);
-                    guiGraphics.enableScissor(nameX, entryTop, nameX + nameAvailW, entryBottom);
-                    guiGraphics.drawString(this.font, displayText, nameX - scrollOff, entryTop + 4, nameColor, false);
-                    guiGraphics.disableScissor();
-                } else {
-                    guiGraphics.drawString(this.font, displayText, nameX, entryTop + 4, nameColor, false);
-                }
-            } else {
-                guiGraphics.drawString(this.font, displayText, nameX, entryTop + 4, nameColor, false);
-            }
+            drawRowName(guiGraphics, displayText, nameX, entryTop, entryBottom, nameAvailW, nameColor,
+                    hovered && i == hoveredStageIndex);
 
             // Item count info
             int itemCount = CategoryEntryCounter.totalEntries(entry);
@@ -908,7 +934,8 @@ public class StageOverviewScreen extends Screen {
                             sectionY + 15, 0xE0101010);
                     drawBreadcrumb(guiGraphics, crumbX, breadcrumbY, effectiveMouseX, effectiveMouseY);
                 } else {
-                    String sectionLabel = "\u00A78Individual Stages (" + filteredIndividualStageOrder.size() + ")";
+                    String sectionLabel = "\u00A78" + Component.translatable("editor.historystages.overview.individual_stages",
+                            filteredIndividualStageOrder.size()).getString();
                     int labelW = this.font.width(sectionLabel);
                     int labelX = listLeft + 5;
                     guiGraphics.fill(labelX - 2, sectionY + 3, labelX + labelW + 2, sectionY + 15, 0xE0101010);
@@ -1027,25 +1054,9 @@ public class StageOverviewScreen extends Screen {
                 int nameX = contentLeft + 16;
                 int nameRightLimit = teamWidth > 0 ? teamX : deathLeft;
                 int nameAvailW = nameRightLimit - nameX - 6;
-                int nameW = this.font.width(displayText);
 
-                if (nameW > nameAvailW && hovered && hoverKey == hoveredStageIndex) {
-                    long elapsed = System.currentTimeMillis() - stageHoverStartTime;
-                    if (elapsed > MARQUEE_DELAY_MS) {
-                        float scrollProg = (elapsed - MARQUEE_DELAY_MS) / 1000.0f * MARQUEE_SPEED;
-                        int maxMarquee = nameW - nameAvailW + 10;
-                        float cycle = (float) maxMarquee * 2;
-                        float pos = scrollProg % cycle;
-                        int scrollOff = pos <= maxMarquee ? (int) pos : (int) (cycle - pos);
-                        guiGraphics.enableScissor(nameX, entryTop, nameX + nameAvailW, entryBottom);
-                        guiGraphics.drawString(this.font, displayText, nameX - scrollOff, entryTop + 4, nameColor, false);
-                        guiGraphics.disableScissor();
-                    } else {
-                        guiGraphics.drawString(this.font, displayText, nameX, entryTop + 4, nameColor, false);
-                    }
-                } else {
-                    guiGraphics.drawString(this.font, displayText, nameX, entryTop + 4, nameColor, false);
-                }
+                drawRowName(guiGraphics, displayText, nameX, entryTop, entryBottom, nameAvailW, nameColor,
+                        hovered && hoverKey == hoveredStageIndex);
 
                 // Item count info
                 int itemCount = CategoryEntryCounter.totalEntries(entry);

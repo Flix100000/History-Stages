@@ -173,6 +173,11 @@ public class SlotCategoryTab implements CategoryTab {
     }
 
     @Override
+    public void discardPicker() {
+        chooser = null;
+    }
+
+    @Override
     public void rebuildPicker() {
         chooser = null;
     }

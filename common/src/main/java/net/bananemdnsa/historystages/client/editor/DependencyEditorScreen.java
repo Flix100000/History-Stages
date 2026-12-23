@@ -1,4 +1,5 @@
 package net.bananemdnsa.historystages.client.editor;
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import net.bananemdnsa.historystages.api.editor.widget.CountInputScreen;
 import net.bananemdnsa.historystages.client.editor.dialog.ScoreboardDepScreen;
 import net.bananemdnsa.historystages.client.editor.toast.EditorToastHandler;
@@ -308,7 +309,10 @@ public class DependencyEditorScreen extends Screen {
         // made in the selected group never reach it, and removeIf below would then drop a group
         // that only looks empty.
         if (hasGroup()) storeAddonTabs(currentGroup());
+        DependencyGroup open = hasGroup() ? currentGroup() : null;
         groups.removeIf(DependencyGroup::isEmpty);
+        // The screen stays open after saving, so the selection has to follow the thinned-out list.
+        reselect(open);
         onSave.accept(groups.stream().map(DependencyGroup::copy).collect(Collectors.toList()));
         hasChanges = false;
     }
@@ -971,25 +975,23 @@ public class DependencyEditorScreen extends Screen {
                         });
                         contextMenu.addEntry(t("editor.historystages.duplicate"), () -> {
                             if (atGroupLimit()) return;
+                            DependencyGroup open = hasGroup() ? currentGroup() : null;
+                            if (open != null) storeAddonTabs(open);
                             DependencyGroup duplicate = groups.get(gi).copy();
                             // The one copy that must not keep the id: two groups sharing one
                             // would share every deposit made into either of them.
                             duplicate.setId(DependencyGroup.freshId(groups));
                             groups.add(gi + 1, duplicate);
+                            reselect(open);
                             hasChanges = true;
                         });
                         contextMenu.addEntry(t("editor.historystages.remove"), () -> {
                             // Only worth storing when the selected group is not the one going
                             // away; into the doomed one it would be thrown out with it.
-                            if (hasGroup() && selectedGroup != gi) storeAddonTabs(currentGroup());
+                            DependencyGroup open = hasGroup() ? currentGroup() : null;
+                            if (open != null && selectedGroup != gi) storeAddonTabs(open);
                             groups.remove(gi);
-                            if (selectedGroup >= groups.size())
-                                selectedGroup = Math.max(0, groups.size() - 1);
-                            // Reload whatever is selected now. Note that removing a group before
-                            // the selected one shifts the indices without moving the selection —
-                            // that jump predates this and is not fixed here, but the tabs must at
-                            // least agree with whichever group the selection ended up on.
-                            reloadAddonTabsForSelection();
+                            reselect(open);
                             scrollOffset = 0;
                             hasChanges = true;
                         });
@@ -1238,7 +1240,7 @@ public class DependencyEditorScreen extends Screen {
             if (hasGroup()) tab.load(currentGroup());
             addonTabs.put(requirement.id(), tab);
         }
-        for (DependencyTab tab : addonTabs.values()) tab.rebuildPicker();
+        for (DependencyTab tab : addonTabs.values()) tab.discardPicker();
     }
 
     /**
@@ -1274,6 +1276,16 @@ public class DependencyEditorScreen extends Screen {
      */
     private void reloadAddonTabsForSelection() {
         loadAddonTabs(hasGroup() ? currentGroup() : new DependencyGroup());
+    }
+
+    /**
+     * Keeps {@code group} selected after groups were added or removed around it. The tabs write
+     * into the group they were loaded from, so an index that quietly points at a neighbour would
+     * overwrite that neighbour on the next store.
+     */
+    private void reselect(DependencyGroup group) {
+        selectedGroup = GroupSelection.after(groups, group, selectedGroup);
+        reloadAddonTabsForSelection();
     }
 
     /**
@@ -1779,7 +1791,7 @@ public class DependencyEditorScreen extends Screen {
         if (scrollTab != null && scrollTab.mouseScrolled(inputContext(mouseX, mouseY), scrollX, scrollY))
             return true;
         if (maxTabScroll > 0 && mouseY >= tabY && mouseY < tabY + TAB_HEIGHT) {
-            tabScrollOffset = Math.max(0, Math.min(maxTabScroll, tabScrollOffset - (int) (delta * 30)));
+            tabScrollOffset = Math.max(0, Math.min(maxTabScroll, tabScrollOffset - WheelSteps.take(delta * 30)));
             return true;
         }
         scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset - delta * 16));

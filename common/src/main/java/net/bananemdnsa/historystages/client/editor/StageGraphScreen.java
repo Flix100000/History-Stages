@@ -107,6 +107,8 @@ public class StageGraphScreen extends Screen {
 
     /** Combined unlock-cache version last folded into {@link #model}; see refreshOnUnlockChange. */
     private int lastUnlockVersion = Integer.MIN_VALUE;
+    /** Stages or positions arrived from the server that {@link #model} does not know yet. */
+    private boolean definitionsStale;
     /** The graph_stages.json snapshot the current background was resolved from. */
     private GraphStageData.Snapshot backgroundSource;
 
@@ -236,6 +238,17 @@ public class StageGraphScreen extends Screen {
         return net.bananemdnsa.historystages.client.editor.graph.GraphText.packText(raw);
     }
 
+    private static int unlockVersion() {
+        return ClientStageCache.version() + ClientIndividualStageCache.version();
+    }
+
+    /** Called when the server sent new stages or positions, so an open map follows another admin's edits. */
+    public static void onDefinitionsSynced() {
+        if (net.minecraft.client.Minecraft.getInstance().screen instanceof StageGraphScreen graph) {
+            graph.definitionsStale = true;
+        }
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -250,6 +263,9 @@ public class StageGraphScreen extends Screen {
         net.bananemdnsa.historystages.client.editor.graph.decor.TextureSizes.clear();
         boolean editorView = mode == Mode.EDITOR;
         mapTitle = resolveTitle();
+        lastUnlockVersion = unlockVersion();
+        definitionsStale = false;
+        StageGraphConfig.invalidateCache();
         model = buildModel();
         appliedLook = LookConfig.get();
         ViewLook look = appliedLook.view();
@@ -269,7 +285,8 @@ public class StageGraphScreen extends Screen {
         // their bounds and model in place) rather than constructing fresh ones keeps the
         // author's pan/zoom and sidebar scroll exactly where they left them; only the very first
         // open constructs anything.
-        if (canvas == null) {
+        boolean firstOpen = canvas == null;
+        if (firstOpen) {
             canvas = new GraphCanvas(model, sidebarFullW, contentTop,
                     Math.max(0, this.width - sidebarFullW), contentHeight, editorView);
             canvas.setDragHandler(this::handleDrop);
@@ -349,7 +366,8 @@ public class StageGraphScreen extends Screen {
                     Component.translatable("editor.historystages.graph.rearrange"),
                     btn -> confirmRearrange(),
                     REARRANGE_BUTTON_X, BACK_BUTTON_Y, REARRANGE_BUTTON_W, BACK_BUTTON_H));
-        } else if (GraphConfig.GRAPH.fitOnOpen.get() && !keepView) {
+        } else if (GraphConfig.GRAPH.fitOnOpen.get() && firstOpen) {
+            // Only once: init() also runs on a resize and on the way back from a stage's window.
             // Without this a filtered map opens on empty space: positions are frozen, so
             // filtered-out stages leave real gaps rather than shrinking the layout.
             canvas.fitToContent();
@@ -478,9 +496,12 @@ public class StageGraphScreen extends Screen {
      * view is most worth watching.
      */
     private void refreshOnUnlockChange() {
-        int version = ClientStageCache.version() + ClientIndividualStageCache.version();
-        if (version == lastUnlockVersion) return;
+        int version = unlockVersion();
+        // New definitions wait for the mouse: a new model lets go of whatever is being dragged.
+        boolean newDefinitions = definitionsStale && !canvas.isBusy();
+        if (version == lastUnlockVersion && !newDefinitions) return;
         lastUnlockVersion = version;
+        if (newDefinitions) definitionsStale = false;
 
         model = buildModel();
         progress = progressOf(model);
@@ -1111,6 +1132,9 @@ public class StageGraphScreen extends Screen {
     private boolean handleCanvasClick(double mouseX, double mouseY, int button) {
         // A click on the minimap only moves the camera; it never opens a stage on release.
         if (canvas.isOverMinimap(mouseX, mouseY)) return canvas.mouseClicked(mouseX, mouseY, button);
+        // Nor does one on a line's name chip: by the release the map has jumped, and whatever
+        // stage slid under the cursor would open.
+        if (button == 0 && canvas.isOverNameChip(mouseX, mouseY)) return canvas.mouseClicked(mouseX, mouseY, button);
         if (!canvas.mouseClicked(mouseX, mouseY, button)) return false;
         // Opening deliberately does NOT happen here — see mouseReleased. Opening the detail
         // window on press means grabbing a node to move it throws a modal up over the very area

@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.api.editor.widget;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import net.bananemdnsa.historystages.client.editor.widget.dialog.FormatTextArea;
 
 import net.bananemdnsa.historystages.api.editor.widget.InputValues;
@@ -443,7 +444,7 @@ public class FormattedTextScreen extends AbstractInputScreen {
     protected boolean extraContentMouseScrolled(double mx, double my, double scrollY) {
         if (area.mouseScrolled(mx, my, scrollY)) return true;
         if (maxContentScroll() > 0 && my >= bandTop && my < bandBottom) {
-            contentScroll = Mth.clamp(contentScroll - (int) (scrollY * 12), 0, maxContentScroll());
+            contentScroll = Mth.clamp(contentScroll - WheelSteps.take(scrollY * 12), 0, maxContentScroll());
             return true;
         }
         return false;

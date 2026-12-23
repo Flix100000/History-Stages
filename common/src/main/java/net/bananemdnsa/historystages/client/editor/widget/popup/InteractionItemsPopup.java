@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor.widget.popup;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import net.bananemdnsa.historystages.api.editor.widget.Badge;
 import net.bananemdnsa.historystages.data.ItemEntry;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
@@ -405,7 +406,7 @@ public class InteractionItemsPopup {
         if (mouseX < cachedX || mouseX > cachedX + cachedW || mouseY < cachedY || mouseY > cachedY + cachedH) {
             return false;
         }
-        scrollRow = Math.max(0, Math.min(maxScrollRow(), scrollRow - (int) scrollY));
+        scrollRow = Math.max(0, Math.min(maxScrollRow(), scrollRow - WheelSteps.take(scrollY)));
         return true;
     }
 

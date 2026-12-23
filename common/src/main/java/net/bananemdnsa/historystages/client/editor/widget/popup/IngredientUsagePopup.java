@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor.widget.popup;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -664,9 +665,9 @@ public class IngredientUsagePopup {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (!visible) return false;
         if (mouseX >= detailX() && shownInDetail() != null) {
-            detailScroll = Math.max(0, detailScroll - (int) (scrollY * 12));
+            detailScroll = Math.max(0, detailScroll - WheelSteps.take(scrollY * 12));
         } else {
-            scrollRow = Math.max(0, Math.min(maxScrollRow(), scrollRow - (int) scrollY));
+            scrollRow = Math.max(0, Math.min(maxScrollRow(), scrollRow - WheelSteps.take(scrollY)));
         }
         return true;
     }

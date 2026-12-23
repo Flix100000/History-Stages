@@ -40,16 +40,31 @@ import java.util.Set;
  * <p>Requirement data is shown exactly as {@code ClientDependencyCache} delivered it; fulfilment
  * is never re-derived here.
  *
+ * @param anonymous a "???" stage, whose id must not be shown either
  * @param creature entity type shown instead of the icon, or null
  * @param subtitle line under the title, or null
  */
-public record StageCardContent(Component title, String stageId, boolean individual, NodeState state,
-                               ItemStack icon, String creature, Component subtitle, Component description,
+public record StageCardContent(Component title, String stageId, boolean individual, boolean anonymous,
+                               NodeState state, ItemStack icon, String creature, Component subtitle, Component description,
                                List<Block> blocks) {
 
-    /** One requirement, unlock or trigger line. */
+    /**
+     * One requirement, unlock or trigger line.
+     *
+     * @param tag item tag whose items the icon walks through, or null; see {@link #shownIcon()}
+     */
     public record Entry(Component label, String stageId, boolean individual, NodeState stageState,
-                        Boolean met, String amount, ItemStack icon, int count) {
+                        Boolean met, String amount, ItemStack icon, int count, String tag) {
+
+        Entry(Component label, String stageId, boolean individual, NodeState stageState,
+              Boolean met, String amount, ItemStack icon, int count) {
+            this(label, stageId, individual, stageState, met, amount, icon, count, null);
+        }
+
+        /** The icon for this moment. The content is built once, so a tag's has to be asked for while drawing. */
+        ItemStack shownIcon() {
+            return tag == null ? icon : ItemTagResolution.displayStack(tag, null, System.currentTimeMillis());
+        }
 
         /** An entry with no state of its own: neither met nor open, and no stage. */
         static Entry neutral(Component label) {
@@ -180,7 +195,7 @@ public record StageCardContent(Component title, String stageId, boolean individu
 
         String label = node.label() == null || node.label().isEmpty() ? node.stageId() : node.label();
         return new StageCardContent(Component.literal(label), node.stageId(), node.individual(),
-                node.state(), stack(node.icon()), creature, subtitle == null ? null : GraphText.packText(subtitle),
+                node.anonymous(), node.state(), stack(node.icon()), creature, subtitle == null ? null : GraphText.packText(subtitle),
                 description, List.copyOf(blocks));
     }
 
@@ -204,7 +219,7 @@ public record StageCardContent(Component title, String stageId, boolean individu
                 sampleStage("editor.historystages.look.sample.stage_c", NodeState.LOCKED, null),
                 sampleStage("editor.historystages.look.sample.stage_d", NodeState.BLOCKED, null)), false));
         return new StageCardContent(Component.translatable("editor.historystages.look.sample.title"),
-                "iron_age", false, NodeState.REACHABLE, new ItemStack(Items.IRON_INGOT),
+                "iron_age", false, false, NodeState.REACHABLE, new ItemStack(Items.IRON_INGOT),
                 "minecraft:iron_golem", Component.translatable("editor.historystages.look.sample.subtitle"),
                 Component.translatable("editor.historystages.look.sample.description"), List.copyOf(blocks));
     }
@@ -266,7 +281,10 @@ public record StageCardContent(Component title, String stageId, boolean individu
             return new Entry(label, e.getId(), target != null && target.individual(), state, status, amount,
                     ItemStack.EMPTY, 1);
         }
-        return new Entry(label, null, false, null, status, amount, iconFor(e), Math.max(1, e.getRequired()));
+        // Away from any pedestal there is usually no choice yet, so the icon cycles through the tag.
+        String tag = "item_tag".equals(e.getType()) && (e.getSettledId() == null || e.getSettledId().isEmpty())
+                ? e.getId() : null;
+        return new Entry(label, null, false, null, status, amount, iconFor(e), Math.max(1, e.getRequired()), tag);
     }
 
     private static StageGraphModel.Node findNode(StageGraphModel model, String stageId) {
@@ -276,7 +294,6 @@ public record StageCardContent(Component title, String stageId, boolean individu
 
     private static ItemStack iconFor(RequirementResult.EntryResult e) {
         if ("item_tag".equals(e.getType())) {
-            // Away from any pedestal there is usually no choice yet: the icon cycles through the tag.
             return ItemTagResolution.displayStack(e.getId(), e.getSettledId(), System.currentTimeMillis());
         }
         if (!"item".equals(e.getType())) return ItemStack.EMPTY;

@@ -176,6 +176,7 @@ public record SyncStageDefinitionsPacket(Map<String, StageEntry> stages,
             // just changed — every previously resolved node style is stale.
             StageGraphConfig.invalidateCache();
             net.bananemdnsa.historystages.client.scroll.ScrollPaperColors.refresh();
+            net.bananemdnsa.historystages.client.editor.StageGraphScreen.onDefinitionsSynced();
             System.out.println("[HistoryStages] Received " + msg.stages.size() + " stage definitions + "
                     + msg.individualStages.size() + " individual stage definitions from server.");
 

@@ -337,7 +337,8 @@ public final class StageCardRenderer {
     }
 
     private void idLine(GuiGraphics g, StageCardContent c, int x, int y, int room, boolean centred) {
-        String id = MarqueeText.truncate(font, c.stageId(), Math.max(8, room));
+        String shownId = c.anonymous() ? net.bananemdnsa.historystages.data.logic.StageLogicGate.HIDDEN_NAME : c.stageId();
+        String id = MarqueeText.truncate(font, shownId, Math.max(8, room));
         int tx = centred ? x - font.width(id) / 2 : x;
         g.drawString(font, id, tx, y, 0xFF000000 | look.dimColor(), false);
     }
@@ -595,7 +596,8 @@ public final class StageCardRenderer {
                     int ry = y + i * (StageCardLayout.ITEM_ROW_H + gap);
                     int rgb = entryColor(e);
                     int tx = marker(g, x, ry + 4, 9, rgb);
-                    if (!e.icon().isEmpty()) g.renderItem(e.icon(), tx, ry + 1);
+                    ItemStack icon = e.shownIcon();
+                    if (!icon.isEmpty()) g.renderItem(icon, tx, ry + 1);
                     tx += 20;
                     int amountW = e.amount().isEmpty() ? 0 : font.width(e.amount()) + 6;
                     String label = MarqueeText.truncate(font, e.label().getString(), x + w - amountW - tx);
@@ -640,8 +642,9 @@ public final class StageCardRenderer {
         }
         int ix = x + (size - 16) / 2;
         int iy = y + (size - 16) / 2;
-        if (!e.icon().isEmpty()) {
-            ItemStack shown = e.count() > 1 ? e.icon().copyWithCount(Math.min(e.count(), 999)) : e.icon();
+        ItemStack icon = e.shownIcon();
+        if (!icon.isEmpty()) {
+            ItemStack shown = e.count() > 1 ? icon.copyWithCount(Math.min(e.count(), 999)) : icon;
             g.renderItem(shown, ix, iy);
             g.renderItemDecorations(font, shown, ix, iy);
         } else {

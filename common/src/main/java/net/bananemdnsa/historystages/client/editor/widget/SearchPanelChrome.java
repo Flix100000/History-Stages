@@ -53,10 +53,10 @@ public final class SearchPanelChrome {
                                             Supplier<Collection<String>> hideAddedSupplier) {
         SearchBar bar = new SearchBar(placeholder).onChange(onChange);
         if (hideAddedSupplier != null) {
-            bar.filters().addOption("hide_added", "Hide already added", null);
+            bar.filters().addOption("hide_added", Component.translatable("editor.historystages.search.filter.hide_added").getString(), null);
         }
-        bar.filters().addOption("only_vanilla", "Only vanilla", "source");
-        bar.filters().addOption("only_modded", "Only modded", "source");
+        bar.filters().addOption("only_vanilla", Component.translatable("editor.historystages.search.filter.only_vanilla").getString(), "source");
+        bar.filters().addOption("only_modded", Component.translatable("editor.historystages.search.filter.only_modded").getString(), "source");
         return bar;
     }
 

@@ -18,6 +18,10 @@ public final class LookReloadListener {
 
     @SubscribeEvent
     public static void onRegister(RegisterClientReloadListenersEvent event) {
-        event.registerReloadListener((ResourceManagerReloadListener) manager -> LookPainter.forgetTextures());
+        event.registerReloadListener((ResourceManagerReloadListener) manager -> {
+            LookPainter.forgetTextures();
+            // A pack may have changed how the creatures look.
+            net.bananemdnsa.historystages.client.editor.graph.node.EntitySnapshots.clear();
+        });
     }
 }
