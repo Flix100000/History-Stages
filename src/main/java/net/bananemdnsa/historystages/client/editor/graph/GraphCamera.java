@@ -11,7 +11,7 @@ import net.bananemdnsa.historystages.data.graph.GraphPos;
  * hit-testing method. Nothing re-derives it inline — that was the bug in the screen this replaced,
  * where the same formula was copied at four separate sites and drifted.
  */
-final class GraphCamera {
+public final class GraphCamera {
 
     /** Scroll wheel notches per 1.0 of zoom. */
     private static final float ZOOM_STEP = 0.1f;
@@ -26,6 +26,8 @@ final class GraphCamera {
     private float panX;
     private float panY;
     private float zoom;
+    /** See {@link #setCellSize}. */
+    private int cellOverride;
 
     GraphCamera(int x, int y, int width, int height) {
         setBounds(x, y, width, height);
@@ -42,14 +44,14 @@ final class GraphCamera {
         this.clipRight = Integer.MAX_VALUE;
     }
 
-    int viewX() { return viewX; }
-    int viewY() { return viewY; }
-    int viewW() { return viewW; }
-    int viewH() { return viewH; }
-    float panX() { return panX; }
-    float panY() { return panY; }
-    float zoom() { return zoom; }
-    int clipRight() { return clipRight; }
+    public int viewX() { return viewX; }
+    public int viewY() { return viewY; }
+    public int viewW() { return viewW; }
+    public int viewH() { return viewH; }
+    public float panX() { return panX; }
+    public float panY() { return panY; }
+    public float zoom() { return zoom; }
+    public int clipRight() { return clipRight; }
 
     /** Moves the map by a mouse delta, kept within reach of the viewport. */
     void pan(double dx, double dy, StageGraphModel model) {
@@ -62,6 +64,14 @@ final class GraphCamera {
     void centerOn(GraphPos pos) {
         panX = viewX + viewW / 2f - pos.x() * cellSize() * zoom;
         panY = viewY + viewH / 2f - pos.y() * cellSize() * zoom;
+    }
+
+    /** Centres the viewport on a point between grid cells, as the minimap asks for. */
+    public void centerOnGrid(float gx, float gy, StageGraphModel model) {
+        panX = viewX + viewW / 2f - gx * cellSize() * zoom;
+        panY = viewY + viewH / 2f - gy * cellSize() * zoom;
+        clampPan(model);
+        snapCameraToPixel();
     }
 
     /**
@@ -97,8 +107,39 @@ final class GraphCamera {
         return Math.round((float) ((screenY - panY) / (cellSize() * zoom)));
     }
 
-    int cellSize() {
-        return GraphConfig.GRAPH.gridSize.get();
+    public int cellSize() {
+        return cellOverride > 0 ? cellOverride : GraphConfig.GRAPH.gridSize.get();
+    }
+
+    /** A preview's unsaved grid size, or 0 for the config's. The middle of the view stays where it is. */
+    void setCellSize(int cell) {
+        int before = cellSize();
+        cellOverride = cell;
+        int after = cellSize();
+        if (before == after || before <= 0) return;
+        float cx = viewX + viewW / 2f, cy = viewY + viewH / 2f;
+        panX = cx - (cx - panX) * after / before;
+        panY = cy - (cy - panY) * after / before;
+        snapCameraToPixel();
+    }
+
+    /** {pan x, pan y, zoom}, to come back to after {@link #forceZoom}. */
+    float[] view() {
+        return new float[]{panX, panY, zoom};
+    }
+
+    void setView(float[] view) {
+        panX = view[0];
+        panY = view[1];
+        zoom = view[2];
+    }
+
+    /** Zooms around the middle of the view, past the configured limits: only a preview's demo does this. */
+    void forceZoom(float target) {
+        float cx = viewX + viewW / 2f, cy = viewY + viewH / 2f;
+        panX = cx - (cx - panX) / zoom * target;
+        panY = cy - (cy - panY) / zoom * target;
+        zoom = target;
     }
 
     boolean within(double mx, double my) {
@@ -158,7 +199,7 @@ final class GraphCamera {
     }
 
     /** Fits the viewport to the bounding box of every currently visible node. */
-    void fitToContent(StageGraphModel model) {
+    public void fitToContent(StageGraphModel model) {
         double minZoomCfg = GraphConfig.GRAPH.minZoom.get();
         double maxZoomCfg = GraphConfig.GRAPH.maxZoom.get();
 

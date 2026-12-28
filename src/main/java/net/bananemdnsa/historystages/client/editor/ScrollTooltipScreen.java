@@ -71,12 +71,11 @@ public class ScrollTooltipScreen extends Screen {
     private static final int LABEL_W = 118;
     private static final int FIELD_GAP = 6;
 
-    /** Width of the reset-to-default × itself, matching {@code ConfigRowList.CLEAR_WIDTH}. */
+    /** Width of the reset-to-default × itself. */
     private static final int RESET_W = 10;
     /**
      * Space kept clear at the left of every row for the reset ×, whether or not it currently
-     * draws one — the same convention {@code ConfigRowList} uses for its clear-to-inherit gutter,
-     * so a row switching in or out of "overridden" does not shift its label sideways.
+     * draws one, so a row switching in or out of "overridden" does not shift its label sideways.
      */
     private static final int RESET_GUTTER_W = RESET_W + 4;
 

@@ -1,9 +1,6 @@
 package net.bananemdnsa.historystages.api.lock;
 
-import net.bananemdnsa.historystages.api.lock.CategoryMatcher;
-import net.bananemdnsa.historystages.api.lock.CategoryStorage;
 
-import net.bananemdnsa.historystages.api.lock.LockCategory;
 
 import java.util.List;
 import java.util.Objects;

@@ -2,8 +2,8 @@ package net.bananemdnsa.historystages.api.lock;
 
 import java.util.List;
 
-import net.bananemdnsa.historystages.data.lock.MerchantSubject;
-import net.bananemdnsa.historystages.data.lock.TradeOfferSubject;
+import net.bananemdnsa.historystages.data.lock.trade.MerchantSubject;
+import net.bananemdnsa.historystages.data.lock.trade.TradeOfferSubject;
 import net.bananemdnsa.historystages.data.lock.engine.FluidContent;
 import net.bananemdnsa.historystages.data.lock.engine.LockSubjects;
 import net.bananemdnsa.historystages.data.lock.engine.StackContents;

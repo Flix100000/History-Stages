@@ -2,7 +2,6 @@ package net.bananemdnsa.historystages.api.editor;
 
 import net.bananemdnsa.historystages.client.editor.tab.CategoryEditors;
 
-import net.bananemdnsa.historystages.api.editor.CategoryEditor;
 
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.fml.event.IModBusEvent;

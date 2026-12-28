@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import net.bananemdnsa.historystages.data.lock.TradeGoodsScanner;
-import net.bananemdnsa.historystages.data.lock.TradePreview;
+import net.bananemdnsa.historystages.data.lock.trade.TradeGoodsScanner;
+import net.bananemdnsa.historystages.data.lock.trade.TradePreview;
 import net.minecraft.world.level.Level;
 
 /**

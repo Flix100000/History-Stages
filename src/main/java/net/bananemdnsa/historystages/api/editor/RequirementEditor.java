@@ -2,13 +2,11 @@ package net.bananemdnsa.historystages.api.editor;
 
 import net.bananemdnsa.historystages.client.editor.dep.IdCountTab;
 
-import net.bananemdnsa.historystages.api.editor.DependencyTab;
 
 import java.util.Collection;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-import net.bananemdnsa.historystages.api.editor.GenericIdPicker;
 import net.bananemdnsa.historystages.api.dependency.Requirement;
 import net.bananemdnsa.historystages.data.dependency.RequirementTypes;
 import org.jetbrains.annotations.Nullable;

@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.Set;
 
 import net.bananemdnsa.historystages.data.StageEntry;
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
-import net.bananemdnsa.historystages.data.lock.GenerationPhase;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.world.GenerationPhase;
 import net.bananemdnsa.historystages.data.lock.engine.LockSubjects;
 import net.bananemdnsa.historystages.data.lock.spawn.SpawnConditions;
 import net.bananemdnsa.historystages.data.lock.spawn.TimeOfDay;
@@ -151,8 +151,8 @@ class BuiltInCategoryMatchingTest {
     @Test
     void aListedSlotIsGatedUnderItsKey() {
         StageEntry stage = new StageEntry();
-        stage.setSlotLocks(List.of(new net.bananemdnsa.historystages.data.lock.SlotLockEntry(
-                "player", List.of(3), net.bananemdnsa.historystages.data.lock.SlotLockMode.HIDE)));
+        stage.setSlotLocks(List.of(new net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry(
+                "player", List.of(3), net.bananemdnsa.historystages.data.lock.slot.SlotLockMode.HIDE)));
         assertTrue(category("historystages:slots").gates(stage, "player#3"));
         assertFalse(category("historystages:slots").gates(stage, "player#4"));
         assertFalse(category("historystages:slots").gates(stage, "minecraft:chest#3"));

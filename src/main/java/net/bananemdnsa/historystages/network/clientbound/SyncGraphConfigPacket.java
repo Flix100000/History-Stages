@@ -1,7 +1,7 @@
 package net.bananemdnsa.historystages.network.clientbound;
 
-import net.bananemdnsa.historystages.client.editor.graph.LookConfig;
-import net.bananemdnsa.historystages.client.editor.graph.StageGraphConfig;
+import net.bananemdnsa.historystages.client.editor.graph.style.LookConfig;
+import net.bananemdnsa.historystages.client.editor.graph.style.StageGraphConfig;
 import net.bananemdnsa.historystages.data.graph.GraphConfigCodec;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.network.NetworkEvent;

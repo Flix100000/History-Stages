@@ -2,7 +2,6 @@ package net.bananemdnsa.historystages.api.dependency;
 
 import net.bananemdnsa.historystages.data.dependency.RequirementTypes;
 
-import net.bananemdnsa.historystages.api.dependency.Requirement;
 
 /**
  * How a single dependency requirement may honestly be presented in the graph detail panel.

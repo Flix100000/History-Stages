@@ -1,6 +1,6 @@
 package net.bananemdnsa.historystages.client.editor.widget.popup;
 
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;

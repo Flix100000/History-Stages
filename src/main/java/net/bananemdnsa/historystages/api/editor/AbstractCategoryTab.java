@@ -1,6 +1,5 @@
 package net.bananemdnsa.historystages.api.editor;
 
-import net.bananemdnsa.historystages.api.editor.CategoryTab;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -101,6 +100,11 @@ public abstract class AbstractCategoryTab implements CategoryTab {
      */
     protected void markChanged() {
         onChanged.run();
+    }
+
+    @Override
+    public void discardPicker() {
+        picker = null;
     }
 
     @Override

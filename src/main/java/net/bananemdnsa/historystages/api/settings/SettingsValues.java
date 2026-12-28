@@ -1,8 +1,6 @@
 package net.bananemdnsa.historystages.api.settings;
 
-import net.bananemdnsa.historystages.api.settings.SettingKind;
 
-import net.bananemdnsa.historystages.api.settings.Setting;
 
 import java.util.LinkedHashMap;
 import java.util.List;

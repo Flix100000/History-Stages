@@ -44,7 +44,11 @@ public final class LookResolver {
         Reader v = new Reader(values, VIEW, LookSchema.VIEW, b);
         ViewLook view = new ViewLook(
                 v.color("gridColor"), v.num("canvasDarken"), v.en("vignette", Look.Vignette.class),
+                v.num("lodCaptions"), v.num("lodIcons"),
+                v.bool("minimap"), v.en("minimapCorner", Look.MapCorner.class), v.num("minimapSize"),
                 v.en("hoverLines", Look.HoverLines.class), v.bool("lineShadow"),
+                v.en("lineColors", Look.LineColors.class), v.en("bundleLines", Look.Bundling.class),
+                v.num("bundleLength"), v.num("stubLength"),
                 v.optColor("labelColor"), v.en("labelSize", Look.LabelSize.class),
                 v.bool("labelShadow"), v.en("labelBackground", Look.LabelBackground.class),
                 v.en("tooltipContent", Look.TooltipContent.class),
@@ -75,6 +79,7 @@ public final class LookResolver {
                 w.en("accentEdge", Look.AccentEdge.class), accent, w.en("shadow", Look.ShadowKind.class),
                 w.en("headerLayout", Look.HeaderLayout.class), w.en("iconTile", Look.IconTile.class),
                 w.en("tilePosition", Look.Align.class),
+                w.en("creature", Look.CreatureSize.class), w.bool("showSubtitle"),
                 w.en("headerBackground", Look.HeaderBackground.class),
                 w.en("stateStyle", Look.StateStyle.class), w.bool("showStageId"),
                 w.en("titleSize", Look.TitleSize.class), w.color("titleColor"),

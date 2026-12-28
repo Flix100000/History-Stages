@@ -1,7 +1,7 @@
 package net.bananemdnsa.historystages.client.slotlock;
 
 import io.netty.buffer.Unpooled;
-import net.bananemdnsa.historystages.data.lock.SlotLockEntry;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry;
 import net.bananemdnsa.historystages.mixin.client.slotlock.AbstractContainerScreenInvoker;
 import net.bananemdnsa.historystages.mixin.client.slotlock.MenuScreensInvoker;
 import net.minecraft.client.Minecraft;

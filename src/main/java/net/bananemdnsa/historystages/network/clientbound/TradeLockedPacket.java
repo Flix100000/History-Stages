@@ -5,7 +5,7 @@ import java.util.List;
 
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.client.TradeLockNotice;
-import net.bananemdnsa.historystages.data.lock.TradeLockKind;
+import net.bananemdnsa.historystages.data.lock.trade.TradeLockKind;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;

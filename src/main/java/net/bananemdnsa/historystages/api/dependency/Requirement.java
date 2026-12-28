@@ -1,8 +1,5 @@
 package net.bananemdnsa.historystages.api.dependency;
 
-import net.bananemdnsa.historystages.api.dependency.RequirementResult;
-import net.bananemdnsa.historystages.api.dependency.RequirementContext;
-import net.bananemdnsa.historystages.api.dependency.RequirementDisplay;
 
 import java.util.EnumSet;
 import java.util.List;

@@ -22,11 +22,12 @@ public class GraphConfig {
 
     public enum LabelMode { NONE, ID, DISPLAY_NAME }
 
-    public enum EdgeRouting { STRAIGHT, ORTHOGONAL, CURVED }
+    public enum EdgeRouting { STRAIGHT, ORTHOGONAL, CURVED, ORTHOGONAL_ROUNDED, METRO }
 
     public enum EdgeStyle { SOLID, DASHED }
 
-    public enum CanvasBackground { GRID, SOLID, TEXTURE }
+    public enum CanvasBackground { GRID, SOLID, TEXTURE, IMAGE }
+    public enum BackgroundFit { STRETCH, COVER }
 
     /** What the player view reveals. Carried over unchanged from the old {@code [graph]} block. */
     public enum GraphVisibility { ALL, PROGRESSIVE, PROGRESSIVE_STRICT, UNLOCKED_ONLY }
@@ -43,6 +44,17 @@ public class GraphConfig {
         public final ForgeConfigSpec.EnumValue<LabelMode> label;
         public final ForgeConfigSpec.ConfigValue<String> labelColor;
         public final ForgeConfigSpec.BooleanValue checkmark;
+        public final ForgeConfigSpec.DoubleValue iconSize;
+        public final ForgeConfigSpec.ConfigValue<String> aura;
+        public final ForgeConfigSpec.DoubleValue auraSize;
+        public final ForgeConfigSpec.DoubleValue auraOpacity;
+        public final ForgeConfigSpec.BooleanValue auraSpin;
+        public final ForgeConfigSpec.BooleanValue auraPulse;
+        public final ForgeConfigSpec.ConfigValue<String> tooltipBorder;
+        public final ForgeConfigSpec.DoubleValue entityYaw;
+        public final ForgeConfigSpec.DoubleValue entityPitch;
+        public final ForgeConfigSpec.DoubleValue entityZoom;
+        public final ForgeConfigSpec.BooleanValue entityAlive;
 
         StyleBlock(ForgeConfigSpec.Builder builder, NodeShape defShape, String defBorder,
                    String defFill, boolean defCheckmark) {
@@ -70,6 +82,28 @@ public class GraphConfig {
             checkmark = builder.comment("Draw the status badge on the node? A tick on unlocked stages,",
                             "a red no-entry sign on stages blocked by their logic.")
                     .define("checkmark", defCheckmark);
+            iconSize = builder.comment("Icon scale (item or creature), separate from the node size.")
+                    .defineInRange("iconSize", 1.0, 0.5, 4.0);
+            aura = builder.comment("Texture drawn behind the node, e.g. historystages:textures/graph/aura/fire.png. Empty = none.")
+                    .define("aura", "");
+            auraSize = builder.comment("Aura width as a multiple of the node diameter.")
+                    .defineInRange("auraSize", 2.0, 0.5, 6.0);
+            auraOpacity = builder.comment("Aura opacity, 0.0 = invisible, 1.0 = as painted.")
+                    .defineInRange("auraOpacity", 1.0, 0.0, 1.0);
+            auraSpin = builder.comment("Turn the aura slowly?")
+                    .define("auraSpin", false);
+            auraPulse = builder.comment("Let the aura grow and shrink a little?")
+                    .define("auraPulse", false);
+            tooltipBorder = builder.comment("Frame colour of the player tooltip, #RRGGBB. Empty = the look's own frame.")
+                    .define("tooltipBorder", "");
+            entityYaw = builder.comment("Creature icon: turn in degrees.")
+                    .defineInRange("entityYaw", 30.0, -180.0, 180.0);
+            entityPitch = builder.comment("Creature icon: tilt in degrees.")
+                    .defineInRange("entityPitch", 0.0, -45.0, 45.0);
+            entityZoom = builder.comment("Creature icon: zoom on top of the fitted size.")
+                    .defineInRange("entityZoom", 1.0, 0.25, 10.0);
+            entityAlive = builder.comment("Creature icon: play its idle animation?")
+                    .define("entityAlive", false);
         }
     }
 
@@ -87,6 +121,9 @@ public class GraphConfig {
         public final ForgeConfigSpec.EnumValue<CanvasBackground> background;
         public final ForgeConfigSpec.ConfigValue<String> backgroundTexture;
         public final ForgeConfigSpec.ConfigValue<String> backgroundColor;
+        public final ForgeConfigSpec.EnumValue<BackgroundFit> backgroundFit;
+        public final ForgeConfigSpec.IntValue backgroundTileSize;
+        public final ForgeConfigSpec.BooleanValue imageGrid;
         public final ForgeConfigSpec.IntValue gridSize;
         public final ForgeConfigSpec.DoubleValue startZoom;
         public final ForgeConfigSpec.DoubleValue minZoom;
@@ -116,6 +153,7 @@ public class GraphConfig {
         // [edges]
         public final ForgeConfigSpec.ConfigValue<String> edgeColorMet;
         public final ForgeConfigSpec.ConfigValue<String> edgeColorOpen;
+        public final ForgeConfigSpec.ConfigValue<String> edgeColorNext;
         public final ForgeConfigSpec.IntValue edgeWidth;
         public final ForgeConfigSpec.EnumValue<EdgeStyle> edgeStyleMet;
         public final ForgeConfigSpec.EnumValue<EdgeStyle> edgeStyleOpen;
@@ -164,18 +202,27 @@ public class GraphConfig {
             builder.pop();
 
             builder.comment("Canvas behaviour and background.").push("canvas");
-            background = builder.comment("GRID, SOLID or TEXTURE.")
+            background = builder.comment("GRID, SOLID, TEXTURE (tiled, moves with the map) or IMAGE (one picture, stays still).")
                     .defineEnum("background", CanvasBackground.GRID);
             backgroundTexture = builder
                     .comment("Texture tiled behind the graph when background = TEXTURE.",
                             "A full texture path, e.g. minecraft:textures/block/polished_andesite.png.",
                             "Blank, unparseable or missing falls back to the plain colour, so a typo",
                             "leaves a readable canvas rather than a missing-texture chequerboard.")
-                    .define("backgroundTexture", "minecraft:textures/block/polished_andesite.png");
+                    .define("backgroundTexture", net.bananemdnsa.historystages.data.graph.ResolvedCanvasBackground.DEFAULT_TEXTURE);
             backgroundColor = builder
                     .comment("Base colour of the canvas, #RRGGBB. Shows under the grid, on its own",
                             "for SOLID, and wherever a texture is missing. [Default: #17171A]")
                     .define("backgroundColor", "#17171A");
+            backgroundFit = builder
+                    .comment("How an IMAGE background fills the canvas: STRETCH to the whole area, or COVER",
+                            "it keeping the picture's proportions and cropping the overhang. [Default: COVER]")
+                    .defineEnum("backgroundFit", BackgroundFit.COVER);
+            backgroundTileSize = builder
+                    .comment("Size of one TEXTURE tile in pixels at zoom 1.0; 0 = the grid cell size. [Default: 0]")
+                    .defineInRange("backgroundTileSize", 0, 0, 512);
+            imageGrid = builder.comment("Draw the grid over an IMAGE background? [Default: false]")
+                    .define("imageGrid", false);
             gridSize = builder.comment("Pixels per grid cell at zoom 1.0.")
                     .defineInRange("gridSize", 48, 16, 160);
             startZoom = builder.defineInRange("startZoom", 1.0, 0.1, 4.0);
@@ -237,8 +284,12 @@ public class GraphConfig {
             builder.comment("Dependency lines.").push("edges");
             edgeColorMet = builder.comment("Colour of a satisfied dependency, #RRGGBB.")
                     .define("colorMet", "#88BB88");
-            edgeColorOpen = builder.comment("Colour of an open dependency, #RRGGBB.")
-                    .define("colorOpen", "#999999");
+            edgeColorOpen = builder.comment("Colour of an open dependency, #RRGGBB. Kept dim, so the lines",
+                            "that matter right now stand out from everything further ahead.")
+                    .define("colorOpen", "#666666");
+            edgeColorNext = builder.comment("Colour of a met dependency that leads to a stage the player can",
+                            "research now: the next step. Drawn one pixel wider. #RRGGBB.")
+                    .define("colorNext", "#ECECEC");
             edgeWidth = builder.defineInRange("width", 2, 1, 6);
             edgeStyleMet = builder
                     .comment("Line style for a satisfied AND dependency.")
@@ -251,8 +302,9 @@ public class GraphConfig {
                             "compensates by drawing OR groups with a finer dotted pattern, but the",
                             "distinction is much weaker.")
                     .defineEnum("styleOpen", EdgeStyle.SOLID);
-            edgeRouting = builder.comment("STRAIGHT, ORTHOGONAL or CURVED.")
-                    .defineEnum("routing", EdgeRouting.CURVED);
+            edgeRouting = builder.comment("STRAIGHT, ORTHOGONAL, ORTHOGONAL_ROUNDED (right angles with rounded",
+                            "elbows), METRO (horizontal with 45 degree transitions) or CURVED.")
+                    .defineEnum("routing", EdgeRouting.ORTHOGONAL_ROUNDED);
             edgeArrowheads = builder.define("arrowheads", true);
             orGroupStyle = builder
                     .comment("Line style for dependencies inside an OR group.",

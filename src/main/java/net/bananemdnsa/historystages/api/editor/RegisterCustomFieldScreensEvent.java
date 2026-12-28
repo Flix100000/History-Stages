@@ -1,6 +1,5 @@
 package net.bananemdnsa.historystages.api.editor;
 
-import net.bananemdnsa.historystages.api.editor.CustomFieldScreens;
 
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.fml.event.IModBusEvent;

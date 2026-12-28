@@ -27,7 +27,7 @@ import com.google.gson.stream.JsonWriter;
  * ]
  * </pre>
  *
- * <p>Levels are written as numbers, the way {@link net.bananemdnsa.historystages.data.lock.TradeLevelListAdapter}
+ * <p>Levels are written as numbers, the way {@link net.bananemdnsa.historystages.data.lock.trade.TradeLevelListAdapter}
  * writes the block's own level list — the two say the same kind of thing and must not look
  * different in the same file. Both spellings are accepted on the way in.
  *

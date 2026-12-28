@@ -1,5 +1,4 @@
 package net.bananemdnsa.historystages.api.editor.widget;
-import net.bananemdnsa.historystages.api.editor.widget.FilterDropdown;
 
 import net.bananemdnsa.historystages.client.editor.anim.Anim;
 import net.bananemdnsa.historystages.client.editor.anim.Ease;

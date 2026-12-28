@@ -5,7 +5,7 @@ import net.bananemdnsa.historystages.api.stage.StageStateView;
 import net.bananemdnsa.historystages.client.cache.ClientStageStates;
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.data.StageManager;
-import net.bananemdnsa.historystages.data.lock.SlotLockEntry;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry;
 import net.bananemdnsa.historystages.data.lock.engine.StageLocks;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;

@@ -1,8 +1,8 @@
 package net.bananemdnsa.historystages.gametest;
 
 import net.bananemdnsa.historystages.HistoryStages;
-import net.bananemdnsa.historystages.data.lock.SlotLockEntry;
-import net.bananemdnsa.historystages.data.lock.SlotLockMode;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockMode;
 import net.bananemdnsa.historystages.util.lock.LockFeedback;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;

@@ -2,8 +2,8 @@ package net.bananemdnsa.historystages.client.editor.zone;
 
 import java.util.List;
 
-import net.bananemdnsa.historystages.data.lock.ZoneMapView;
-import net.bananemdnsa.historystages.data.lock.ZoneShape;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneMapView;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneShape;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.gui.Font;
 import com.mojang.math.Axis;

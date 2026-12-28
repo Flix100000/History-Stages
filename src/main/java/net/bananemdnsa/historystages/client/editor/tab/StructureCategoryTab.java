@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import net.bananemdnsa.historystages.data.StageEntry;
-import net.bananemdnsa.historystages.data.lock.StructureGenerationRule;
+import net.bananemdnsa.historystages.data.lock.world.StructureGenerationRule;
 import net.bananemdnsa.historystages.api.lock.LockCategory;
 import org.jetbrains.annotations.Nullable;
 

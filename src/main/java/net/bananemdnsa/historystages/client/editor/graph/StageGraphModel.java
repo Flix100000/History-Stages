@@ -42,7 +42,7 @@ public final class StageGraphModel {
     }
 
     /** A made-up map for the look editor's preview; never reaches the real graph. */
-    static StageGraphModel of(Map<String, Node> nodes, List<Edge> edges) {
+    public static StageGraphModel of(Map<String, Node> nodes, List<Edge> edges) {
         return new StageGraphModel(nodes, edges, List.of());
     }
 

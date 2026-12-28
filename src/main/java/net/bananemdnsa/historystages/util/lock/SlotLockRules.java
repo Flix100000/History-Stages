@@ -1,8 +1,8 @@
 package net.bananemdnsa.historystages.util.lock;
 
 import net.bananemdnsa.historystages.api.stage.StageStateView;
-import net.bananemdnsa.historystages.data.lock.SlotLockEntry;
-import net.bananemdnsa.historystages.data.lock.SlotLockMode;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockEntry;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockMode;
 import net.bananemdnsa.historystages.data.lock.engine.LockResolution;
 
 import java.util.List;

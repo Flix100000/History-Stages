@@ -1,6 +1,6 @@
 package net.bananemdnsa.historystages.client.editor.widget.list;
 
-import net.bananemdnsa.historystages.data.lock.TradePreview;
+import net.bananemdnsa.historystages.data.lock.trade.TradePreview;
 import org.jetbrains.annotations.Nullable;
 
 /**

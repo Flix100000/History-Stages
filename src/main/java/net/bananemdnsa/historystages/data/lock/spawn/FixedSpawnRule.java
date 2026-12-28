@@ -1,6 +1,6 @@
 package net.bananemdnsa.historystages.data.lock.spawn;
 
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
 
 import java.util.ArrayList;
 import java.util.Collection;

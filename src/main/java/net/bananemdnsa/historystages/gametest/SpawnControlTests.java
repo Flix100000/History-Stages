@@ -1,8 +1,8 @@
 package net.bananemdnsa.historystages.gametest;
 
 import net.bananemdnsa.historystages.HistoryStages;
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
-import net.bananemdnsa.historystages.data.lock.GenerationPhase;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.world.GenerationPhase;
 import net.bananemdnsa.historystages.api.stage.StageScope;
 import net.bananemdnsa.historystages.data.lock.engine.StageLocks;
 import net.bananemdnsa.historystages.data.lock.spawn.FixedSpawnRule;
@@ -42,12 +42,14 @@ public final class SpawnControlTests {
                                 null, null, null, Set.of()),
                         null))));
         SpawnControlGate.rebuild();
+        // getBounds() is private here, so the box is built from the two positions the test uses.
+        AABB around = new AABB(low).minmax(new AABB(high)).inflate(2);
+        // The test world outlives a run, and a zombie saved in it may load right into this box.
+        discardZombies(helper, around);
         try {
             EntityType.ZOMBIE.spawn(helper.getLevel(), low, MobSpawnType.COMMAND);
             EntityType.ZOMBIE.spawn(helper.getLevel(), high, MobSpawnType.COMMAND);
 
-            // getBounds() is private here, so the box is built from the two positions the test used.
-            AABB around = new AABB(low).minmax(new AABB(high)).inflate(2);
             int zombies = helper.getLevel()
                     .getEntities(EntityType.ZOMBIE, around, Entity::isAlive).size();
             if (zombies != 1) {
@@ -56,9 +58,14 @@ public final class SpawnControlTests {
             }
             helper.succeed();
         } finally {
+            discardZombies(helper, around);
             GameTestStages.removeAll();
             SpawnControlGate.rebuild();
         }
+    }
+
+    private static void discardZombies(GameTestHelper helper, AABB box) {
+        helper.getLevel().getEntities(EntityType.ZOMBIE, box, Entity::isAlive).forEach(Entity::discard);
     }
 
     /**

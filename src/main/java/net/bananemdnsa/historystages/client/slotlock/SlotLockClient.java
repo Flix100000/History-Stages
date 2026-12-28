@@ -2,7 +2,7 @@ package net.bananemdnsa.historystages.client.slotlock;
 
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.client.LockIconRenderer;
-import net.bananemdnsa.historystages.data.lock.SlotLook;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLook;
 import net.bananemdnsa.historystages.util.lock.HotbarSelection;
 import net.minecraft.network.chat.Component;
 import java.util.List;

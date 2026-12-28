@@ -1,7 +1,6 @@
 package net.bananemdnsa.historystages;
 
 import com.mojang.logging.LogUtils;
-import net.bananemdnsa.historystages.Config;
 import net.bananemdnsa.historystages.client.LockDecorator;
 import net.bananemdnsa.historystages.commands.StageCommand;
 import net.bananemdnsa.historystages.data.StageManager;
@@ -130,7 +129,7 @@ public class HistoryStages {
                     net.bananemdnsa.historystages.data.config.AddonConfigSections.freeze();
                     net.minecraftforge.fml.ModLoader.get().postEventWrapContainerInModOrder(
                             new net.bananemdnsa.historystages.api.lock.RegisterIndividualRecipeSupportEvent());
-                    net.bananemdnsa.historystages.data.lock.IndividualRecipeSupport.freeze();
+                    net.bananemdnsa.historystages.data.lock.recipe.IndividualRecipeSupport.freeze();
                     net.minecraftforge.fml.ModLoader.get().postEventWrapContainerInModOrder(
                             new net.bananemdnsa.historystages.api.team.RegisterTeamProvidersEvent());
                     net.bananemdnsa.historystages.data.team.TeamProviders.freeze();
@@ -449,7 +448,7 @@ public class HistoryStages {
     public void onServerStopping(net.minecraftforge.event.server.ServerStoppingEvent event) {
         serverInitialized = false;
         // Rolled from the trade hooks this server registered; the next one may register others.
-        net.bananemdnsa.historystages.data.lock.TradeGoodsScanner.clearCache();
+        net.bananemdnsa.historystages.data.lock.trade.TradeGoodsScanner.clearCache();
         net.bananemdnsa.historystages.reload.BackgroundReload.forget();
         net.bananemdnsa.historystages.reload.ReloadStats.forget();
         net.bananemdnsa.historystages.reload.ReloadBench.stop();
@@ -475,8 +474,8 @@ public class HistoryStages {
         // filtered, and a baseline taken from it holds no locked recipe, so the next change always
         // looked like one and set off a reload.
         if (event.getServer() != null
-                && net.bananemdnsa.historystages.data.lock.VisibleRecipes.gatedSetNeedsSeeding()) {
-            net.bananemdnsa.historystages.data.lock.VisibleRecipes.seedGatedSet(
+                && net.bananemdnsa.historystages.data.lock.recipe.VisibleRecipes.gatedSetNeedsSeeding()) {
+            net.bananemdnsa.historystages.data.lock.recipe.VisibleRecipes.seedGatedSet(
                     net.bananemdnsa.historystages.data.lock.UngatedRecipes.of(event.getServer().getRecipeManager()));
         }
 
@@ -507,7 +506,7 @@ public class HistoryStages {
         // A tick has, by definition, waited for all of them. Costs one boolean read when clean.
         // The ungated list, because getRecipes on the server already hides what is locked.
         if (event.getServer() != null) {
-            net.bananemdnsa.historystages.data.lock.FluidRecipeIndex.rebuildIfDirty(
+            net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeIndex.rebuildIfDirty(
                     net.bananemdnsa.historystages.data.lock.UngatedRecipes.of(event.getServer().getRecipeManager()));
         }
 

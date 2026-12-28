@@ -5,7 +5,7 @@ import java.util.List;
 
 import net.bananemdnsa.historystages.Config;
 import net.bananemdnsa.historystages.HistoryStages;
-import net.bananemdnsa.historystages.data.lock.TradeLockKind;
+import net.bananemdnsa.historystages.data.lock.trade.TradeLockKind;
 import net.bananemdnsa.historystages.util.lock.LockMessages;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;

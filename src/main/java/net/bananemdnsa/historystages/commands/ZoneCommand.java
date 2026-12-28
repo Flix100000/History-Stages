@@ -2,7 +2,7 @@ package net.bananemdnsa.historystages.commands;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import net.bananemdnsa.historystages.data.lock.ZoneSelection;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneSelection;
 import net.bananemdnsa.historystages.network.PacketHandler;
 import net.bananemdnsa.historystages.network.clientbound.SyncZoneSelectionPacket;
 import net.minecraft.commands.CommandSourceStack;

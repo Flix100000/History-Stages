@@ -1,8 +1,5 @@
 package net.bananemdnsa.historystages.api.editor.widget;
 
-import net.bananemdnsa.historystages.api.editor.widget.AbstractInputScreen;
-import net.bananemdnsa.historystages.api.editor.widget.InputField;
-import net.bananemdnsa.historystages.api.editor.widget.InputValues;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 

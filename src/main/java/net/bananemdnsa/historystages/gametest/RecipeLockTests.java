@@ -200,7 +200,7 @@ public final class RecipeLockTests {
     }
 
     private static boolean gatedSetChanged(MinecraftServer server) {
-        return net.bananemdnsa.historystages.data.lock.VisibleRecipes.gatedSetChanged(
+        return net.bananemdnsa.historystages.data.lock.recipe.VisibleRecipes.gatedSetChanged(
                 net.bananemdnsa.historystages.data.lock.UngatedRecipes.of(server.getRecipeManager()));
     }
 

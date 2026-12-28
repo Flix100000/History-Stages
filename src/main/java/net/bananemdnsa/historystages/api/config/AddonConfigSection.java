@@ -1,7 +1,5 @@
 package net.bananemdnsa.historystages.api.config;
 
-import net.bananemdnsa.historystages.api.config.AddonConfigField;
-import net.bananemdnsa.historystages.api.config.ConfigSide;
 
 import java.util.LinkedHashMap;
 import java.util.List;

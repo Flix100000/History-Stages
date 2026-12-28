@@ -2,7 +2,7 @@ package net.bananemdnsa.historystages.util.lock;
 
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.data.StageManager;
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
 import net.bananemdnsa.historystages.data.lock.spawn.SpawnContext;
 import net.bananemdnsa.historystages.data.lock.spawn.SpawnWeight;
 import net.bananemdnsa.historystages.data.saveddata.StageData;

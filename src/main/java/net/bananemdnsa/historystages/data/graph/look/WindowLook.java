@@ -15,6 +15,7 @@ public record WindowLook(
         Look.ShadowKind shadow,
         // header
         Look.HeaderLayout headerLayout, Look.IconTile iconTile, Look.Align tilePosition,
+        Look.CreatureSize creature, boolean showSubtitle,
         Look.HeaderBackground headerBackground, Look.StateStyle stateStyle, boolean showStageId,
         Look.TitleSize titleSize, int titleColor,
         // text

@@ -1,12 +1,8 @@
 package net.bananemdnsa.historystages.api.editor;
 
-import net.bananemdnsa.historystages.api.editor.GenericIdPicker;
 
-import net.bananemdnsa.historystages.api.editor.StringListCategoryTab;
 
-import net.bananemdnsa.historystages.api.editor.EntryAction;
 
-import net.bananemdnsa.historystages.api.editor.CategoryTab;
 
 import java.util.Collection;
 import java.util.function.Supplier;

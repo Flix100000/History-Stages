@@ -1,6 +1,5 @@
 package net.bananemdnsa.historystages.api.settings;
 
-import net.bananemdnsa.historystages.api.settings.SettingKind;
 
 import java.util.ArrayList;
 import java.util.Collections;

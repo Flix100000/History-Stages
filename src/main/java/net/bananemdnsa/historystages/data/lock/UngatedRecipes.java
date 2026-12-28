@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.data.lock;
 
+import net.bananemdnsa.historystages.data.lock.recipe.VisibleRecipes;
 import java.util.Collection;
 
 import net.minecraft.world.item.crafting.Recipe;

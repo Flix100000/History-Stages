@@ -3,7 +3,7 @@ package net.bananemdnsa.historystages.client.editor.widget.popup;
 import net.bananemdnsa.historystages.client.editor.anim.Anim;
 import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
-import net.bananemdnsa.historystages.client.editor.graph.EdgeToggleState;
+import net.bananemdnsa.historystages.client.editor.graph.edge.EdgeToggleState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;

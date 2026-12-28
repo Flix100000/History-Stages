@@ -1,7 +1,5 @@
 package net.bananemdnsa.historystages.api.settings;
 
-import net.bananemdnsa.historystages.api.settings.Setting;
-import net.bananemdnsa.historystages.api.settings.SettingsValues;
 
 import java.util.EnumSet;
 import java.util.LinkedHashMap;

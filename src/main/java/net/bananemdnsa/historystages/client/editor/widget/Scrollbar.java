@@ -37,6 +37,9 @@ public final class Scrollbar {
     private int trackBottom;
     private float maxScroll;
     private boolean visible;
+    private int thumbY;
+    /** Where on the thumb it was grabbed, so taking hold of it does not move the list. */
+    private double grabOffset;
 
     /**
      * @param x          left edge of the bar; it occupies {@code x} to {@code x + WIDTH}
@@ -54,7 +57,7 @@ public final class Scrollbar {
 
         int trackH = bottom - top;
         int thumbH = thumbHeight(trackH, maxScroll);
-        int thumbY = top + Math.round((trackH - thumbH) * (scroll / maxScroll));
+        thumbY = top + Math.round((trackH - thumbH) * (scroll / maxScroll));
 
         boolean hovered = mouseX >= x - GRAB_SLOP && mouseX <= x + WIDTH + GRAB_SLOP
                 && mouseY >= thumbY && mouseY <= thumbY + thumbH;
@@ -71,8 +74,8 @@ public final class Scrollbar {
     }
 
     /**
-     * Grabs the bar when the press lands anywhere on its track — jumping to the pressed spot,
-     * which is what the editor's hand-rolled bars already did and what makes a long list
+     * Grabs the bar when the press lands anywhere on its track — beside the thumb jumping to the
+     * pressed spot, which is what the editor's hand-rolled bars already did and what makes a long list
      * reachable in one gesture.
      *
      * @return true when the press was taken; the caller then reads {@link #scrollFor}
@@ -81,6 +84,8 @@ public final class Scrollbar {
         if (!visible) return false;
         if (mx < barX - GRAB_SLOP || mx > barX + WIDTH + GRAB_SLOP) return false;
         if (my < trackTop || my > trackBottom) return false;
+        int thumbH = thumbHeight(trackBottom - trackTop, maxScroll);
+        grabOffset = my >= thumbY && my <= thumbY + thumbH ? my - thumbY : thumbH / 2.0;
         dragging = true;
         return true;
     }
@@ -93,13 +98,13 @@ public final class Scrollbar {
         dragging = false;
     }
 
-    /** The offset the thumb's centre landing under {@code my} corresponds to. */
+    /** The offset that puts the grabbed spot of the thumb under {@code my}. */
     public float scrollFor(double my) {
         int trackH = trackBottom - trackTop;
         int thumbH = thumbHeight(trackH, maxScroll);
         float usable = trackH - thumbH;
         if (usable <= 0) return 0.0f;
-        float ratio = (float) ((my - trackTop - thumbH / 2.0) / usable);
+        float ratio = (float) ((my - trackTop - grabOffset) / usable);
         return Math.max(0.0f, Math.min(1.0f, ratio)) * maxScroll;
     }
 }

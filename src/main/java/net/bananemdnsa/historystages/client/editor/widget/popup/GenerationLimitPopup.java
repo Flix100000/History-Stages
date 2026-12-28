@@ -2,8 +2,8 @@ package net.bananemdnsa.historystages.client.editor.widget.popup;
 
 import net.bananemdnsa.historystages.api.editor.widget.NumberStepper;
 import net.bananemdnsa.historystages.client.editor.widget.dropdown.EnumDropdown;
-import net.bananemdnsa.historystages.data.lock.GenerationPhase;
-import net.bananemdnsa.historystages.data.lock.StructureGenerationRule;
+import net.bananemdnsa.historystages.data.lock.world.GenerationPhase;
+import net.bananemdnsa.historystages.data.lock.world.StructureGenerationRule;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;

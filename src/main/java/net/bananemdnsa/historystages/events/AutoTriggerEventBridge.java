@@ -1,4 +1,5 @@
 package net.bananemdnsa.historystages.events;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraft.core.registries.BuiltInRegistries;
 
 import net.bananemdnsa.historystages.api.trigger.StateTrigger;
@@ -154,7 +155,8 @@ public final class AutoTriggerEventBridge {
         if (!AutoTriggerManager.hasType("entity")) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (event.getTarget() == null) return;
-        ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(event.getTarget().getType());
+        ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(
+                net.bananemdnsa.historystages.util.EntityParts.ownerOf(event.getTarget()).getType());
         if (key == null) return;
         String entityId = key.toString();
         AutoTriggerManager.process(

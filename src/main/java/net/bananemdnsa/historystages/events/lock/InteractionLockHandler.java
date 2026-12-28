@@ -3,7 +3,7 @@ package net.bananemdnsa.historystages.events.lock;
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.data.StageManager;
-import net.bananemdnsa.historystages.data.lock.EntityNbt;
+import net.bananemdnsa.historystages.data.lock.entity.EntityNbt;
 import net.bananemdnsa.historystages.data.lock.engine.LockResolution;
 import net.bananemdnsa.historystages.data.lock.engine.StageLocks;
 import net.bananemdnsa.historystages.api.stage.StageScope;
@@ -12,6 +12,7 @@ import net.bananemdnsa.historystages.client.cache.ClientStageStates;
 import net.bananemdnsa.historystages.network.clientbound.LockFeedbackPacket;
 import net.bananemdnsa.historystages.network.PacketHandler;
 import net.bananemdnsa.historystages.util.DebugLogger;
+import net.bananemdnsa.historystages.util.EntityParts;
 import net.bananemdnsa.historystages.util.HsRuntimeCategories;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.bananemdnsa.historystages.client.cache.ClientStageCache;
@@ -58,7 +59,7 @@ import java.util.UUID;
  * {@link ItemUseLockHandler}).
  *
  * <p>Each interaction is classified into one of the recognised actions (see
- * {@link net.bananemdnsa.historystages.data.lock.EntityInteractionLockEntry#ALL_ACTIONS}); a stage
+ * {@link net.bananemdnsa.historystages.data.lock.entity.EntityInteractionLockEntry#ALL_ACTIONS}); a stage
  * only blocks it when its per-entry action filter covers that action. Classification is a
  * best-effort heuristic based on the held item and the target entity type.
  */
@@ -78,7 +79,9 @@ public class InteractionLockHandler {
         handleInteract(event.getEntity(), event.getTarget(), event.getItemStack(), event);
     }
 
-    private static void handleInteract(Player interactor, Entity target, ItemStack held, PlayerInteractEvent event) {
+    private static void handleInteract(Player interactor, Entity clicked, ItemStack held, PlayerInteractEvent event) {
+        // A click on a hitbox part ends up at the entity it belongs to, so that one decides.
+        Entity target = EntityParts.ownerOf(clicked);
         ResourceLocation entityType = ForgeRegistries.ENTITY_TYPES.getKey(target.getType());
         if (entityType == null) return;
 

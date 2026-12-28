@@ -66,9 +66,15 @@ public final class GraphStageData {
          * only, so one line has exactly one place to be switched off. May be null.
          */
         public List<String> hiddenFrom;
+        /** One line under the name in the player tooltip; text or a translation key. May be null. */
+        public String subtitle;
+        /** Entity type id drawn instead of the item icon in the graph. May be null. */
+        public String entityIcon;
 
         public boolean isEmpty() {
             return (description == null || description.isBlank())
+                    && (subtitle == null || subtitle.isBlank())
+                    && entityIcon == null
                     && (hiddenFrom == null || hiddenFrom.isEmpty())
                     && preset == null
                     && (style == null || style.isEmpty())
@@ -281,9 +287,50 @@ public final class GraphStageData {
             return withTree(individual, copy);
         }
 
+        /**
+         * Copies the hand-written, non-style fields. Every edit that rebuilds an entry goes
+         * through here, so a field added to that group cannot be dropped by one of them.
+         */
+        private static void carryText(Entry from, Entry to) {
+            to.description = from == null ? null : from.description;
+            to.subtitle = from == null ? null : from.subtitle;
+            to.entityIcon = from == null ? null : from.entityIcon;
+        }
+
+        public String subtitle(String stageId, boolean individual) {
+            Entry entry = tree(individual).get(stageId);
+            return entry == null || entry.subtitle == null || entry.subtitle.isBlank() ? null : entry.subtitle;
+        }
+
+        public String entityIcon(String stageId, boolean individual) {
+            Entry entry = tree(individual).get(stageId);
+            return entry == null || entry.entityIcon == null || entry.entityIcon.isBlank() ? null : entry.entityIcon;
+        }
+
+        public Snapshot withSubtitle(String stageId, boolean individual, String text) {
+            return withTextField(stageId, individual, e -> e.subtitle = text == null || text.isBlank() ? null : text);
+        }
+
+        public Snapshot withEntityIcon(String stageId, boolean individual, String typeId) {
+            return withTextField(stageId, individual,
+                    e -> e.entityIcon = typeId == null || typeId.isBlank() ? null : typeId.trim());
+        }
+
+        private Snapshot withTextField(String stageId, boolean individual, java.util.function.Consumer<Entry> change) {
+            Map<String, Entry> copy = new LinkedHashMap<>(tree(individual));
+            Entry existing = copy.get(stageId);
+            Entry updated = existing == null ? new Entry() : existing.copyStyles();
+            carryText(existing, updated);
+            updated.hiddenFrom = existing == null ? null : existing.hiddenFrom;
+            change.accept(updated);
+            if (updated.isEmpty()) copy.remove(stageId);
+            else copy.put(stageId, updated);
+            return withTree(individual, copy);
+        }
+
         private static Entry withPresetId(Entry entry, String presetId) {
             Entry out = entry.copyStyles();
-            out.description = entry.description;
+            carryText(entry, out);
             out.hiddenFrom = entry.hiddenFrom;
             out.preset = presetId;
             return out;
@@ -300,6 +347,7 @@ public final class GraphStageData {
 
             Entry existing = copy.get(stageId);
             Entry updated = new Entry();
+            carryText(existing, updated);
             updated.description = (text == null || text.isBlank()) ? null : text;
             updated.style = existing == null ? null : existing.style;
             updated.styles = existing == null ? null : existing.styles;
@@ -326,7 +374,7 @@ public final class GraphStageData {
 
             Entry existing = copy.get(stageId);
             Entry updated = new Entry();
-            updated.description = existing == null ? null : existing.description;
+            carryText(existing, updated);
             updated.style = source == null || source.style == null || source.style.isEmpty()
                     ? null : source.style.copy();
             updated.styles = source == null || source.styles == null || source.styles.isEmpty()
@@ -350,7 +398,7 @@ public final class GraphStageData {
             Map<String, Entry> copy = new LinkedHashMap<>(tree(individual));
             Entry existing = copy.get(stageId);
             Entry updated = existing == null ? new Entry() : existing.copyStyles();
-            updated.description = existing == null ? null : existing.description;
+            carryText(existing, updated);
             List<String> clean = sanitizeHiddenFrom(keys);
             updated.hiddenFrom = clean.isEmpty() ? null : clean;
 
@@ -491,6 +539,8 @@ public final class GraphStageData {
             // The wire form carries styles only. A description arriving here would be a client
             // writing a field this packet has no permission story for.
             entry.description = null;
+            entry.subtitle = null;
+            entry.entityIcon = null;
             return entry;
         } catch (Exception e) {
             DebugLogger.error("Stage Graph", "Could not parse a style override: " + e.getMessage());

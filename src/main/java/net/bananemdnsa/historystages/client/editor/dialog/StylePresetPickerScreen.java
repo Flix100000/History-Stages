@@ -1,7 +1,7 @@
 package net.bananemdnsa.historystages.client.editor.dialog;
 
 import net.bananemdnsa.historystages.api.editor.widget.AbstractModalScreen;
-import net.bananemdnsa.historystages.client.editor.graph.PresetSwatch;
+import net.bananemdnsa.historystages.client.editor.graph.preview.PresetSwatch;
 import net.bananemdnsa.historystages.data.graph.GraphStageData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;

@@ -22,6 +22,38 @@ class StageStyleOverlayTest {
     }
 
     @Test
+    void showcaseLeavesOverlayEveryOne() {
+        StageStyle lower = new StageStyle();
+        lower.aura = "historystages:textures/graph/aura/fire.png";
+        lower.entityYaw = 10.0;
+        StageStyle upper = new StageStyle();
+        for (String leaf : StageStyleFields.LEAVES.subList(StageStyleFields.LEAVES.indexOf("iconSize"),
+                StageStyleFields.LEAVES.size())) {
+            StageStyleFields.set(upper, leaf, switch (leaf) {
+                case "aura" -> "historystages:textures/graph/aura/void.png";
+                case "tooltipBorder" -> "#C03030";
+                case "auraSpin", "auraPulse", "entityAlive" -> "true";
+                default -> "1.5";
+            });
+        }
+
+        StageStyle merged = StageStyle.overlay(lower, upper);
+
+        for (String leaf : StageStyleFields.LEAVES) {
+            assertEquals(StageStyleFields.get(upper, leaf), StageStyleFields.get(merged, leaf), leaf);
+        }
+        assertEquals(10.0, StageStyle.overlay(lower, new StageStyle()).entityYaw);
+    }
+
+    @Test
+    void aStyleWithOnlyAnAuraIsNotEmpty() {
+        StageStyle style = new StageStyle();
+        style.aura = "historystages:textures/graph/aura/fire.png";
+        assertFalse(style.isEmpty());
+        assertEquals(style.aura, style.copy().aura);
+    }
+
+    @Test
     void nullLayersAreTolerated() {
         StageStyle only = new StageStyle();
         only.border = "#C04040";

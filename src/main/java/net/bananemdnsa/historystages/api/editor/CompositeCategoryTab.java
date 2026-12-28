@@ -260,7 +260,12 @@ public final class CompositeCategoryTab implements CategoryTab {
         for (Section section : sections) section.tab().store(stage);
     }
 
-    /** Every section: the host rebuilds pickers on resize, and a hidden one is shown again later. */
+    /** Every section: the host drops pickers on resize, and a hidden one is shown again later. */
+    @Override
+    public void discardPicker() {
+        for (Section section : sections) section.tab().discardPicker();
+    }
+
     @Override
     public void rebuildPicker() {
         for (Section section : sections) section.tab().rebuildPicker();

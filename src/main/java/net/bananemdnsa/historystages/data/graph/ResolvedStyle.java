@@ -4,7 +4,51 @@ package net.bananemdnsa.historystages.data.graph;
 public record ResolvedStyle(
         String shape, double size, int cornerRadius,
         int border, int borderWidth, int fill, double fillOpacity,
-        String label, int labelColor, boolean checkmark) {
+        String label, int labelColor, boolean checkmark, Extras extras) {
+
+    /**
+     * The 6.4.0 showcase values, kept in their own record so the ten classic fields keep a
+     * readable constructor.
+     *
+     * @param aura          texture path, empty = no aura
+     * @param tooltipBorder 0xRRGGBB, or -1 for the house-style frame
+     */
+    public record Extras(double iconSize, String aura, double auraSize, double auraOpacity,
+                         boolean auraSpin, boolean auraPulse, int tooltipBorder,
+                         double entityYaw, double entityPitch, double entityZoom, boolean entityAlive) {
+
+        public static final Extras DEFAULT =
+                new Extras(1.0, "", 2.0, 1.0, false, false, -1, 30.0, 0.0, 1.0, false);
+
+        /**
+         * Reads the eleven leaves by name — from graph.toml values or an editor's unsaved
+         * buffer. A missing or unparseable value keeps the default.
+         */
+        public static Extras parse(java.util.function.Function<String, String> leaf) {
+            StageStyle s = new StageStyle();
+            for (String name : StageStyleFields.LEAVES.subList(
+                    StageStyleFields.LEAVES.indexOf("iconSize"), StageStyleFields.LEAVES.size())) {
+                StageStyleFields.set(s, name, leaf.apply(name));
+            }
+            return DEFAULT.merge(s);
+        }
+
+        Extras merge(StageStyle o) {
+            return new Extras(
+                    o.iconSize != null ? o.iconSize : iconSize,
+                    o.aura != null ? o.aura.trim() : aura,
+                    o.auraSize != null ? o.auraSize : auraSize,
+                    o.auraOpacity != null ? o.auraOpacity : auraOpacity,
+                    o.auraSpin != null ? o.auraSpin : auraSpin,
+                    o.auraPulse != null ? o.auraPulse : auraPulse,
+                    o.tooltipBorder == null ? tooltipBorder
+                            : o.tooltipBorder.isBlank() ? -1 : parseColor(o.tooltipBorder, tooltipBorder),
+                    o.entityYaw != null ? o.entityYaw : entityYaw,
+                    o.entityPitch != null ? o.entityPitch : entityPitch,
+                    o.entityZoom != null ? o.entityZoom : entityZoom,
+                    o.entityAlive != null ? o.entityAlive : entityAlive);
+        }
+    }
 
     /**
      * Layers an override on top of a base. Any null field in {@code override} keeps the base
@@ -22,7 +66,8 @@ public record ResolvedStyle(
                 override.fillOpacity != null ? override.fillOpacity : base.fillOpacity(),
                 override.label != null ? override.label.toUpperCase(java.util.Locale.ROOT) : base.label(),
                 override.labelColor != null ? parseColor(override.labelColor, base.labelColor()) : base.labelColor(),
-                override.checkmark != null ? override.checkmark : base.checkmark());
+                override.checkmark != null ? override.checkmark : base.checkmark(),
+                base.extras().merge(override));
     }
 
     /**

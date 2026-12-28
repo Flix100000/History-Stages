@@ -8,7 +8,45 @@ class StyleMergeTest {
 
     private static ResolvedStyle base() {
         return new ResolvedStyle("ROUNDED", 1.0, 4, 0x44CC99, 2, 0x2E8B62, 0.35,
-                "DISPLAY_NAME", 0xDDDDDD, true);
+                "DISPLAY_NAME", 0xDDDDDD, true, ResolvedStyle.Extras.DEFAULT);
+    }
+
+    @Test
+    void extrasDefaultsMatchTheSpec() {
+        assertEquals(new ResolvedStyle.Extras(1.0, "", 2.0, 1.0, false, false, -1, 30.0, 0.0, 1.0, false),
+                ResolvedStyle.Extras.DEFAULT);
+    }
+
+    @Test
+    void showcaseFieldsAreLayeredLikeTheOthers() {
+        StageStyle override = new StageStyle();
+        override.iconSize = 2.5;
+        override.auraSpin = true;
+        override.tooltipBorder = "#C03030";
+
+        ResolvedStyle.Extras e = ResolvedStyle.merge(base(), override).extras();
+
+        assertEquals(new ResolvedStyle.Extras(2.5, "", 2.0, 1.0, true, false, 0xC03030, 30.0, 0.0, 1.0, false), e);
+    }
+
+    @Test
+    void extrasParseReadsLeavesByNameAndKeepsDefaultsForGarbage() {
+        java.util.Map<String, String> values = java.util.Map.of(
+                "iconSize", "2", "aura", "historystages:textures/graph/aura/fire.png",
+                "auraSpin", "true", "entityZoom", "not a number", "tooltipBorder", "");
+
+        ResolvedStyle.Extras e = ResolvedStyle.Extras.parse(values::get);
+
+        assertEquals(new ResolvedStyle.Extras(2.0, "historystages:textures/graph/aura/fire.png", 2.0, 1.0,
+                true, false, -1, 30.0, 0.0, 1.0, false), e);
+    }
+
+    @Test
+    void anUnparseableTooltipBorderKeepsTheHouseStyle() {
+        StageStyle override = new StageStyle();
+        override.tooltipBorder = "red";
+
+        assertEquals(-1, ResolvedStyle.merge(base(), override).extras().tooltipBorder());
     }
 
     @Test
@@ -64,7 +102,7 @@ class StyleMergeTest {
 
     private static ResolvedStyle withOpacity(double opacity) {
         return new ResolvedStyle("ROUNDED", 1.0, 4, 0x44CC99, 2, 0x2E8B62, opacity,
-                "DISPLAY_NAME", 0xDDDDDD, true);
+                "DISPLAY_NAME", 0xDDDDDD, true, ResolvedStyle.Extras.DEFAULT);
     }
 
     @Test

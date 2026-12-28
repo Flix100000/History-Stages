@@ -1,6 +1,5 @@
 package net.bananemdnsa.historystages.api.editor;
 
-import net.bananemdnsa.historystages.api.editor.AbstractCategoryTab;
 
 import java.util.ArrayList;
 

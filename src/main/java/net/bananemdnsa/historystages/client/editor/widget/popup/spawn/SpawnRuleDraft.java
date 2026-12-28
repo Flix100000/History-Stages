@@ -1,7 +1,7 @@
 package net.bananemdnsa.historystages.client.editor.widget.popup.spawn;
 
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
-import net.bananemdnsa.historystages.data.lock.GenerationPhase;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.world.GenerationPhase;
 import net.bananemdnsa.historystages.data.lock.spawn.*;
 
 import java.util.ArrayList;

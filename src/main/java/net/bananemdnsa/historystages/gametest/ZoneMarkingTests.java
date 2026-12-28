@@ -5,9 +5,9 @@ import java.util.List;
 
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.data.ItemEntry;
-import net.bananemdnsa.historystages.data.lock.ZoneEntry;
-import net.bananemdnsa.historystages.data.lock.ZoneSelection;
-import net.bananemdnsa.historystages.data.lock.ZoneShape;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneEntry;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneSelection;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneShape;
 import net.bananemdnsa.historystages.events.lock.ZoneLockHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;

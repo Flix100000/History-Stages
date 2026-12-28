@@ -1,7 +1,7 @@
 package net.bananemdnsa.historystages.util.lock;
 
 import net.bananemdnsa.historystages.Config;
-import net.bananemdnsa.historystages.data.lock.SlotLockValidation;
+import net.bananemdnsa.historystages.data.lock.slot.SlotLockValidation;
 import net.bananemdnsa.historystages.data.lock.engine.StageLocks;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;

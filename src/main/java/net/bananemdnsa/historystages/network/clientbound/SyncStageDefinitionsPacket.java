@@ -5,7 +5,7 @@ import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.network.PacketJson;
-import net.bananemdnsa.historystages.client.editor.graph.StageGraphConfig;
+import net.bananemdnsa.historystages.client.editor.graph.style.StageGraphConfig;
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.data.StageManager;
 import net.bananemdnsa.historystages.data.graph.GraphLayoutData;
@@ -63,6 +63,7 @@ public class SyncStageDefinitionsPacket {
     private final boolean graphGlobalFrozen;
     private final boolean graphIndividualFrozen;
     private final String disguises;
+    private final String graphDecor;
 
     public SyncStageDefinitionsPacket(Map<String, StageEntry> stages) {
         this(stages, StageManager.getIndividualStages());
@@ -78,7 +79,9 @@ public class SyncStageDefinitionsPacket {
                 GraphStageData.toJson(GraphStageData.get()),
                 GraphLayoutData.get().globalFrozen(),
                 GraphLayoutData.get().individualFrozen(),
-                DisguiseRuleSet.toJson(DisguiseData.get()));
+                DisguiseRuleSet.toJson(DisguiseData.get()),
+                net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.toCompactJson(
+                        net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.get()));
     }
 
     public SyncStageDefinitionsPacket(Map<String, StageEntry> stages, Map<String, StageEntry> individualStages,
@@ -86,7 +89,7 @@ public class SyncStageDefinitionsPacket {
                                        Set<String> folders, Set<String> individualFolders,
                                        String graphLayout, String graphStages,
                                        boolean graphGlobalFrozen, boolean graphIndividualFrozen,
-                                       String disguises) {
+                                       String disguises, String graphDecor) {
         this.stages = stages;
         this.individualStages = individualStages;
         this.stagePaths = stagePaths;
@@ -98,6 +101,7 @@ public class SyncStageDefinitionsPacket {
         this.graphGlobalFrozen = graphGlobalFrozen;
         this.graphIndividualFrozen = graphIndividualFrozen;
         this.disguises = disguises;
+        this.graphDecor = graphDecor;
     }
 
     /**
@@ -134,6 +138,8 @@ public class SyncStageDefinitionsPacket {
 
     public String disguises() { return disguises; }
 
+    public String graphDecor() { return graphDecor; }
+
     public static void encode(SyncStageDefinitionsPacket msg, FriendlyByteBuf buffer) {
         PacketJson.write(buffer, GSON.toJson(msg.stages), MAX_JSON_CHARS, "stages");
         PacketJson.write(buffer, GSON.toJson(msg.individualStages), MAX_JSON_CHARS, "individual stages");
@@ -148,6 +154,7 @@ public class SyncStageDefinitionsPacket {
         buffer.writeBoolean(msg.graphGlobalFrozen);
         buffer.writeBoolean(msg.graphIndividualFrozen);
         PacketJson.write(buffer, msg.disguises != null ? msg.disguises : "{}", MAX_JSON_CHARS, "disguises");
+        PacketJson.write(buffer, msg.graphDecor != null ? msg.graphDecor : "{}", MAX_JSON_CHARS, "graph decoration");
     }
 
     public static SyncStageDefinitionsPacket decode(FriendlyByteBuf buffer) {
@@ -168,9 +175,10 @@ public class SyncStageDefinitionsPacket {
         boolean graphGlobalFrozen = buffer.readBoolean();
         boolean graphIndividualFrozen = buffer.readBoolean();
         String disguises = PacketJson.read(buffer, MAX_JSON_CHARS, "disguises");
+        String graphDecor = PacketJson.read(buffer, MAX_JSON_CHARS, "graph decoration");
         return new SyncStageDefinitionsPacket(stages, individualStages, stagePaths,
                 individualStagePaths, folders, individualFolders, graphLayout, graphStages,
-                graphGlobalFrozen, graphIndividualFrozen, disguises);
+                graphGlobalFrozen, graphIndividualFrozen, disguises, graphDecor);
     }
 
     public static void handle(SyncStageDefinitionsPacket msg, Supplier<NetworkEvent.Context> ctx) {
@@ -184,6 +192,11 @@ public class SyncStageDefinitionsPacket {
             GraphLayoutData.setFromSync(layout.global(), layout.individual(),
                     msg.graphGlobalFrozen, msg.graphIndividualFrozen);
             GraphStageData.set(GraphStageData.fromJson(msg.graphStages));
+            net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.Snapshot decor =
+                    net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.fromJson(msg.graphDecor);
+            if (net.bananemdnsa.historystages.data.graph.decor.DecorPending.CLIENT.accept(decor.objects())) {
+                net.bananemdnsa.historystages.data.graph.decor.GraphDecorData.set(decor);
+            }
             DisguiseData.set(DisguiseRuleSet.fromJson(msg.disguises).set());
             StageManager.rebuildDualPhase();
             // Keep editor cache in sync so open editors always show current data
@@ -192,6 +205,8 @@ public class SyncStageDefinitionsPacket {
             // Stage definitions (and thus which node exists / which state it resolves to)
             // just changed — every previously resolved node style is stale.
             StageGraphConfig.invalidateCache();
+            net.bananemdnsa.historystages.client.scroll.ScrollPaperColors.refresh();
+            net.bananemdnsa.historystages.client.editor.StageGraphScreen.onDefinitionsSynced();
             System.out.println("[HistoryStages] Received " + msg.stages.size() + " stage definitions + "
                     + msg.individualStages.size() + " individual stage definitions from server.");
         });

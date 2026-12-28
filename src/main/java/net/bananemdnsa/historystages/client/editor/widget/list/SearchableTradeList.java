@@ -11,7 +11,7 @@ import net.bananemdnsa.historystages.api.editor.widget.SearchBar;
 import net.bananemdnsa.historystages.api.editor.widget.TradeRowGeometry;
 import net.bananemdnsa.historystages.client.ClientTradeGoods;
 import net.bananemdnsa.historystages.client.scroll.OpenScrollNames;
-import net.bananemdnsa.historystages.data.lock.TradePreview;
+import net.bananemdnsa.historystages.data.lock.trade.TradePreview;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.registries.BuiltInRegistries;

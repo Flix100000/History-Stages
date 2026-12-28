@@ -1,7 +1,7 @@
 package net.bananemdnsa.historystages.mixin;
 
 import net.bananemdnsa.historystages.data.lock.UngatedRecipes;
-import net.bananemdnsa.historystages.data.lock.VisibleRecipes;
+import net.bananemdnsa.historystages.data.lock.recipe.VisibleRecipes;
 import net.bananemdnsa.historystages.events.RecipeHandler;
 import net.bananemdnsa.historystages.util.lock.RecipeResolutionFilter;
 import net.bananemdnsa.historystages.util.lock.ResolutionSide;
@@ -81,14 +81,14 @@ public class RecipeManagerMixin implements UngatedRecipes, RecipeResolutionFilte
         }
 
         AllRecipesCache.set(new ArrayList<>(this.byName.values()));
-        net.bananemdnsa.historystages.data.lock.FluidRecipeIndex.markDirty();
-        net.bananemdnsa.historystages.data.lock.VisibleRecipes.invalidate();
+        net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeIndex.markDirty();
+        net.bananemdnsa.historystages.data.lock.recipe.VisibleRecipes.invalidate();
         // The baseline the next stage change is compared against is taken on the first server
         // tick, not here — working it out asks every recipe result which fluid it is carrying,
         // and on a world being opened this call runs before there is a server at all: stale
         // unlocked set, scripts not run yet, and per-world configs not loaded, which is enough to
         // kill a mod that reads its own config to answer a capability query (#130).
-        net.bananemdnsa.historystages.data.lock.VisibleRecipes.forgetGatedSet();
+        net.bananemdnsa.historystages.data.lock.recipe.VisibleRecipes.forgetGatedSet();
         auditRecipeLocks();
     }
 
@@ -118,12 +118,12 @@ public class RecipeManagerMixin implements UngatedRecipes, RecipeResolutionFilte
             loaded.add(id.toString());
         }
 
-        List<net.bananemdnsa.historystages.data.lock.RecipeIdAudit.MissingRecipe> missing =
-                net.bananemdnsa.historystages.data.lock.RecipeIdAudit.missing(byStage, loaded);
+        List<net.bananemdnsa.historystages.data.lock.recipe.RecipeIdAudit.MissingRecipe> missing =
+                net.bananemdnsa.historystages.data.lock.recipe.RecipeIdAudit.missing(byStage, loaded);
 
         // Not logged here: the debug report reads this back in StageManager's registry pass, so
         // it survives a /history reload and is not added again on every datapack reload.
-        net.bananemdnsa.historystages.data.lock.MissingRecipeIds.set(missing);
+        net.bananemdnsa.historystages.data.lock.recipe.MissingRecipeIds.set(missing);
 
         auditIndividualRecipeTypes();
     }
@@ -155,7 +155,7 @@ public class RecipeManagerMixin implements UngatedRecipes, RecipeResolutionFilte
                         ResourceLocation typeKey = net.minecraft.core.registries.BuiltInRegistries
                                 .RECIPE_TYPE.getKey(holder.getType());
                         if (typeKey == null
-                                || net.bananemdnsa.historystages.data.lock.IndividualRecipeSupport
+                                || net.bananemdnsa.historystages.data.lock.recipe.IndividualRecipeSupport
                                         .supports(typeKey.toString())) {
                             continue;
                         }

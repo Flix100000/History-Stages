@@ -72,8 +72,17 @@ public final class LookSchema {
             color("canvas", "gridColor", "#FFFFFF"),
             num("canvas", "canvasDarken", 0, 0, 80),
             en("canvas", "vignette", Look.Vignette.OFF),
+            num("canvas", "lodCaptions", 55, 0, 400),
+            num("canvas", "lodIcons", 0, 0, 400),
+            bool("minimap", "minimap", false),
+            en("minimap", "minimapCorner", Look.MapCorner.TOP_RIGHT),
+            num("minimap", "minimapSize", 140, 60, 240),
             en("lines", "hoverLines", Look.HoverLines.HIGHLIGHT),
             bool("lines", "lineShadow", false),
+            en("lines", "lineColors", Look.LineColors.STATE),
+            en("lines", "bundleLines", Look.Bundling.OFF),
+            num("lines", "bundleLength", 20, 4, 80),
+            num("lines", "stubLength", 0, 0, 60),
             optColor("names", "labelColor"),
             en("names", "labelSize", Look.LabelSize.NORMAL),
             bool("names", "labelShadow", false),
@@ -130,6 +139,8 @@ public final class LookSchema {
             en("header", "headerLayout", Look.HeaderLayout.LARGE),
             en("header", "iconTile", Look.IconTile.STAGE_SHAPE),
             en("header", "tilePosition", Look.Align.LEFT),
+            en("header", "creature", Look.CreatureSize.LARGE),
+            bool("header", "showSubtitle", true),
             en("header", "headerBackground", Look.HeaderBackground.NONE),
             en("header", "stateStyle", Look.StateStyle.OUTLINE),
             bool("header", "showStageId", false),
@@ -160,6 +171,6 @@ public final class LookSchema {
     /** Tab order per table, as the editors show them. */
     public static final List<String> BASE_TABS = List.of("colors", "form");
     public static final List<String> VIEW_TABS =
-            List.of("canvas", "lines", "names", "titlebar", "buttons", "sidebar", "legend");
+            List.of("canvas", "lines", "names", "titlebar", "buttons", "sidebar", "legend", "minimap");
     public static final List<String> WINDOW_TABS = List.of("frame", "header", "text", "entries", "button");
 }

@@ -122,4 +122,15 @@ class LookResolverTest {
         assertEquals(0x44CC99, w.ownStateColor(0));
         assertEquals(0xFF5555, w.ownStateColor(3));
     }
+
+    @Test
+    void theStageWindowShowsSubtitleAndLargeCreatureUnlessToldOtherwise() {
+        WindowLook def = LookResolver.resolve(Map.of()).window();
+        assertTrue(def.showSubtitle());
+        assertEquals(Look.CreatureSize.LARGE, def.creature());
+        WindowLook own = LookResolver.resolve(Map.of(
+                LookResolver.WINDOW + "showSubtitle", "false", LookResolver.WINDOW + "creature", "OFF")).window();
+        assertFalse(own.showSubtitle());
+        assertEquals(Look.CreatureSize.OFF, own.creature());
+    }
 }

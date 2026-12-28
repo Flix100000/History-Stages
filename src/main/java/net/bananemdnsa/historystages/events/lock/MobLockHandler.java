@@ -1,6 +1,6 @@
 package net.bananemdnsa.historystages.events.lock;
 
-import net.bananemdnsa.historystages.data.lock.EntityNbt;
+import net.bananemdnsa.historystages.data.lock.entity.EntityNbt;
 
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.data.StageEntry;

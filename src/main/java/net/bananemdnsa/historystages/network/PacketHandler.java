@@ -34,6 +34,8 @@ import net.bananemdnsa.historystages.network.serverbound.RequestStructureDebugPa
 import net.bananemdnsa.historystages.network.serverbound.RequestStageDependencyPacket;
 import net.bananemdnsa.historystages.network.serverbound.RequestIndividualStatesPacket;
 import net.bananemdnsa.historystages.network.serverbound.RequestEditorDataPacket;
+import net.bananemdnsa.historystages.network.serverbound.SaveStageShowcasePacket;
+import net.bananemdnsa.historystages.network.serverbound.SaveGraphDecorPacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveDisguisePacket;
 import net.bananemdnsa.historystages.network.serverbound.SaveStylePresetPacket;
 import net.bananemdnsa.historystages.network.serverbound.DeleteStylePresetPacket;
@@ -61,7 +63,7 @@ import net.bananemdnsa.historystages.network.clientbound.SyncConfigPacket;
 import net.bananemdnsa.historystages.network.clientbound.StageUnlockedToastPacket;
 import net.bananemdnsa.historystages.HistoryStages;
 import net.bananemdnsa.historystages.data.lock.UngatedRecipes;
-import net.bananemdnsa.historystages.data.lock.VisibleRecipes;
+import net.bananemdnsa.historystages.data.lock.recipe.VisibleRecipes;
 import net.bananemdnsa.historystages.util.DebugLogger;
 import net.minecraft.network.protocol.game.ClientboundUpdateRecipesPacket;
 import net.minecraft.resources.ResourceLocation;
@@ -79,8 +81,9 @@ public class PacketHandler {
          * information a player can act on.
          * "13" for 6.2.0: new slot and prune messages, and the lock feedback carries its subject.
          * "14" for 6.3.0: new message for the graph lines a stage hides.
+         * "15" for 6.4.0: showcase and decoration messages, and the definitions sync carries the decoration.
          */
-        private static final String PROTOCOL_VERSION = "14";
+        private static final String PROTOCOL_VERSION = "15";
         public static final SimpleChannel INSTANCE = NetworkRegistry.newSimpleChannel(
                         new ResourceLocation(HistoryStages.MOD_ID, "main"),
                         () -> PROTOCOL_VERSION,
@@ -204,6 +207,12 @@ public class PacketHandler {
                 INSTANCE.registerMessage(id++, SaveGraphConfigPacket.class,
                                 SaveGraphConfigPacket::encode,
                                 SaveGraphConfigPacket::decode, SaveGraphConfigPacket::handle);
+                INSTANCE.registerMessage(id++, SaveStageShowcasePacket.class,
+                                SaveStageShowcasePacket::encode,
+                                SaveStageShowcasePacket::decode, SaveStageShowcasePacket::handle);
+                INSTANCE.registerMessage(id++, SaveGraphDecorPacket.class,
+                                SaveGraphDecorPacket::encode,
+                                SaveGraphDecorPacket::decode, SaveGraphDecorPacket::handle);
                 INSTANCE.registerMessage(id++, SaveStageGraphStylePacket.class,
                                 SaveStageGraphStylePacket::encode,
                                 SaveStageGraphStylePacket::decode, SaveStageGraphStylePacket::handle);

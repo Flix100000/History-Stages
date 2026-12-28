@@ -1,6 +1,5 @@
 package net.bananemdnsa.historystages.api.editor;
 
-import net.bananemdnsa.historystages.api.editor.EditorTab;
 import net.bananemdnsa.historystages.data.DependencyGroup;
 
 /**

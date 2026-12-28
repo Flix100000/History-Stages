@@ -1,7 +1,5 @@
 package net.bananemdnsa.historystages.api.editor;
 
-import net.bananemdnsa.historystages.api.editor.EntryActionContext;
-import net.bananemdnsa.historystages.api.editor.EntryActionScreens;
 import net.bananemdnsa.historystages.client.editor.tab.PopupOverlays;
 
 import java.util.List;

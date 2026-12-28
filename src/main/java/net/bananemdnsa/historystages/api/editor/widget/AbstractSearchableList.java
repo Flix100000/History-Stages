@@ -1,12 +1,11 @@
 package net.bananemdnsa.historystages.api.editor.widget;
 
-import net.bananemdnsa.historystages.api.editor.widget.PickerOverlay;
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import net.bananemdnsa.historystages.client.editor.anim.Anim;
 import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Fade;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
 import net.bananemdnsa.historystages.client.editor.widget.MarqueeText;
-import net.bananemdnsa.historystages.api.editor.widget.SearchBar;
 import net.bananemdnsa.historystages.client.editor.widget.SearchPanelChrome;
 
 import net.minecraft.client.Minecraft;
@@ -155,7 +154,7 @@ public abstract class AbstractSearchableList<T> implements PickerOverlay {
         this.alreadyAddedSupplier = alreadyAddedSupplier;
         this.searchBar = new SearchBar(placeholder).onChange(this::applyFilter);
         if (alreadyAddedSupplier != null) {
-            searchBar.filters().addOption("hide_added", "Hide already added", null);
+            searchBar.filters().addOption("hide_added", Component.translatable("editor.historystages.search.filter.hide_added").getString(), null);
         }
         configureFilters(searchBar);
     }
@@ -237,8 +236,8 @@ public abstract class AbstractSearchableList<T> implements PickerOverlay {
 
     /** Default registers the "only vanilla / only modded" pair. Subclasses can override to add more. */
     protected void configureFilters(SearchBar bar) {
-        bar.filters().addOption("only_vanilla", "Only vanilla", "source");
-        bar.filters().addOption("only_modded", "Only modded", "source");
+        bar.filters().addOption("only_vanilla", Component.translatable("editor.historystages.search.filter.only_vanilla").getString(), "source");
+        bar.filters().addOption("only_modded", Component.translatable("editor.historystages.search.filter.only_modded").getString(), "source");
     }
 
     /** Optional per-entry exclusion (e.g. self-dependency). Default: nothing excluded. */
@@ -1282,7 +1281,7 @@ public abstract class AbstractSearchableList<T> implements PickerOverlay {
         mouseY = panelSpaceY(mouseY);
         if (mouseX >= panelX && mouseX <= panelX + panelW && mouseY >= panelY && mouseY <= panelY + panelH) {
             scrollRow = Math.max(0, Math.min(maxScrollRow,
-                    scrollRow - (int) scrollY * wheelStep()));
+                    scrollRow - WheelSteps.take(scrollY) * wheelStep()));
             return true;
         }
         return false;

@@ -47,6 +47,14 @@ class LookKeysTest {
         assertFalse(LookKeys.emptyColorAllowed("edges.colorMet"));
     }
 
+    /** Empty is what the node style ships with: the tooltip keeps the frame of its own look. */
+    @Test
+    void theTooltipFrameOfANodeStyleMayBeEmpty() {
+        assertTrue(LookKeys.emptyColorAllowed("style.global.unlocked.tooltipBorder"));
+        assertTrue(LookKeys.emptyColorAllowed("style.individual.blocked.tooltipBorder"));
+        assertFalse(LookKeys.emptyColorAllowed("style.global.unlocked.border"));
+    }
+
     @Test
     void everyKeyHasATabListedForItsEditor() {
         for (LookKeys.Editor editor : LookKeys.Editor.values()) {

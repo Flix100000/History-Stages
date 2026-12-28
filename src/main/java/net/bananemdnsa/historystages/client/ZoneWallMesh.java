@@ -6,10 +6,10 @@ import java.util.List;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.bananemdnsa.historystages.client.cache.ClientZoneShapes;
-import net.bananemdnsa.historystages.data.lock.ZoneGeometry;
-import net.bananemdnsa.historystages.data.lock.ZoneShape;
-import net.bananemdnsa.historystages.data.lock.ZoneShapeType;
-import net.bananemdnsa.historystages.data.lock.ZoneSurfaceRuns;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneGeometry;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneShape;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneShapeType;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneSurfaceRuns;
 import net.minecraft.core.BlockPos;
 
 /**

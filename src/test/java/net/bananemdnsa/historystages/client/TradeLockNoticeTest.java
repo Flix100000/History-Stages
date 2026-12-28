@@ -3,7 +3,7 @@ package net.bananemdnsa.historystages.client;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.bananemdnsa.historystages.data.lock.TradeLockKind;
+import net.bananemdnsa.historystages.data.lock.trade.TradeLockKind;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -3,10 +3,10 @@ package net.bananemdnsa.historystages.data.scroll;
 import net.bananemdnsa.historystages.data.StageEntry;
 import net.bananemdnsa.historystages.data.TradeOfferEntry;
 import net.bananemdnsa.historystages.data.TradeProfessionEntry;
-import net.bananemdnsa.historystages.data.lock.EntityLocks;
-import net.bananemdnsa.historystages.data.lock.EntitySpawnLockEntry;
-import net.bananemdnsa.historystages.data.lock.GenerationPhase;
-import net.bananemdnsa.historystages.data.lock.ZoneEntry;
+import net.bananemdnsa.historystages.data.lock.entity.EntityLocks;
+import net.bananemdnsa.historystages.data.lock.entity.EntitySpawnLockEntry;
+import net.bananemdnsa.historystages.data.lock.world.GenerationPhase;
+import net.bananemdnsa.historystages.data.lock.zone.ZoneEntry;
 
 import java.util.ArrayList;
 import java.util.EnumSet;

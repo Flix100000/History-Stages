@@ -1,6 +1,5 @@
 package net.bananemdnsa.historystages.api.editor;
 
-import net.bananemdnsa.historystages.api.editor.DependencyTab;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -121,6 +120,11 @@ public abstract class AbstractDependencyTab implements DependencyTab {
     @Override
     public void removeAt(int index) {
         if (index >= 0 && index < edit.size()) edit.remove(index);
+    }
+
+    @Override
+    public void discardPicker() {
+        picker = null;
     }
 
     @Override

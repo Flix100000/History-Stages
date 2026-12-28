@@ -25,7 +25,13 @@ class StageStyleValidatorTest {
                 new GraphKey("style.global.locked.fill", GraphKey.Kind.COLOR, "#2E8B62",
                         null, null, List.of(), null),
                 new GraphKey("style.global.locked.checkmark", GraphKey.Kind.BOOLEAN, "false",
-                        null, null, List.of(), null));
+                        null, null, List.of(), null),
+                new GraphKey("style.global.locked.iconSize", GraphKey.Kind.DOUBLE, "1.0",
+                        0.5, 4.0, List.of(), null),
+                new GraphKey("style.global.locked.aura", GraphKey.Kind.TEXTURE, "",
+                        null, null, List.of(), null),
+                new GraphKey("style.global.locked.entityYaw", GraphKey.Kind.DOUBLE, "30.0",
+                        -180.0, 180.0, List.of(), null));
     }
 
     @Test
@@ -40,6 +46,35 @@ class StageStyleValidatorTest {
         assertEquals("HEXAGON", out.shape);
         assertEquals(1.5, out.size);
         assertEquals("#C04040", out.fill);
+    }
+
+    @Test
+    void showcaseNumbersAreRangeChecked() {
+        StageStyle in = new StageStyle();
+        in.iconSize = 5.0;
+        in.entityYaw = -200.0;
+        StageStyle out = StageStyleValidator.sanitize(in, keys());
+        assertNull(out.iconSize);
+        assertNull(out.entityYaw);
+
+        StageStyle nan = new StageStyle();
+        nan.iconSize = Double.NaN;
+        assertNull(StageStyleValidator.sanitize(nan, keys()).iconSize);
+
+        StageStyle ok = new StageStyle();
+        ok.iconSize = 2.5;
+        assertEquals(2.5, StageStyleValidator.sanitize(ok, keys()).iconSize);
+    }
+
+    @Test
+    void anAuraMustBeATexturePath() {
+        StageStyle bad = new StageStyle();
+        bad.aura = "../../etc";
+        assertNull(StageStyleValidator.sanitize(bad, keys()).aura);
+
+        StageStyle good = new StageStyle();
+        good.aura = "mypack:textures/graph/aura/x.png";
+        assertEquals("mypack:textures/graph/aura/x.png", StageStyleValidator.sanitize(good, keys()).aura);
     }
 
     @Test

@@ -23,10 +23,14 @@ public final class LookKeys {
         MOVED.put("canvas.background", "canvas");
         MOVED.put("canvas.backgroundColor", "canvas");
         MOVED.put("canvas.backgroundTexture", "canvas");
+        MOVED.put("canvas.backgroundFit", "canvas");
+        MOVED.put("canvas.backgroundTileSize", "canvas");
+        MOVED.put("canvas.imageGrid", "canvas");
         MOVED.put("canvas.gridSize", "canvas");
         MOVED.put("canvas.animations", "canvas");
         MOVED.put("canvas.pulseReachable", "canvas");
         MOVED.put("edges.colorMet", "lines");
+        MOVED.put("edges.colorNext", "lines");
         MOVED.put("edges.colorOpen", "lines");
         MOVED.put("edges.width", "lines");
         MOVED.put("edges.styleMet", "lines");
@@ -64,6 +68,8 @@ public final class LookKeys {
 
     /** True where an empty colour is a legal stored value. */
     public static boolean emptyColorAllowed(String path) {
+        // The one colour of a node style that ships empty.
+        if (path.startsWith("style.") && path.endsWith(".tooltipBorder")) return true;
         LookSchema.Key k = schemaKey(path);
         return k != null && k.kind() == LookSchema.Kind.COLOR && k.emptyAllowed();
     }

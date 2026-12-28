@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Set;
 
 import net.bananemdnsa.historystages.HistoryStages;
-import net.bananemdnsa.historystages.data.lock.FluidRecipeScanner;
+import net.bananemdnsa.historystages.data.lock.recipe.FluidRecipeScanner;
 import net.bananemdnsa.historystages.data.lock.RecipeFluidReader;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.RegistryAccess;

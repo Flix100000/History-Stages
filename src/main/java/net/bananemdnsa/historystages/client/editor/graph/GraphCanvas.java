@@ -1,5 +1,10 @@
 package net.bananemdnsa.historystages.client.editor.graph;
 
+import net.bananemdnsa.historystages.client.editor.graph.edge.EdgeSettings;
+import net.bananemdnsa.historystages.client.editor.graph.panel.GraphMinimap;
+import net.bananemdnsa.historystages.client.editor.graph.style.CanvasBackgrounds;
+import net.bananemdnsa.historystages.client.editor.graph.style.CanvasSettings;
+import net.bananemdnsa.historystages.client.editor.graph.style.GraphStyleSource;
 import net.bananemdnsa.historystages.data.graph.GraphPos;
 import net.bananemdnsa.historystages.data.graph.ResolvedCanvasBackground;
 import net.minecraft.client.gui.Font;
@@ -48,6 +53,7 @@ public final class GraphCanvas {
     private final GraphCamera camera;
     private final GraphRenderer renderer;
     private final GraphInteraction interaction;
+    private final GraphMinimap minimap;
 
     private StageGraphModel model;
     /** Graph key of the node the highlight ring is drawn around, set by {@link #focusOn}. */
@@ -58,8 +64,10 @@ public final class GraphCanvas {
         this.camera = new GraphCamera(x, y, width, height);
         this.renderer = new GraphRenderer(camera);
         this.interaction = new GraphInteraction(camera, renderer, editor, renderer::refreshDrawOrder);
+        this.minimap = new GraphMinimap(camera, renderer);
         renderer.setMarkEmpty(editor);
         renderer.setGhostHiddenEdges(editor);
+        renderer.setDecorEditor(editor);
         setModel(model);
     }
 
@@ -106,6 +114,94 @@ public final class GraphCanvas {
         camera.resetZoom(model);
     }
 
+    /** The legend's box as last drawn ({x, y, w, h}), or null; the minimap keeps clear of it. */
+    public void avoidForMinimap(int[] box) {
+        minimap.avoid(box);
+    }
+
+    /** Whether the point lies on the name chip of a shortened line. */
+    public boolean isOverNameChip(double mx, double my) {
+        return camera.within(mx, my) && renderer.stubChipTarget(mx, my) != null;
+    }
+
+    /** Whether the point lies on the minimap. */
+    public boolean isOverMinimap(double mx, double my) {
+        return minimap.contains(mx, my);
+    }
+
+    /** Shows or hides the minimap until the graph is closed, whatever the look says. */
+    public void toggleMinimap() {
+        minimap.toggle(renderer.viewLook());
+    }
+
+    /** Keeps the minimap off this canvas, whatever the look says; false lets the look decide again. */
+    public void setMinimapHidden(boolean hidden) {
+        minimap.setHidden(hidden);
+    }
+
+    /** See {@link GraphMinimap#setScaled}. */
+    public void setMinimapScaled(boolean scaled) {
+        minimap.setScaled(scaled);
+    }
+
+    /** The minimap as last drawn ({x, y, w, h}), or null while there is none. */
+    public int[] minimapBox() {
+        return minimap.lastBox();
+    }
+
+    // --- For a look editor's preview --------------------------------------------------------
+
+    /** Draws with these canvas settings instead of the config's; null goes back to the config. */
+    public void setSettings(CanvasSettings settings) {
+        renderer.setSettings(settings);
+    }
+
+    /** Null goes back to the saved styles. */
+    public void setStyleSource(GraphStyleSource source) {
+        renderer.setStyleSource(source);
+    }
+
+    public void setDecorHidden(boolean hidden) {
+        renderer.setDecorHidden(hidden);
+    }
+
+    public void pan(double dx, double dy) {
+        camera.pan(dx, dy, model);
+    }
+
+    /** The end of a pan: the map settles on whole pixels. */
+    public void settle() {
+        camera.snapCameraToPixel();
+    }
+
+    /** See {@link GraphCamera#view}. */
+    public float[] view() {
+        return camera.view();
+    }
+
+    public void setView(float[] view) {
+        camera.setView(view);
+    }
+
+    public void forceZoom(float zoom) {
+        camera.forceZoom(zoom);
+    }
+
+    public boolean overLine(double mx, double my) {
+        return renderer.overLine(mx, my, 4);
+    }
+
+    /** The stage's caption on screen ({x, y, w, h}), or null while it has none. */
+    public int[] captionBox(String key, Font font) {
+        StageGraphModel.Node node = model == null ? null : model.nodes().get(key);
+        return node == null ? null : renderer.captionBox(node, font);
+    }
+
+    /** Draws the lines with these settings instead of the config's; null goes back to the config. */
+    public void setEdgeOverride(EdgeSettings settings) {
+        renderer.setEdgeOverride(settings);
+    }
+
     /** Null draws graph.toml's background; the player view hands in its own. */
     public void setLook(net.bananemdnsa.historystages.data.graph.look.ViewLook look) {
         renderer.setLook(look);
@@ -114,6 +210,27 @@ public final class GraphCanvas {
     /** The stage under the cursor in the last frame, or null. */
     public String hoveredKey() {
         return renderer.hoveredKey();
+    }
+
+    /**
+     * Where a tooltip about {@code key} may go without covering it: {x, top, bottom} on screen,
+     * the stage's centre column and the space just below its caption and just above its shape.
+     * Null when the stage is not on the map.
+     */
+    public int[] tooltipAnchor(String key) {
+        StageGraphModel.Node node = model == null ? null : model.nodes().get(key);
+        if (node == null) return null;
+        int cx = camera.screenX(node.pos().x());
+        int cy = camera.screenY(node.pos().y());
+        int r = Math.round(renderer.captionRadiusFor(node) * 1.2f);
+        int caption = Math.round(12 * camera.zoom());
+        return new int[]{cx, cy - r - 3, cy + r + caption + 3};
+    }
+
+    /** The hovered stage's resolved style, for the tooltip's frame colour. */
+    public net.bananemdnsa.historystages.data.graph.ResolvedStyle styleFor(String key) {
+        StageGraphModel.Node node = model == null ? null : model.nodes().get(key);
+        return node == null ? null : renderer.styleOf(node);
     }
 
     public StageGraphModel model() {
@@ -148,6 +265,79 @@ public final class GraphCanvas {
         return camera.screenX(gridX);
     }
 
+    // --- Decoration: fractional grid positions, same mapping the renderer uses --------------
+
+    /** Screen pixels per grid cell at the current zoom. */
+    public float cellPx() {
+        return camera.cellSize() * camera.zoom();
+    }
+
+    public float decorScreenX(double gridX) {
+        return (float) (camera.panX() + gridX * cellPx());
+    }
+
+    public float decorScreenY(double gridY) {
+        return (float) (camera.panY() + gridY * cellPx());
+    }
+
+    public double decorGridX(double screenX) {
+        return (screenX - camera.panX()) / cellPx();
+    }
+
+    public double decorGridY(double screenY) {
+        return (screenY - camera.panY()) / cellPx();
+    }
+
+    public boolean within(double mx, double my) {
+        return camera.within(mx, my);
+    }
+
+    /** Clips to the map; the caller pairs it with {@code disableScissor}. */
+    public void enableMapScissor(GuiGraphics g) {
+        g.enableScissor(camera.viewX(), camera.viewY(), camera.viewX() + camera.viewW(), camera.viewY() + camera.viewH());
+    }
+
+    /** Pixels per grid cell at zoom 1, the scale text on the map is laid out in. */
+    public int cellSize() {
+        return camera.cellSize();
+    }
+
+    /** The grid position in the middle of the view. */
+    public double[] viewCentre() {
+        return new double[]{decorGridX(camera.viewX() + camera.viewW() / 2.0), decorGridY(camera.viewY() + camera.viewH() / 2.0)};
+    }
+
+    /** Brings a grid position into the middle of the view, unless it is on screen already. */
+    public void reveal(double gridX, double gridY) {
+        if (camera.within(decorScreenX(gridX), decorScreenY(gridY))) return;
+        camera.centerOnGrid((float) gridX, (float) gridY, model);
+    }
+
+    public void setHiddenDecor(java.util.Set<String> ids) {
+        renderer.setHiddenDecor(ids);
+    }
+
+    /** The decoration mode's look through a player's eyes: nothing dimmed, nothing only authors see. */
+    public void setDecorAsPlayer(boolean on) {
+        renderer.setDecorEditor(!on);
+        renderer.setDimStages(!on);
+    }
+
+    /** Top centre of the map, where the decoration mode shows its pick hint. */
+    public int decorHintX() {
+        return camera.viewX() + camera.viewW() / 2;
+    }
+
+    public int decorHintY() {
+        return camera.viewY() + 6;
+    }
+
+    /** Decoration mode: stages hold still and dim, the map only pans. */
+    public void setDecorMode(boolean on) {
+        interaction.setPanOnly(on);
+        renderer.setDimStages(on);
+    }
+
     public int screenY(int gridY) {
         return camera.screenY(gridY);
     }
@@ -163,13 +353,19 @@ public final class GraphCanvas {
     public void render(GuiGraphics g, Font font, int mouseX, int mouseY, float partialTick) {
         if (camera.viewW() <= 0 || camera.viewH() <= 0) return;
         ResolvedCanvasBackground bg = background != null ? background : CanvasBackgrounds.fromConfig();
-        renderer.renderMap(g, font, bg, mouseX, mouseY, focusedKey, interaction.selection(),
+        // A stage under the minimap is not pointed at.
+        boolean overMap = minimap.contains(mouseX, mouseY);
+        int mapMouseX = overMap ? Integer.MIN_VALUE / 2 : mouseX;
+        int mapMouseY = overMap ? Integer.MIN_VALUE / 2 : mouseY;
+        renderer.renderMap(g, font, bg, mapMouseX, mapMouseY, focusedKey, interaction.selection(),
                 () -> interaction.renderInMap(g, mouseX, mouseY));
+        minimap.render(g, font, model, renderer.viewLook(), mouseX, mouseY);
         interaction.renderOverlay(g, font, mouseX, mouseY);
     }
 
     /** Graph key of the topmost node under the point, or null. */
     public String nodeAt(double mx, double my) {
+        if (minimap.contains(mx, my)) return null;
         return renderer.nodeAt(mx, my);
     }
 
@@ -228,14 +424,23 @@ public final class GraphCanvas {
     }
 
     public boolean mouseClicked(double mx, double my, int button) {
+        if (minimap.mouseClicked(mx, my, button, model)) return true;
+        // A shortened line's name chip jumps to the stage it names.
+        String chip = button == 0 && camera.within(mx, my) ? renderer.stubChipTarget(mx, my) : null;
+        if (chip != null) {
+            focusOn(chip);
+            return true;
+        }
         return interaction.mouseClicked(mx, my, button);
     }
 
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (minimap.mouseDragged(mx, my, model)) return true;
         return interaction.mouseDragged(mx, my, button, dx, dy);
     }
 
     public boolean mouseReleased(double mx, double my, int button) {
+        if (minimap.mouseReleased()) return true;
         return interaction.mouseReleased(mx, my, button);
     }
 

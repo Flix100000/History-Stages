@@ -5,7 +5,6 @@ import net.bananemdnsa.historystages.data.diagnostics.ApiExtension;
 import net.bananemdnsa.historystages.data.diagnostics.ApiOwners;
 import net.bananemdnsa.historystages.data.settings.StageSettingsGroups;
 
-import net.bananemdnsa.historystages.api.settings.StageSettingsGroup;
 
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.fml.event.IModBusEvent;

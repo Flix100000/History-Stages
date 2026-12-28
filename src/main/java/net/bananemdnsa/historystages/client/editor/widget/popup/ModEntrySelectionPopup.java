@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.client.editor.widget.popup;
 
+import net.bananemdnsa.historystages.client.editor.widget.WheelSteps;
 import net.bananemdnsa.historystages.client.editor.anim.Anim;
 import net.bananemdnsa.historystages.client.editor.anim.Ease;
 import net.bananemdnsa.historystages.client.editor.anim.Timing;
@@ -389,7 +390,7 @@ public class ModEntrySelectionPopup {
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (!visible) return false;
         if (mouseX >= panelX && mouseX <= panelX + panelW && mouseY >= panelY && mouseY <= panelY + panelH) {
-            scrollRow = Math.max(0, Math.min(maxScrollRow, scrollRow - (int) delta));
+            scrollRow = Math.max(0, Math.min(maxScrollRow, scrollRow - WheelSteps.take(delta)));
             return true;
         }
         return false;

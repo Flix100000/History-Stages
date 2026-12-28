@@ -1,9 +1,6 @@
 package net.bananemdnsa.historystages.api.editor.widget;
 
-import net.bananemdnsa.historystages.api.editor.widget.InputField;
-import net.bananemdnsa.historystages.api.editor.widget.InputValues;
 
-import net.bananemdnsa.historystages.api.editor.widget.AbstractModalScreen;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
