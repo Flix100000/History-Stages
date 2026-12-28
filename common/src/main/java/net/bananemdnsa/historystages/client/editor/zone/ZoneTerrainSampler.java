@@ -138,7 +138,7 @@ public final class ZoneTerrainSampler {
 
     private static int colourAt(ClientLevel level, BlockPos.MutableBlockPos pos,
                                 int worldX, int worldZ, int surface, int northHeight, int step) {
-        pos.set(worldX, surface - 1, worldZ);
+        pos.set(worldX, surface, worldZ);
         BlockState state = level.getBlockState(pos);
         MapColor colour = state.getMapColor(level, pos);
         if (colour == MapColor.NONE) return 0;
@@ -149,7 +149,7 @@ public final class ZoneTerrainSampler {
 
         // Measured against the sample step, the way the vanilla map does it, so a coarse map does
         // not come out flatter than a fine one.
-        double slope = (northHeight == UNKNOWN_HEIGHT ? 0 : northHeight - surface) * 4.0 / (step + 4);
+        double slope = (northHeight == UNKNOWN_HEIGHT ? 0 : surface - northHeight) * 4.0 / (step + 4);
         MapColor.Brightness brightness = slope > 0.6 ? MapColor.Brightness.HIGH
                 : slope < -0.6 ? MapColor.Brightness.LOW
                 : MapColor.Brightness.NORMAL;
@@ -159,7 +159,7 @@ public final class ZoneTerrainSampler {
     private static MapColor.Brightness waterBrightness(ClientLevel level,
                                                        BlockPos.MutableBlockPos pos, int surface) {
         int depth = 0;
-        for (int y = surface - 1; y > surface - 1 - MAX_WATER_DEPTH; y--) {
+        for (int y = surface; y > surface - MAX_WATER_DEPTH; y--) {
             pos.setY(y);
             if (level.getBlockState(pos).getFluidState().isEmpty()) break;
             depth++;
