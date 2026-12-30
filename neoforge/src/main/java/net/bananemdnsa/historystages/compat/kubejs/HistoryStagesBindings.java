@@ -44,6 +44,11 @@ public final class HistoryStagesBindings {
         return ScriptStageApi.hasStageEitherScope(player, stageId);
     }
 
+    /** Whether the player meets everything the stage asks for; {@link #unlockFor} does not check. */
+    public static boolean canUnlock(ServerPlayer player, String stageId) {
+        return ScriptStageApi.canUnlock(player, stageId);
+    }
+
     public static List<String> unlockedStages() {
         return ScriptStageApi.unlockedStages();
     }

@@ -50,6 +50,12 @@ public final class CTHistoryStages {
         return ScriptStageApi.isUnlockedFor(server(player), stageId);
     }
 
+    /** Whether the player meets everything the stage asks for; {@link #unlockFor} does not check. */
+    @ZenCodeType.Method
+    public static boolean canUnlock(Player player, String stageId) {
+        return ScriptStageApi.canUnlock(server(player), stageId);
+    }
+
     @ZenCodeType.Method
     public static List<String> unlockedStages() {
         return ScriptStageApi.unlockedStages();

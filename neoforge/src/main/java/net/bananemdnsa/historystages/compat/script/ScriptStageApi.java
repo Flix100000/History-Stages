@@ -1,5 +1,6 @@
 package net.bananemdnsa.historystages.compat.script;
 
+import net.bananemdnsa.historystages.api.dependency.RequirementResult;
 import net.bananemdnsa.historystages.api.stage.StageChangeCause;
 import net.bananemdnsa.historystages.data.StageCauses;
 import net.bananemdnsa.historystages.api.lock.CategoryLocks;
@@ -82,17 +83,27 @@ public final class ScriptStageApi {
      */
     public static boolean hasStageEitherScope(ServerPlayer player, String stageId) {
         if (player == null) return false;
-        boolean known = StageManager.getStages().containsKey(stageId)
-                || StageManager.getIndividualStages().containsKey(stageId);
-        if (!known) {
-            report(ScriptCallResolution.stage(stageId, StageScope.GLOBAL,
-                    StageManager.getStages().keySet(),
-                    StageManager.getIndividualStages().keySet()), "stage:any:" + stageId);
-            return false;
-        }
+        if (!checkStageEitherScope(stageId)) return false;
         ServerLevel level = player.serverLevel();
         return IndividualStageData.get(level).hasStage(player.getUUID(), stageId)
                 || StageData.get(level).hasStage(stageId);
+    }
+
+    /**
+     * Could this player earn the stage right now? True when it is still locked, its dependencies
+     * are met, and neither its logic nor a permanent loss stands in the way. Takes either scope.
+     *
+     * <p>{@link #unlock} and {@link #unlockFor} skip the dependencies on purpose, so a script that
+     * wants them respected has to ask here first. Items and XP handed in at a pedestal live on the
+     * scroll, which a script does not have, so a stage that demands them never passes.
+     */
+    public static boolean canUnlock(ServerPlayer player, String stageId) {
+        if (player == null) return false;
+        if (!checkStageEitherScope(stageId)) return false;
+        if (hasStageEitherScope(player, stageId)) return false;
+        if (StageStates.isLostForGood(stageId, player) || StageStates.isBlocked(stageId, player)) return false;
+        RequirementResult result = StageStates.checkRequirements(stageId, player);
+        return result != null && result.isFulfilled();
     }
 
     public static List<String> unlockedStages() {
@@ -165,6 +176,15 @@ public final class ScriptStageApi {
                 StageManager.getStages().keySet(),
                 StageManager.getIndividualStages().keySet());
         return report(check, "stage:" + scope + ":" + stageId);
+    }
+
+    /** For the calls where either scope is a correct answer; only an unknown id is reported. */
+    private static boolean checkStageEitherScope(String stageId) {
+        if (StageManager.getStages().containsKey(stageId)
+                || StageManager.getIndividualStages().containsKey(stageId)) return true;
+        return report(ScriptCallResolution.stage(stageId, StageScope.GLOBAL,
+                StageManager.getStages().keySet(),
+                StageManager.getIndividualStages().keySet()), "stage:any:" + stageId);
     }
 
     /**
