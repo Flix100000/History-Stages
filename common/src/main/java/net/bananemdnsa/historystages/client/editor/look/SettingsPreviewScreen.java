@@ -12,6 +12,7 @@ import net.bananemdnsa.historystages.client.editor.graph.GraphKeys;
 import net.bananemdnsa.historystages.client.editor.graph.decor.TextureSizes;
 import net.bananemdnsa.historystages.client.editor.graph.node.AuraTextures;
 import net.bananemdnsa.historystages.client.editor.graph.node.EntityIcons;
+import net.bananemdnsa.historystages.client.editor.graph.node.EntitySnapshots;
 import net.bananemdnsa.historystages.client.editor.graph.preview.PreviewDemo;
 import net.bananemdnsa.historystages.client.editor.graph.preview.PreviewPane;
 import net.bananemdnsa.historystages.client.editor.toast.EditorToast;
@@ -609,6 +610,9 @@ abstract class SettingsPreviewScreen<R extends SettingsPreviewScreen.Row> extend
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Before anything is drawn: taking a still picture switches the framebuffer. Without it the
+        // preview's creature stays blank until the real graph has been open once.
+        EntitySnapshots.bakePending();
         sync();
         EnumDropdown header = headerDropdown();
         boolean headerOpen = header != null && header.isExpanded();
